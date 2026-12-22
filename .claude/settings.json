@@ -10,7 +10,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit",
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|CronCreate|ScheduleWakeup|RemoteTrigger|SendMessage",
         "hooks": [
           { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/processo/hooks/guardar-integracao.mjs\"" }
         ]
