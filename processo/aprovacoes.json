@@ -9,6 +9,6 @@
     "segredos": ["**/.env", "**/.env.*", "**/secrets/**", "**/*.pem", "**/*.key"],
     "infraestrutura": [".github/workflows/**", "infra/**", "terraform/**", "**/Dockerfile", "**/docker-compose*.yml", "vercel.json", "netlify.toml", "fly.toml"],
     "contrato": ["processo/contrato-api.md", "**/openapi.yaml", "**/openapi.json"],
-    "regras": ["processo/aprovacoes.json", "processo/hooks/**", "processo/scripts/politica-de-integracao.mjs", ".github/workflows/politica.yml", ".claude/settings.json", "CONSTRAINTS.md", "CLAUDE.md", "processo/DESENVOLVIMENTO.md", "processo/agentes/**", "processo/referencias/**"]
+    "regras": ["processo/aprovacoes.json", "processo/hooks/**", "processo/scripts/politica-de-integracao.mjs", ".github/workflows/politica.yml", ".claude/settings.json", "CONSTRAINTS.md", "CLAUDE.md", "processo/DESENVOLVIMENTO.md", "processo/agentes/**", "processo/referencias/**", "vercel.json", "vitest.config.ts", "lighthouserc.json", ".size-limit.json", ".size-limit.pendentes.mjs", "scripts/piso.mjs", ".npmrc"]
   }
 }
