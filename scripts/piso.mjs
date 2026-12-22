@@ -181,6 +181,17 @@ const linhaDoArquivo = (arquivo, n) => {
     conteudo.set(arquivo, existsSync(arquivo) ? readFileSync(arquivo, 'utf8').split('\n') : []);
   return conteudo.get(arquivo)[n - 1];
 };
+// O lançar pode ocupar várias linhas: devolve a linha que vem depois do fim dele (o `;`, ou a chave de
+// fechar no estilo sem ponto e vírgula).
+const depoisDoLancar = (arquivo, n) => {
+  for (let i = n; i < n + 20; i++) {
+    const t = linhaDoArquivo(arquivo, i);
+    if (t === undefined) return '';
+    if (/;\s*$/.test(t)) return linhaDoArquivo(arquivo, i + 1) ?? '';
+    if (i > n && FECHA.test(t)) return t;
+  }
+  return '';
+};
 
 for (const l of adicionadas) {
   const { arquivo, texto } = l;
@@ -190,7 +201,8 @@ for (const l of adicionadas) {
   const depois = linhaDoArquivo(arquivo, l.linha + 1) ?? '';
   if (
     !ehTeste(arquivo) &&
-    (SO_LANCA.test(texto) || (LANCA.test(texto) && ABRE_FUNCAO.test(antes) && FECHA.test(depois)))
+    (SO_LANCA.test(texto) ||
+      (LANCA.test(texto) && ABRE_FUNCAO.test(antes) && FECHA.test(depoisDoLancar(arquivo, l.linha))))
   )
     acusar('codigo-pela-metade', em(l));
   if (ABRE_CATCH.test(texto) && FECHA.test(depois)) acusar('codigo-pela-metade', em(l));

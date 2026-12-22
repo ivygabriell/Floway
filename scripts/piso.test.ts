@@ -113,6 +113,15 @@ describe('piso: quando não consegue conferir, falha com código 2', () => {
     expect(r.saida).toContain('origin/main');
   });
 
+  test('sem --base, a comparação é com a origin/main', () => {
+    const dir = novoRepo();
+
+    const r = spawnSync(process.execPath, [PISO], { cwd: dir, encoding: 'utf8' });
+
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('origin/main');
+  });
+
   test('fora de um repositório Git', () => {
     const dir = mkdtempSync(join(tmpdir(), 'piso-sem-git-'));
     repos.push(dir);
@@ -232,6 +241,21 @@ describe('piso: código pela metade', () => {
   test('função de várias linhas cujo corpo é só lançar erro', () => {
     const dir = novoRepo();
     escrever(dir, 'src/a.ts', "export function fazer(): number {\n  throw new Error('depois');\n}\n");
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:2');
+  });
+
+  test('função cujo corpo é só um lançar erro escrito em várias linhas', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      "export function fazer(): number {\n  throw new Error(\n    'depois',\n  );\n}\n",
+    );
     commitar(dir, 'a');
 
     const r = rodarPiso(dir);
@@ -364,6 +388,18 @@ describe('piso: código pela metade', () => {
 
     expect(r.codigo).toBe(1);
     expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:3');
+  });
+
+  test('catch com corpo é aceito', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      'export function ler(t: string) {\n  try {\n    return JSON.parse(t);\n  } catch (erro) {\n    return String(erro);\n  }\n}\n',
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
   });
 
   test('marca de tarefa pendente no lugar do código', () => {
