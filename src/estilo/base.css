@@ -321,6 +321,15 @@ h4 {
   }
 }
 
+/* Cores forçadas: o navegador tira os fundos e as sombras, e o botão em link e o chip ficariam sem contorno.
+   A borda leva a cor que o sistema der ao texto. O chip escolhido continua com a marca de conferência. */
+@media (forced-colors: active) {
+  .botao:not(.texto),
+  .chip {
+    border: var(--traco-fino) solid currentColor;
+  }
+}
+
 /* Movimento reduzido: o hover do botão troca direto, e o toque não encolhe. */
 @media (prefers-reduced-motion: reduce) {
   .botao,

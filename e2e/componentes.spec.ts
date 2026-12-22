@@ -267,6 +267,25 @@ test('o chip ganha contorno de 2 px no hover', async ({ page }) => {
   await expect(chip).toHaveCSS('box-shadow', 'rgb(18, 18, 18) 0px 0px 0px 2px inset');
 });
 
+// Com cores forçadas, o navegador tira fundos e sombras: o contorno vira borda de verdade.
+test('com cores forçadas, o botão em link mantém um contorno', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await abrirAmostra(page, 'papel');
+  const botao = amostra(page, 'link');
+
+  await expect(botao).toHaveCSS('border-top-style', 'solid');
+  await expect(botao).toHaveCSS('border-top-width', '1px');
+});
+
+test('com cores forçadas, o chip mantém um contorno', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await abrirAmostra(page, 'papel');
+  const chip = amostra(page, 'chip Automações');
+
+  await expect(chip).toHaveCSS('border-top-style', 'solid');
+  await expect(chip).toHaveCSS('border-top-width', '1px');
+});
+
 test('o chip escolhido fica azul e ganha a marca de conferência', async ({ page }) => {
   await abrirAmostra(page, 'papel');
   const chip = amostra(page, 'chip Automações');
