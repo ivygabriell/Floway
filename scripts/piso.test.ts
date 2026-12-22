@@ -476,6 +476,14 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
     expect(r.saida).toContain('[teste-pulado] src/a.test.ts:3');
   });
 
+  test('a opção only fora de um arquivo de teste é só uma propriedade, e passa', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', junto('export const filtro = { on', 'ly: true, ativo: false };\n'));
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
   test('teste renomeado para um arquivo que não é teste é recusado', () => {
     const dir = novoRepo({ 'src/a.test.ts': TESTE });
     git(dir, 'mv', 'src/a.test.ts', 'src/a.ts');
@@ -558,37 +566,70 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
   test('o motivo do teste não libera telefone', () => {
     const dir = novoRepo({ 'src/a.test.ts': TESTE });
     escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
-    escrever(dir, 'index.html', `<p>${junto('(62) 9', '8765-4321')}</p>\n`);
+    escrever(
+      dir,
+      'src/a.test.ts',
+      `${TESTE.replace("test('soma'", junto('test', ".skip('soma'"))}// ${junto('(62) 9', '8765-4321')}\n`,
+    );
     commitar(dir, 'pula\n\nMotivo-do-teste: src/a.test.ts: o serviço de fora saiu do ar');
 
     const r = rodarPiso(dir);
 
     expect(r.codigo).toBe(1);
-    expect(r.saida).toContain('[telefone] index.html:1');
+    expect(r.saida).toContain('[telefone] src/a.test.ts:6');
   });
 
   test('o motivo do teste não libera e-mail', () => {
     const dir = novoRepo({ 'src/a.test.ts': TESTE });
     escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
-    escrever(dir, 'LEIAME.md', `${junto('contato', '@', 'clinica.com.br')}\n`);
+    escrever(
+      dir,
+      'src/a.test.ts',
+      `${TESTE.replace("test('soma'", junto('test', ".skip('soma'"))}// ${junto('contato', '@', 'clinica.com.br')}\n`,
+    );
     commitar(dir, 'pula\n\nMotivo-do-teste: src/a.test.ts: o serviço de fora saiu do ar');
 
     const r = rodarPiso(dir);
 
     expect(r.codigo).toBe(1);
-    expect(r.saida).toContain('[email] LEIAME.md:1');
+    expect(r.saida).toContain('[email] src/a.test.ts:6');
   });
 
-  test('o motivo do teste não libera meta afrouxada', () => {
-    const dir = novoRepo({ 'src/a.test.ts': TESTE, 'CONSTRAINTS.md': CONSTRAINTS });
-    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+  test('o motivo do teste não libera meta afrouxada, nem quando nomeia o CONSTRAINTS.md', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
     escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('até 30 KB', 'até 40 KB'));
-    commitar(dir, 'pula\n\nMotivo-do-teste: src/a.test.ts: o serviço de fora saiu do ar');
+    commitar(dir, 'pula\n\nMotivo-do-teste: CONSTRAINTS.md: o serviço de fora saiu do ar');
 
     const r = rodarPiso(dir);
 
     expect(r.codigo).toBe(1);
     expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:11');
+  });
+
+  test('asserção trocada por um nome novo no import continua sendo asserção removida', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(
+      dir,
+      'src/a.test.ts',
+      TESTE.replace('{ expect, test }', '{ assert, expect, test }').replace('  expect(1 + 1).toBe(2);\n', ''),
+    );
+    commitar(dir, 'esvazia');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[assercao-removida] src/a.test.ts:4');
+  });
+
+  test('arquivo de teste apagado aparece como teste apagado, e não também como asserção removida', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    git(dir, 'rm', '-q', 'src/a.test.ts');
+    commitar(dir, 'apaga');
+
+    const r = rodarPiso(dir);
+
+    expect(r.saida).toContain('[teste-apagado] src/a.test.ts');
+    expect(r.saida).not.toContain('[assercao-removida]');
   });
 
   test('motivo vazio no commit não vale', () => {
@@ -628,6 +669,26 @@ describe('piso: telefone e e-mail', () => {
     expect(rodarPiso(dir).saida).not.toContain('8765');
   });
 
+  test('telefone que ficou no arquivo aparece uma vez só, e não de novo pelo commit que o trouxe', () => {
+    const dir = novoRepo();
+    escrever(dir, 'index.html', `<p>${junto('(62) 9', '8765-4321')}</p>\n`);
+    commitar(dir, 'contato');
+
+    const r = rodarPiso(dir);
+
+    expect(r.saida.match(/\[telefone\]/g)).toEqual(['[telefone]']);
+  });
+
+  test('e-mail que ficou no arquivo aparece uma vez só, e não de novo pelo commit que o trouxe', () => {
+    const dir = novoRepo();
+    escrever(dir, 'LEIAME.md', `${junto('contato', '@', 'clinica.com.br')}\n`);
+    commitar(dir, 'contato');
+
+    const r = rodarPiso(dir);
+
+    expect(r.saida.match(/\[email\]/g)).toEqual(['[email]']);
+  });
+
   test('número que não é telefone, como uma data ou um tamanho, é aceito', () => {
     const dir = novoRepo();
     escrever(dir, 'src/a.ts', "export const DIA = '2026-12-22';\nexport const LIMITE = 1734870000;\n");
@@ -647,6 +708,18 @@ describe('piso: telefone e e-mail', () => {
     expect(r.codigo).toBe(1);
     expect(r.saida).toContain('[email] docs/contato.md:1');
     expect(r.saida).not.toContain('clinica.com.br');
+  });
+
+  test('número fictício com DDD 00, como o do SPEC.md, não é telefone', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      "export const ficticio = '5500000000000';\nexport const formatado = '(00) 0000-0000';\n",
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
   });
 
   test('imagem de alta densidade, como logo@2x.png, não é e-mail', () => {

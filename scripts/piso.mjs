@@ -195,8 +195,8 @@ const depoisDoLancar = (arquivo, n) => {
 
 for (const l of adicionadas) {
   const { arquivo, texto } = l;
-  if (CALA.test(texto)) acusar('checagem-calada', em(l));
-  if (PENDENTE.test(texto) || CATCH_VAZIO.test(texto)) acusar('codigo-pela-metade', em(l));
+  if (CALA.test(texto)) acusar('checagem-calada', em(l), arquivo);
+  if (PENDENTE.test(texto) || CATCH_VAZIO.test(texto)) acusar('codigo-pela-metade', em(l), arquivo);
   const antes = linhaDoArquivo(arquivo, l.linha - 1) ?? '';
   const depois = linhaDoArquivo(arquivo, l.linha + 1) ?? '';
   if (
@@ -204,12 +204,12 @@ for (const l of adicionadas) {
     (SO_LANCA.test(texto) ||
       (LANCA.test(texto) && ABRE_FUNCAO.test(antes) && FECHA.test(depoisDoLancar(arquivo, l.linha))))
   )
-    acusar('codigo-pela-metade', em(l));
-  if (ABRE_CATCH.test(texto) && FECHA.test(depois)) acusar('codigo-pela-metade', em(l));
+    acusar('codigo-pela-metade', em(l), arquivo);
+  if (ABRE_CATCH.test(texto) && FECHA.test(depois)) acusar('codigo-pela-metade', em(l), arquivo);
   if (PULA.test(texto) || (ehTeste(arquivo) && PULA_OPCAO.test(texto)))
     acusar('teste-pulado', em(l), arquivo);
-  if (temTelefone(texto)) acusar('telefone', em(l));
-  if (temEmail(texto)) acusar('email', em(l));
+  if (temTelefone(texto)) acusar('telefone', em(l), arquivo);
+  if (temEmail(texto)) acusar('email', em(l), arquivo);
 }
 
 // Telefone ou e-mail que entrou num commit e saiu no seguinte fica no histórico público: confere cada commit
@@ -221,8 +221,9 @@ for (const bloco of patches.split('\x1e').filter(Boolean)) {
   const sha = primeira.trim();
   for (const l of lerDiff(resto.join('\n')).adicionadas) {
     if (temTelefone(l.texto) && !jaAcusado('telefone', l.arquivo))
-      acusar('telefone', `commit ${sha} ${em(l)}`);
-    if (temEmail(l.texto) && !jaAcusado('email', l.arquivo)) acusar('email', `commit ${sha} ${em(l)}`);
+      acusar('telefone', `commit ${sha} ${em(l)}`, l.arquivo);
+    if (temEmail(l.texto) && !jaAcusado('email', l.arquivo))
+      acusar('email', `commit ${sha} ${em(l)}`, l.arquivo);
   }
 }
 for (const { sha, mensagem } of commits) {
@@ -307,7 +308,7 @@ const regrasNovas = adicionadas.filter((l) => ehConstraints(l.arquivo) && chave(
 for (const r of regrasRemovidas) {
   const a = regrasNovas.find((x) => chave(x.texto) === chave(r.texto));
   if (!a) {
-    if (!ehExcecao(r.texto)) acusar('meta-removida', naBase(r)); // tirar uma exceção aperta: fica quieto
+    if (!ehExcecao(r.texto)) acusar('meta-removida', naBase(r), r.arquivo); // tirar uma exceção aperta: fica quieto
     continue;
   }
   const antes = numeros(r.texto);
@@ -324,13 +325,13 @@ for (const r of regrasRemovidas) {
         veredito = sentido ? 'meta-afrouxada' : 'meta-alterada';
     });
   }
-  if (veredito) acusar(veredito, `${naBase(r)} -> ${em(a)}`);
+  if (veredito) acusar(veredito, `${naBase(r)} -> ${em(a)}`, r.arquivo);
 }
 const prProprio = [...tocados].every(ehConstraints);
 for (const l of adicionadas)
   if (ehConstraints(l.arquivo) && ehExcecao(l.texto) && !prProprio) {
     const jaExistia = removidas.some((r) => ehConstraints(r.arquivo) && chave(r.texto) === chave(l.texto));
-    if (!jaExistia) acusar('excecao-fora-de-pr-proprio', em(l));
+    if (!jaExistia) acusar('excecao-fora-de-pr-proprio', em(l), l.arquivo);
   }
 
 const valem = achados.filter((a) => !liberado(a));
