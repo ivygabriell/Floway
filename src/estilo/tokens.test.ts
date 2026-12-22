@@ -112,6 +112,8 @@ function esperada(json: Record<string, unknown>): Folha {
       const variavel = nome(caminho);
       const modos = token.$extensions?.['ai.storyteller.figcraft']?.modes ?? {};
       if (caminho[0] === 'Tema') {
+        for (const tema of Object.keys(modos))
+          if (!(tema in TEMAS)) throw new Error(`tema do tokens.json sem seletor no teste: ${tema}`);
         for (const [tema, seletor] of Object.entries(TEMAS))
           guardar(folha, seletor, variavel, formatar(token.$type, modos[tema]));
         return;
@@ -145,17 +147,24 @@ function declaracoes(texto: string): Bloco {
   return bloco;
 }
 
-/** O que o tokens.css declara: contexto do CSS → variável → valor. Aceita só regras e @media com regras. */
+/**
+ * O que o tokens.css declara: contexto do CSS → variável → valor. Aceita só regras e @media com regras, e cada
+ * contexto uma vez: um bloco repetido sumiria debaixo do outro na comparação.
+ */
 function lida(css: string): Folha {
   const folha: Folha = {};
+  const guardarBloco = (contexto: string, corpo: string) => {
+    if (contexto in folha) throw new Error(`seletor repetido no tokens.css: ${contexto}`);
+    folha[contexto] = declaracoes(corpo);
+  };
   let resto = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const media = /(@media[^{]+)\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
   for (const [, condicao, dentro] of resto.matchAll(media))
     for (const [, seletor, corpo] of dentro.matchAll(/([^{}]+)\{([^{}]*)\}/g))
-      folha[`${condicao.trim()} ${seletor.trim()}`] = declaracoes(corpo);
+      guardarBloco(`${condicao.trim()} ${seletor.trim()}`, corpo);
   resto = resto.replace(media, '');
   for (const [, seletor, corpo] of resto.matchAll(/([^{}]+)\{([^{}]*)\}/g))
-    folha[seletor.trim().replace(/\s+/g, ' ')] = declaracoes(corpo);
+    guardarBloco(seletor.trim().replace(/\s+/g, ' '), corpo);
   return folha;
 }
 
@@ -170,6 +179,19 @@ describe('tokens.css', () => {
 
   it('troca o anel de foco para papel no tema azul', () => {
     expect(lida(tokensCss)[TEMAS.Azul]['--foco-anel']).toBe('var(--cor-papel)');
+  });
+
+  it('não deixa passar um bloco repetido antes do principal', () => {
+    const repetido = `:root { --sobra: 1px; }\n${tokensCss}`;
+
+    expect(() => lida(repetido)).toThrow('seletor repetido no tokens.css: :root');
+  });
+
+  it('não ignora um tema novo no tokens.json', () => {
+    const json = JSON.parse(tokensJson);
+    json.Tema.fundo.pagina.$extensions['ai.storyteller.figcraft'].modes.Areia = '{Primitivos.cor.papel}';
+
+    expect(() => esperada(json)).toThrow('tema do tokens.json sem seletor no teste: Areia');
   });
 
   it('aumenta o título 2 no desktop', () => {
