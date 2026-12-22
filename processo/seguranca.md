@@ -1,0 +1,55 @@
+# Mapa de riscos de segurança
+
+Site da Floway, V1. Escrito pela Lead em 2026-12-22, antes do código. Muda quando mudar o que o site expõe.
+
+## O que existe para proteger
+
+| O quê | Tipo | Onde fica | Por quanto tempo |
+|---|---|---|---|
+| Nome da pessoa, nome da clínica e o que ela escreve | dado pessoal | memória da página aberta | até fechar ou recarregar |
+| A mensagem pronta | dado pessoal | endereço do WhatsApp, só depois do toque da pessoa | fora do nosso controle; a pessoa confere antes e é quem envia |
+| O número do WhatsApp da Floway | público no site, fora do repositório | versão publicada | enquanto o site estiver no ar |
+| A confiança no site: texto, links e número | integridade | repositório e hospedagem | sempre |
+| Contas do GitHub, da hospedagem e do domínio | acesso | com a pessoa | sempre |
+
+Não há servidor, banco, login, cookie nem medição. A hospedagem recebe o endereço de rede de quem visita, como em qualquer site, mas nunca o que a pessoa escreve.
+
+## Fronteiras e controles
+
+| Fronteira | O que pode dar errado | Controle | Como se prova |
+|---|---|---|---|
+| Texto digitado → página | Virar HTML ou script | Entra só como texto; a política de conteúdo proíbe script embutido e exige tipos confiáveis | Teste com HTML e script digitados em cada campo |
+| Texto digitado → endereço do WhatsApp | Mudar o destino ou cortar a mensagem | Destino fixo; mensagem com `encodeURIComponent`; limite de 300 caracteres por resposta | Teste com `&`, `#`, `?`, acento, emoji e quebra de linha |
+| Página → rede | O que foi escrito sair do site sem a pessoa saber | `connect-src 'none'` e `form-action 'none'`; nada em cookie, armazenamento, endereço ou histórico | Teste da conversa inteira contando requisições e gravações |
+| Página → WhatsApp | A página aberta controlar a nossa, ou receber de onde a pessoa veio | `rel="noopener noreferrer"` | Teste do link |
+| Outro site → nossa página | Abrir o site dentro de uma moldura para enganar | `frame-ancestors 'none'`, no cabeçalho: não funciona em `<meta>` | Teste do cabeçalho |
+| Pacotes de desenvolvimento → versão publicada | Pacote malicioso mudar o site | Nenhuma dependência no site publicado; versões fixas; instalação sem scripts, liberando só o necessário; auditoria no CI | `npm ci` e `npm audit` no CI |
+| Repositório público | Telefone, e-mail ou chave publicados | Número só na hora de publicar; `.env*` fora do Git; busca de segredos no CI | `gitleaks` no CI e revisão do PR |
+| Contas | Alguém trocar o site ou o número | Verificação em duas etapas nas três contas | A pessoa confirma antes de publicar |
+
+## Cabeçalhos
+
+Em `public/_headers`, para todas as páginas:
+
+- `Content-Security-Policy`: `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'`
+- `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` e `Permissions-Policy` com câmera, microfone e localização desligados.
+
+Com `style-src 'self'`, o navegador bloqueia o atributo `style` no HTML e aceita o estilo mudado pelo JavaScript, propriedade por propriedade ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src)). O MVP monta ícones e cartões com `innerHTML`, que esta política recusa: o código novo cria os elementos um a um.
+
+## Casos de abuso que viram teste
+
+1. Escrever `<img src=x onerror=...>` em cada campo: aparece como texto e nada executa.
+2. Escrever `&text=outra` ou `#` no nome: a mensagem chega inteira e o destino não muda.
+3. Colar 10 mil caracteres: o campo avisa o limite, não corta e não envia.
+4. Gerar a versão para publicar sem o número, ou com o número de teste: o comando falha.
+5. Abrir o site dentro de outro: o navegador recusa.
+
+## Riscos aceitos
+
+- **O WhatsApp é da Meta.** Ao tocar em "Abrir no WhatsApp", a mensagem passa a seguir as regras de lá. A tela mostra o texto antes, e o rodapé avisa.
+- **A pessoa pode escrever dado de saúde de um paciente.** O site não pede, não guarda e não envia. As perguntas falam da rotina da clínica, nunca de pacientes.
+- **O número publicado pode receber mensagem indesejada**, como qualquer contato público.
+
+## Auditoria
+
+A `security-audit` roda uma vez, antes da primeira publicação, como pede o `processo/DESENVOLVIMENTO.md`.

@@ -8,7 +8,7 @@ type: project
 
 Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca e-mail, telefone, token, chave ou senha: o repositório é público.
 
-**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. A página inicial e o MVP dela estão aprovados. Os requisitos também, desde 2026-12-22. A spec é a próxima etapa. Ainda não há código no repositório.
+**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. A página inicial e o MVP dela estão aprovados. Os requisitos também, desde 2026-12-22. A spec (`SPEC.md`), as metas (`CONSTRAINTS.md`), o mapa de riscos e os ADRs 001 e 002 estão escritos e esperam a aprovação dela. Ainda não há código no repositório.
 
 ## Entendimento confirmado pela pessoa
 
@@ -50,6 +50,8 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 
 | Tarefa | Trilha | Sessão | Retrabalho |
 |---|---|---|---|
+| Spec, metas e riscos | Profundo, porque o `CONSTRAINTS.md` é regra | Lead | Em revisão |
+| Registro dos requisitos | Básico | Lead | Nenhum |
 | MVP da página inicial | Protótipo, fora do repositório | Lead | Aprovado depois de duas voltas: tamanho e abertura. Travava no celular simulado por recalcular o estilo da página inteira a cada quadro |
 | Registro das telas | Básico | Lead | Nenhum |
 | Registro da identidade | Básico | Lead | A demonstração de movimento foi feita e recusada |
