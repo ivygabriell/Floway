@@ -31,6 +31,7 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-22: no MVP, tudo menor, e a página sempre se anima a partir da rolagem.
 - 2026-12-22: a abertura segue o `orbit-cards-hero` (floodesign, 21st.dev), sem o avatar: a rede ocupa o centro, e os serviços giram em volta.
 - 2026-12-22: MVP aprovado, com duas condições: não travar, e efeitos limpos e minimalistas, porque o site já é muito chamativo. Vale para todo o código.
+- 2026-12-22: a variação com a rede só no final, que a pessoa pediu para comparar, foi descartada por ela. Segue a página aprovada, com a rede inteira.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 
 ## Como a pessoa trabalha
