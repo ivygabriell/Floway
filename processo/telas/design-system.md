@@ -5,7 +5,7 @@ O catálogo da identidade e dos componentes que a pessoa aprovou em 2026-12-21, 
 - as capturas estão nesta pasta, e os arquivos do logo, em [`marca/`](marca/);
 - o original é `Floway · Identidade e Design System v2.figcraft`, na pasta `Floway` da área do FigCraft.
 
-As telas da página ainda não existem: vêm depois dos requisitos.
+Em 2026-12-22 a pessoa aprovou a página inicial, que mudou parte do que está aqui. A seção [A página inicial](#a-página-inicial) diz o que mudou. **Onde ela e o resto do catálogo divergirem, vale ela.** As folhas 01 a 09 do FigCraft continuam como foram aprovadas em 2026-12-21.
 
 | Captura | Página do FigCraft |
 |---|---|
@@ -18,6 +18,104 @@ As telas da página ainda não existem: vêm depois dos requisitos.
 | `identidade-07-bots.png` | 07 · Bots |
 | `ds-08-componentes.png` | 08 · Componentes |
 | `ds-09-conversa-e-cases.png` | 09 · Conversa e cases |
+
+## A página inicial
+
+Aprovada no MVP em 2026-12-22, com duas condições da pessoa: não travar, e efeitos limpos e minimalistas. As capturas estão no [`README.md`](README.md), os valores no grupo `Pagina` do `tokens.json`, e o original nas páginas 10 e 11 do FigCraft.
+
+### O que muda em relação à base
+
+| Assunto | Base (2026-12-21) | Página inicial |
+|---|---|---|
+| Tema | Quatro temas, um por assunto | Só o Papel, com degradê até o azul claro |
+| Passagem entre seções | A lâmina, em corte reto | A rede de luz e o degradê, sem corte |
+| Título | Troca no mesmo lugar | Cada palavra chega com a rolagem |
+| De onde vem o impacto | Da lâmina e da tipografia, sem 3D | Da rede e de um relevo leve nos cartões |
+| Tamanhos | Display de 112 px no desktop | Menores, na tabela abaixo |
+| Vidro | Painel e base, em duas camadas | Uma camada só |
+| Chamado | Um só | "Fale com a Floway" e, na abertura, "Ver os cases" sem destaque |
+| Bot | Anda e pula | Fica sentado no cartão, pisca e olha. Só nos serviços e na conversa |
+
+### Tamanhos
+
+| Texto | Celular (390) | Desktop (1440) | Linha | Espaçamento |
+|---|---|---|---|---|
+| Título da abertura (h1) | 42 | 84 | 0,98 | −4% |
+| Título de seção (h2) | 30 | 48 | 1,06 | −3% |
+| Nome de serviço (h3) | 44 | 68 | 1,12 | −4,5% |
+| Case em destaque (h3) | 30 | 44 | 1,1 | −3% |
+| Título de cartão (h3) | 24 a 28 | 24 a 28 | 1,2 | −1,5% |
+| Corpo | 16 | 16 | 1,5 | 0 |
+| Botão e chip | 15 | 15 | 1,5 | 0 |
+| Rótulo | 12 | 12 | 1,4 | +6% |
+| Nota | 13 | 13 | 1,5 | 0 |
+
+- **Largura do conteúdo:** 1040 px. Margem lateral de 20 px no celular, até 64 px.
+- **Botão:** 44 px de altura; 48 px no fim da conversa. **Chip:** 44 px.
+- **Cabeçalho:** 72 px no topo e 60 px rolado, nos dois tamanhos. No topo não tem chamado, porque a abertura já tem um; dentro da conversa ele também some.
+
+### Cor e degradê
+
+Entre o papel e o azul há duas misturas, só para fundo: `ceu1` #D9DFEC (12% de azul) e `ceu2` #C1CBE4 (22%). Cada seção começa na cor em que a anterior termina.
+- **Com degradê:** abertura, começo da rotina, serviços, conversa e rodapé.
+- **Papel liso:** clínicas, cases, como trabalhamos e perguntas.
+- A página é mais branca do que preta: não há seção grafite.
+- Nome de serviço que não está escolhido fica no azul a 62%. É texto grande e passa de 3:1.
+
+### Vidro
+
+| Superfície | Cor | Desfoque | Raio |
+|---|---|---|---|
+| Cartão | papel a 62% | 16 px | 20 |
+| Conversa | papel a 80% | 16 px | 20 |
+| Painel de serviço | azul a 90% | 14 px | 22 |
+| Cabeçalho rolado | papel a 68% | 20 px | 0 |
+
+Contorno de 1 px em papel a 95% e, por fora, azul a 10%. Com menos transparência, ou sem `backdrop-filter`, o cartão vira papel sólido.
+
+### A rede de luz
+
+- Fios azuis finos, num desenho só, que atravessa a página atrás do conteúdo. Abre em leque no topo, afunila no anel de serviços, passa de um lado a outro e abre de novo no rodapé.
+- A ponta acompanha quem rola: a rede se desenha à frente e se recolhe ao subir.
+- Fica fraca atrás de texto e desfocada atrás do vidro.
+- É enfeite: `aria-hidden="true"`, sem clique.
+
+### Movimento
+
+Um movimento principal por seção, sempre preso à rolagem, e tudo volta ao subir. A rolagem nunca é travada nem acelerada.
+
+| Parte | O que acontece |
+|---|---|
+| Títulos | Cada palavra sobe 0,3 em e aparece. Sem giro |
+| Anel da abertura | Dez cartões curvos giram devagar em volta da rede e aceleram pouco com a rolagem |
+| Cartões da rotina | Sobem 56 px, com 18° de giro que assenta em 3° |
+| Serviços | A cena fica presa enquanto os seis nomes acendem, um por vez, e o painel troca |
+| Clínicas | Abrem como um livro, com 24° de giro que assentam em 3° |
+| Case em destaque | O celular sobe 70 px, com 24° de giro |
+| Passos | Sobem em escada, com 14° de giro |
+| Perguntas e conversa | Inclinam 12° e assentam |
+| Rodapé | "em fluxo." se completa com letras miúdas, no fim da rolagem |
+
+- **Nenhum giro novo passa de 24°**, nem efeito novo entra sem tirar outro. A troca do painel de serviço, de 40°, é a única exceção aprovada.
+- **Movimento reduzido:** tudo aparece pronto e parado, e os seis serviços ficam numa grade.
+
+### Não travar
+
+Medido em 2026-12-22, no Chrome, num computador, com 60 quadros por segundo de teto:
+
+| Trecho | Antes | Depois |
+|---|---|---|
+| Desktop retina, abertura rolando | 47 | 60 |
+| Celular simulado (processador 4 vezes mais lento), abertura parada | 23 | 60 |
+| Celular simulado, abertura rolando | 15 | 60 |
+| Celular simulado, página inteira | 44 | 60 |
+
+O que o código precisa manter:
+- **Nada de variável CSS que muda a cada quadro na raiz nem num elemento com muitos filhos.** Era a causa: recalculava o estilo da página inteira. Escreva `transform` e `opacity` direto no elemento.
+- O anel sai da tela com `hidden`.
+- A rede usa no máximo 560 fios no desktop e 300 no celular, e fica mais leve sozinha quando os quadros atrasam.
+
+Falta confirmar num celular de verdade.
 
 ## Fundamentos
 
@@ -154,7 +252,7 @@ Dois gestos fazem a página toda:
 
 - A lâmina usa `curva/passagem` sem duração: a rolagem é o tempo.
 - Tudo o que muda com a rolagem volta ao subir.
-- O impacto vem da lâmina, da tipografia grande e do ritmo, não de 3D ou de partículas.
+- O impacto vem da lâmina, da tipografia grande e do ritmo, não de 3D ou de partículas. Na página inicial isto mudou: vale a seção [A página inicial](#a-página-inicial).
 - **Movimento reduzido:** a cor troca no limite da seção, sem lâmina; os títulos aparecem prontos; o hover do botão troca direto; os bots ficam parados.
 
 ## Bot Quadro
@@ -263,8 +361,3 @@ O contato é uma conversa guiada, no formato de um chat de IA: uma pergunta por 
 **Meta:** WCAG 2.2 AA. Nenhum estado depende só da cor. O texto desativado fica abaixo de 4,5:1 pela isenção do critério 1.4.3, e o texto ao lado explica o motivo.
 
 O desenho não prova o comportamento. Quando houver código, confirme no navegador: teclado e ordem do Tab, foco visível em todos os temas, leitor de tela, movimento e transparência reduzidos, contraste sobre o vidro real e zoom de 200%.
-
-## A conferir ao desenhar as telas
-
-- **Altura do cabeçalho:** a regra diz que ele encolhe 8 px. O desenho do celular vai de 84 para 77 px, e o do desktop, de 92 para 77. Decida a medida do desktop na primeira tela.
-- **Tema da captura do cabeçalho:** ela está sobre Névoa, para o vidro aparecer; o componente muda com o tema da seção.
