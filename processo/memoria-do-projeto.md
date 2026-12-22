@@ -1,47 +1,47 @@
-# Memória do projeto
-
-A memória do projeto é o que a próxima sessão precisa saber para não recomeçar do zero. Guarde em `processo/memoria-do-projeto.md`. **Regra:** guarde o que não dá para descobrir lendo o código ou o histórico (decisões, preferências, pendências e aprendizados), e nunca dados sensíveis.
-
-## O que guardar
-
-| Tipo | Exemplos |
-|---|---|
-| **Quem é a pessoa e como trabalha** | Idioma das respostas, preferências de comunicação e como confirmar a interpretação do pedido |
-| **Fluxo combinado** | Uma branch por mudança; enviar a branch antes de integrar; só a Lead integra; proteção da `main` ativa |
-| **Decisões do projeto** | Público-alvo, estrutura aprovada, paleta, o que não pode mudar, o que ficou de fora e por quê |
-| **Estado** | O que está integrado, o que está em andamento, o endereço do repositório, os comandos de teste |
-| **Pendências** | Lista curta e viva, com a decisão que cada uma espera |
-| **Aprendizados** | O que mudou no aceite ou na verificação do projeto após uma regressão |
-| **Tarefas e retrabalho** | Por tarefa: a issue, a sessão (Builder #N, Designer), as passagens por cota, se houve retrabalho e por quê, e o consumo. É a medida do trabalho na Fase 9 |
-| **Referências** | Onde estão a spec, o plano, o painel de tarefas e a referência estudada |
-
-## O que NÃO guardar
-
-- E-mail, telefone, tokens, chaves e senhas.
-- O que já está no código ou no histórico do Git (estrutura de arquivos, quem mudou o quê).
-- Detalhes que só valem para a conversa de hoje.
-
-## Gabarito
-
-```markdown
 ---
-name: nome-curto-do-projeto
-description: uma linha que diga para que serve esta memória
+name: floway-site
+description: Estado, decisões e pendências do site da Floway, para a próxima sessão não recomeçar do zero
 type: project
 ---
 
-Estado (AAAA-MM-DD): o que está integrado e onde (repositório, branch principal, comandos de teste).
+# Memória do projeto
 
-Decisões da pessoa: ...
+Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca e-mail, telefone, token, chave ou senha: o repositório é público.
 
-Pendências (em aberto):
-- ...
+**Estado (2026-12-21):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. Ainda não há requisitos, telas, spec nem código.
 
-Tarefas (issue · trilha · sessão · passagens · retrabalho · consumo):
-- #N · Padrão · Builder (API e dados) · nenhuma · sem retrabalho · consumo da sessão
+## Entendimento confirmado pela pessoa
 
-**Why:** por que esta memória existe.
-**How to apply:** como usar nas próximas sessões.
-```
+- **O que é:** o site oficial da Floway, a vitrine dela.
+- **Para quem:** donos e gestores de clínicas de estética e odontológicas, com prioridade para Anápolis e Goiânia.
+- **Sucesso:** a clínica termina a conversa do site e chama no WhatsApp.
+- **Contato:** uma conversa no formato de um chat de IA, com uma pergunta por vez, respostas de tocar, campo de escrever e calendário de preferência no fim. Nesta fase é só a interface; no futuro vira chatbot. O site não guarda dados e não finge ter IA.
+- **Cases:** três, criados do zero e sempre com a etiqueta "Conceito". Nenhum existe ainda.
+- **Limites:** nada inventado (clientes, depoimentos, números, prêmios). Sem prazo.
+- **Fora desta fase:** IA real, agenda integrada, servidor, banco, login, preços, blog e anúncios.
 
-Mantenha **uma linha por memória** no índice (`MEMORY.md`), com um gancho que diga quando ela é relevante, e atualize ou apague memórias que ficaram erradas.
+## Decisões da pessoa
+
+- 2026-12-21: o projeto recomeça neste repositório. Do anterior ficou só a direção do FigCraft, auditada e corrigida.
+- 2026-12-21: o logo é o F oficial, em duas lâminas, e a geometria não muda. As fontes são Funnel Display, Funnel Sans e Geist Mono. O azul pode ser fundo de seção.
+- 2026-12-21: identidade e Design System aprovados como estão no FigCraft, inclusive o movimento da folha 06.
+- 2026-12-21: a demonstração de movimento no navegador (página contínua com o cartão das 14h) foi recusada, sem o motivo. Não reaproveitar.
+- Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
+
+## Como a pessoa trabalha
+
+- Responde em mensagens curtas e decide uma coisa por vez, reagindo a uma proposta.
+- O desenho mora no FigCraft, e não no Penpot que o método cita.
+
+## Pendências
+
+- Requisitos: a próxima etapa.
+- Trocar Penpot por FigCraft na linha `Telas:` do `processo/DESENVOLVIMENTO.md` e nos harnesses. É regra do projeto: pede a aprovação da pessoa.
+- Altura do cabeçalho rolado no desktop: ver o fim do `processo/telas/design-system.md`.
+- A decidir com a pessoa: temas dos cases, quem escreve os textos, rodapé e prazo de resposta prometido.
+
+## Tarefas
+
+| Tarefa | Trilha | Sessão | Retrabalho |
+|---|---|---|---|
+| Registro da identidade | Básico | Lead | A demonstração de movimento foi feita e recusada |
