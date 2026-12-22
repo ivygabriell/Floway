@@ -1,0 +1,60 @@
+/* O estilo de base da página: fontes, o básico do texto, botão, chip, cartão de vidro e foco, como em
+   processo/telas/design-system.md. As seções ficam em secoes.css. Só usa os tokens: os valores moram no
+   tokens.css. */
+@import "./tokens.css";
+
+/* As fontes, reduzidas ao português em public/fontes/ (licença OFL ao lado). Com swap, o texto aparece na
+   hora com a fonte de reserva e troca quando a fonte chega. As duas da primeira tela são pré-carregadas no
+   index.html. */
+@font-face {
+  font-family: "Funnel Display";
+  src: url("/fontes/funnel-display.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Funnel Sans";
+  src: url("/fontes/funnel-sans.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fontes/geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* R-13: nada rola de lado, de 320 a 1440 px. */
+  overflow-x: clip;
+}
+
+/* A cor de cada tema vem do tokens.css; quem troca de tema leva o fundo e o texto dele. */
+body,
+[data-tema] {
+  background-color: var(--fundo-pagina);
+  color: var(--texto-principal);
+}
+
+body {
+  font-family: var(--fonte-texto);
+  font-size: var(--tamanho-corpo);
+  font-weight: 400;
+  line-height: 1.5;
+}
