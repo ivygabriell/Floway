@@ -16,6 +16,8 @@ test('ao abrir a página, nenhuma requisição ou navegação sai do site', asyn
 
   await page.goto('/');
   await page.clock.runFor(60_000);
+  // Uma navegação disparada por um relógio só sai depois que a tarefa dele termina: dá tempo a ela.
+  await page.waitForTimeout(1_000);
 
   expect(paraFora).toEqual([]);
 });
