@@ -121,6 +121,57 @@ describe('piso: quando não consegue conferir, falha com código 2', () => {
   });
 });
 
+describe('piso: o que o Git mostra', () => {
+  test('a comparação parte do ponto em que a branch saiu da main, e não da ponta da main', () => {
+    const dir = novoRepo();
+    git(dir, 'checkout', '-q', 'main');
+    escrever(
+      dir,
+      'src/b.test.ts',
+      "import { expect, test } from 'vitest';\n\ntest('b', () => {\n  expect(1).toBe(1);\n});\n",
+    );
+    commitar(dir, 'main andou');
+    git(dir, 'checkout', '-q', 'tarefa');
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('um .gitattributes com -diff não esconde o arquivo', () => {
+    const dir = novoRepo();
+    escrever(dir, '.gitattributes', '*.ts -diff\n');
+    escrever(dir, 'src/a.ts', `// ${junto('TO', 'DO')}: terminar\n`);
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:1');
+  });
+
+  test('diff.mnemonicPrefix na configuração local não esconde as metas', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    git(dir, 'config', 'diff.mnemonicPrefix', 'true');
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('até 30 KB', 'até 40 KB'));
+    commitar(dir, 'afrouxa');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:11');
+  });
+
+  test('diff.noprefix na configuração local não esconde as metas', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    git(dir, 'config', 'diff.noprefix', 'true');
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('até 30 KB', 'até 40 KB'));
+    commitar(dir, 'afrouxa');
+
+    expect(rodarPiso(dir).saida).toContain('[meta-afrouxada] CONSTRAINTS.md:11');
+  });
+});
+
 describe('piso: comentário que cala uma checagem', () => {
   test.each([
     ['ignorar do TypeScript', junto('// @ts', '-ignore')],
@@ -345,7 +396,7 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
   test('teste pulado com o motivo no commit é aceito', () => {
     const dir = novoRepo({ 'src/a.test.ts': TESTE });
     escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
-    commitar(dir, 'pula o teste\n\nMotivo-do-teste: o serviço de fora saiu do ar, issue #99');
+    commitar(dir, 'pula o teste\n\nMotivo-do-teste: src/a.test.ts: o serviço de fora saiu do ar, issue #99');
 
     expect(rodarPiso(dir).codigo).toBe(0);
   });
@@ -353,7 +404,7 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
   test('com o motivo, o piso passa, mas mostra o teste e o motivo para a revisão', () => {
     const dir = novoRepo({ 'src/a.test.ts': TESTE });
     escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
-    commitar(dir, 'pula o teste\n\nMotivo-do-teste: o serviço de fora saiu do ar, issue #99');
+    commitar(dir, 'pula o teste\n\nMotivo-do-teste: src/a.test.ts: o serviço de fora saiu do ar, issue #99');
 
     const r = rodarPiso(dir);
 
@@ -431,6 +482,77 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
 
     expect(r.codigo).toBe(1);
     expect(r.saida).toContain('[assercao-removida] src/a.test.ts:4');
+  });
+
+  test('motivo sem o nome do arquivo não vale', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+    commitar(dir, 'pula\n\nMotivo-do-teste: o serviço de fora saiu do ar');
+
+    expect(rodarPiso(dir).codigo).toBe(1);
+  });
+
+  test('motivo de outro arquivo não libera este', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+    commitar(dir, 'pula\n\nMotivo-do-teste: src/b.test.ts: o serviço de fora saiu do ar');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[teste-pulado] src/a.test.ts:3');
+  });
+
+  test('acrescentar vi ao import do Vitest não é asserção removida', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace('{ expect, test }', '{ expect, test, vi }'));
+    commitar(dir, 'import');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('trocar toBe por toStrictEqual não é asserção removida', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace('toBe(2)', 'toStrictEqual(2)'));
+    commitar(dir, 'troca');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('o motivo do teste não libera telefone', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+    escrever(dir, 'index.html', `<p>${junto('(62) 9', '8765-4321')}</p>\n`);
+    commitar(dir, 'pula\n\nMotivo-do-teste: src/a.test.ts: o serviço de fora saiu do ar');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[telefone] index.html:1');
+  });
+
+  test('o motivo do teste não libera e-mail', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+    escrever(dir, 'LEIAME.md', `${junto('contato', '@', 'clinica.com.br')}\n`);
+    commitar(dir, 'pula\n\nMotivo-do-teste: src/a.test.ts: o serviço de fora saiu do ar');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[email] LEIAME.md:1');
+  });
+
+  test('o motivo do teste não libera meta afrouxada', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE, 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('até 30 KB', 'até 40 KB'));
+    commitar(dir, 'pula\n\nMotivo-do-teste: src/a.test.ts: o serviço de fora saiu do ar');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:11');
   });
 
   test('motivo vazio no commit não vale', () => {
@@ -593,6 +715,28 @@ describe('piso: CONSTRAINTS.md', () => {
 
     expect(r.codigo).toBe(1);
     expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:11');
+  });
+
+  test('número de meta que some é recusado', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('até 30 KB em gzip', 'leve em gzip'));
+    commitar(dir, 'tira o número');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-removida] CONSTRAINTS.md:11');
+  });
+
+  test('número sem sentido conhecido que muda é recusado, porque o piso não sabe se afrouxa', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('o MVP tem 14 KB', 'o MVP tem 20 KB'));
+    commitar(dir, 'muda o número');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-alterada] CONSTRAINTS.md:11');
   });
 
   test('meta com teto apertada passa', () => {

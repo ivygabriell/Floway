@@ -19,12 +19,13 @@ const base = (() => {
 })();
 
 // Caminhos com acento saem legíveis (quotePath=false), e renomear conta como apagar e criar (--no-renames):
-// assim um teste renomeado para um arquivo que não é teste aparece como teste apagado.
+// assim um teste renomeado para um arquivo que não é teste aparece como teste apagado. O --text e os
+// prefixos fixos impedem que um .gitattributes com -diff ou uma configuração local do Git escondam linhas.
 // `git diff --no-index` sai com 1 quando os lados diferem, o normal para um arquivo novo: a saída vale.
 // Qualquer outra falha vira null, e null nunca é lido como limpo.
 const git = (args, { diffSaiCom1 = false } = {}) => {
   try {
-    return execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+    return execFileSync('git', ['-c', 'core.quotePath=false', '-c', 'log.showSignature=false', ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 256 * 1024 * 1024,
@@ -37,7 +38,15 @@ const desistir = (msg) => {
   console.error(`piso: ${msg}`);
   process.exit(2);
 };
-const DIFF = ['--unified=0', '--no-color', '--no-ext-diff', '--no-renames'];
+const DIFF = [
+  '--unified=0',
+  '--no-color',
+  '--no-ext-diff',
+  '--no-renames',
+  '--text',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+];
 
 // Roda da raiz do repositório: `git ls-files` só lista a pasta atual.
 const raiz = git(['rev-parse', '--show-toplevel'])?.trim();
@@ -116,7 +125,7 @@ function lerDiff(texto) {
 const { adicionadas, removidas, apagados, tocados } = lerDiff(`${rastreados}\n${soltos}`);
 
 const achados = [];
-const acusar = (regra, onde) => achados.push({ regra, onde });
+const acusar = (regra, onde, arquivo = null) => achados.push({ regra, onde, arquivo });
 const em = (l) => `${l.arquivo}:${l.linha}`;
 const naBase = (l) => `${l.arquivo}:${l.linha} (removida)`;
 const ehTeste = (f) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(f);
@@ -144,6 +153,7 @@ const PULA =
   /\b(?:test|it|describe)(?:\.[a-z]+)*\.(?:s[k]ip|t[o]do|f[i]xme|o[n]ly|s[k]ipIf|r[u]nIf)\b|\b(?:xit|xdescribe|xtest)\(/;
 const PULA_OPCAO = /\b(?:s[k]ip|t[o]do|o[n]ly)\s*:\s*true\b/;
 const ASSERCAO = /\b(?:expect|assert)\b/;
+const ASSERCOES = /\b(?:expect|assert)\b/g;
 // 4. Telefone e e-mail. O número de teste do SPEC.md (5500000000000) não casa: o DDD 00 não existe.
 const TELEFONES = [
   /(?<![\w/])(?:\+?55[\s.-]?)?\(?[1-9]{2}\)?[\s.-]?9?[\s.-]?\d{4}[\s.-]\d{4}(?!\d)/,
@@ -184,7 +194,8 @@ for (const l of adicionadas) {
   )
     acusar('codigo-pela-metade', em(l));
   if (ABRE_CATCH.test(texto) && FECHA.test(depois)) acusar('codigo-pela-metade', em(l));
-  if (PULA.test(texto) || (ehTeste(arquivo) && PULA_OPCAO.test(texto))) acusar('teste-pulado', em(l));
+  if (PULA.test(texto) || (ehTeste(arquivo) && PULA_OPCAO.test(texto)))
+    acusar('teste-pulado', em(l), arquivo);
   if (temTelefone(texto)) acusar('telefone', em(l));
   if (temEmail(texto)) acusar('email', em(l));
 }
@@ -207,15 +218,30 @@ for (const { sha, mensagem } of commits) {
   if (temEmailNaMensagem(mensagem)) acusar('email', `mensagem do commit ${sha}`);
 }
 
-for (const f of apagados) if (ehTeste(f)) acusar('teste-apagado', `${f} (apagado)`);
-for (const l of removidas)
-  if (ehTeste(l.arquivo) && !apagados.includes(l.arquivo) && ASSERCAO.test(l.texto))
-    acusar('assercao-removida', naBase(l));
+for (const f of apagados) if (ehTeste(f)) acusar('teste-apagado', `${f} (apagado)`, f);
+// Asserção removida: por arquivo de teste que ficou, conta as asserções que saíram e as que entraram, fora
+// das linhas de import. Trocar toBe por toStrictEqual ou acrescentar vi ao import não diminui a conta.
+const contarAssercoes = (linhas) =>
+  linhas
+    .filter((l) => !/^\s*import\b/.test(l.texto))
+    .reduce((n, l) => n + (l.texto.match(ASSERCOES) ?? []).length, 0);
+for (const f of new Set(removidas.map((l) => l.arquivo))) {
+  if (!ehTeste(f) || apagados.includes(f)) continue;
+  const sairam = removidas.filter(
+    (l) => l.arquivo === f && !/^\s*import\b/.test(l.texto) && ASSERCAO.test(l.texto),
+  );
+  const entraram = adicionadas.filter((l) => l.arquivo === f);
+  if (contarAssercoes(sairam) > contarAssercoes(entraram)) acusar('assercao-removida', naBase(sairam[0]), f);
+}
 
-// Teste pulado, apagado ou esvaziado vale com o motivo num commit da branch: "Motivo-do-teste: <texto>".
-// Nesse caso o piso passa, mas mostra o teste e o motivo, para a revisão ver.
-const motivos = [...mensagens.matchAll(/^Motivo-do-teste:[ \t]*(\S.*)$/gm)].map((m) => m[1].trim());
-const temMotivo = motivos.length > 0;
+// Teste pulado, apagado ou esvaziado vale com o motivo num commit da branch, que nomeia o arquivo:
+// "Motivo-do-teste: <arquivo>: <motivo>". O motivo libera só aquele arquivo, e o piso mostra o teste e o
+// motivo, para a revisão ver. Telefone, e-mail e meta nunca são liberados por ele.
+const motivos = [...mensagens.matchAll(/^Motivo-do-teste:[ \t]*(\S+?):?[ \t]+(\S.*)$/gm)].map((m) => ({
+  arquivo: m[1],
+  texto: m[2].trim(),
+}));
+const liberado = (a) => DE_TESTE.has(a.regra) && motivos.some((m) => m.arquivo === a.arquivo);
 const DE_TESTE = new Set(['teste-pulado', 'teste-apagado', 'assercao-removida']);
 
 // 5. CONSTRAINTS.md: meta afrouxada ou removida, e exceção nova fora de um PR próprio.
@@ -295,12 +321,15 @@ for (const l of adicionadas)
     if (!jaExistia) acusar('excecao-fora-de-pr-proprio', em(l));
   }
 
-const valem = achados.filter((a) => !(temMotivo && DE_TESTE.has(a.regra)));
-const aceitos = achados.filter((a) => temMotivo && DE_TESTE.has(a.regra));
+const valem = achados.filter((a) => !liberado(a));
+const aceitos = achados.filter(liberado);
 if (aceitos.length > 0) {
   console.log('piso: mudança em teste aceita pelo motivo escrito no commit. Confira na revisão:');
-  for (const a of aceitos) console.log(`  [${a.regra}] ${a.onde}`);
-  for (const m of motivos) console.log(`  Motivo-do-teste: ${m}`);
+  for (const a of aceitos) {
+    console.log(`  [${a.regra}] ${a.onde}`);
+    for (const m of motivos.filter((x) => x.arquivo === a.arquivo))
+      console.log(`    Motivo-do-teste: ${m.texto}`);
+  }
 }
 if (valem.length === 0) {
   console.log(`piso: limpo (comparado com ${base})`);
@@ -311,7 +340,7 @@ for (const a of valem) console.error(`  [${a.regra}] ${a.onde}`);
 console.error('\nCada uma rebaixa o piso do CONSTRAINTS.md. Corrija o código em vez de afrouxar a regra.');
 if (valem.some((a) => DE_TESTE.has(a.regra)))
   console.error(
-    'Teste pulado, apagado ou esvaziado de propósito: escreva o motivo num commit, na linha "Motivo-do-teste: ...".',
+    'Teste pulado, apagado ou esvaziado de propósito: escreva num commit a linha "Motivo-do-teste: <arquivo>: <motivo>".',
   );
 if (valem.some((a) => a.regra === 'meta-removida'))
   console.error(
