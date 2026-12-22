@@ -1,8 +1,8 @@
 # Requisitos
 
-Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a partir do entendimento confirmado na `processo/memoria-do-projeto.md`. Em 2026-12-22 a pessoa escolheu a estrutura **A, por problema**: abertura, rotina, serviços, cases, conversa e rodapé, nessa ordem.
+Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a partir do entendimento confirmado na `processo/memoria-do-projeto.md`. Em 2026-12-22 a pessoa escolheu a estrutura **A, por problema**, e depois aprovou a página inicial no MVP, com esta ordem: abertura, rotina, serviços, para a sua clínica, cases, como trabalhamos, perguntas, conversa e rodapé.
 
-**Situação:** proposta, à espera da aprovação da pessoa. O que é proposta da Lead, e não pedido dela, está marcado como **(proposto)**.
+**Situação:** as telas estão aprovadas; a lista, os pesos e a ordem esperam a aprovação da pessoa. O que é proposta da Lead, e não pedido dela, está marcado como **(proposto)**.
 
 **Quem usa:** donos e gestores de clínicas odontológicas e de estética, com prioridade para Anápolis e Goiânia. Nas fichas, "gestor(a)" é essa pessoa.
 
@@ -15,10 +15,13 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 | R-03 | Os seis serviços | alto | M | baixo | 3 |
 | R-06 | Conversa: as perguntas | alto | M | médio | 4 |
 | R-08 | Conversa: conferir e abrir o WhatsApp | alto | M | médio | 5 |
-| R-10 | Uma seção vira a outra | alto | G | alto | 6 |
+| R-10 | Uma página só, que se anima com a rolagem | alto | G | alto | 6 |
 | R-09 | Contato sempre à mão | alto | P | baixo | 7 |
 | R-04 | Os três cases na página | alto | M | médio | 8 |
-| R-05 | A página de cada case (proposto) | médio | G | médio | 9 |
+| R-15 | Para a sua clínica: odontologia e estética | médio | P | baixo | 9 |
+| R-16 | Como trabalhamos | médio | P | baixo | 9 |
+| R-17 | Perguntas | médio | P | baixo | 9 |
+| R-05 | A página de cada case | médio | G | médio | próxima versão (proposto) |
 | R-07 | Conversa: o dia preferido | médio | M | médio | 10 |
 | R-11 | O bot ao longo da página | médio | M | médio | 11 |
 | R-12 | Rodapé | baixo | P | baixo | 12 |
@@ -29,6 +32,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 
 - Nada inventado: nenhum cliente, depoimento, número, prêmio ou resultado.
 - A voz, as cores e os componentes são os de `processo/telas/design-system.md`.
+- Os efeitos são discretos: um movimento principal por seção, curto, e nada disputa com o texto. Pedido da pessoa em 2026-12-22, porque o site já chama atenção.
 - Tamanhos de conferência: 390 × 844 e 1440 × 900, e sem quebra em 320, 768 e 1024 px.
 
 ## R-01 · Abertura que diz o que a Floway faz
@@ -37,16 +41,17 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 - **História:** como gestor(a), quero ver logo o que a Floway faz por clínicas, para decidir se continuo.
 - **Regras de negócio:**
   - Diz que a Floway faz tecnologia para clínicas de estética e odontologia.
-  - Tem um chamado só, "Fale com a Floway", que leva à conversa (R-06).
+  - O chamado principal é "Fale com a Floway", que leva à conversa (R-06). Ao lado, "Ver os cases", sem o mesmo destaque.
+  - Os serviços giram em volta da rede de luz, em cartões curvos. O anel é enfeite: tudo o que ele diz aparece de novo nos serviços (R-03).
 - **Casos de erro:** se o movimento de entrada falhar, o título e o chamado aparecem prontos.
 - **Critérios de sucesso:**
   - [ ] Título, frase de apoio e chamado aparecem inteiros na primeira tela, nos dois tamanhos, sem rolar.
   - [ ] O título fica legível em até 1 s depois de a página chegar ao navegador.
   - [ ] Com o JavaScript bloqueado, título, apoio e chamado continuam visíveis.
 - **Dependências:** nenhuma.
-- **Telas:** Abertura (a desenhar).
+- **Telas:** Abertura, aprovada.
 - **Peso:** valor alto, porque decide se a pessoa fica; esforço P; risco baixo.
-- **Premissas:** o título de trabalho é "Sua clínica, em fluxo."; confirmar nas telas.
+- **Premissas:** o título é "Sua clínica, em fluxo.", aprovado com a tela.
 - **Fora do escopo:** vídeo institucional e outro idioma.
 
 ## R-02 · A rotina da clínica
@@ -62,7 +67,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
   - [ ] Nenhuma usa palavra da lista "Evitamos" do design system.
   - [ ] Cada situação é entendida só pelo texto, sem a ilustração.
 - **Dependências:** R-01.
-- **Telas:** Rotina (a desenhar).
+- **Telas:** Rotina, aprovada.
 - **Peso:** valor alto, porque é o que define a estrutura escolhida; esforço M, pelas três cenas; risco baixo.
 - **Premissas:** estas são as três dores mais comuns; a pessoa confirma ou troca.
 - **Fora do escopo:** calculadora de tempo ou de economia.
@@ -75,6 +80,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
   - São seis, com o mesmo peso: IA, Automações, Sistemas Web, Apps mobile, SaaS e Sites.
   - Cada um tem nome, uma frase do que resolve e um exemplo de clínica odontológica ou de estética.
   - "SaaS" leva uma explicação em palavras simples.
+  - Com a animação, aparece um por vez, conforme a rolagem. Sem ela, os seis aparecem juntos.
   - Telas mostradas como exemplo levam a etiqueta "Exemplo".
 - **Casos de erro:** se o exemplo visual não carregar, nome e frase continuam visíveis.
 - **Critérios de sucesso:**
@@ -82,7 +88,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
   - [ ] Há pelo menos dois exemplos de odontologia e dois de estética.
   - [ ] Nenhum serviço depende de passar o mouse para ser lido.
 - **Dependências:** R-02.
-- **Telas:** Serviços (a desenhar).
+- **Telas:** Serviços, aprovada.
 - **Peso:** valor alto, porque é o que se vende; esforço M; risco baixo.
 - **Premissas:** os seis continuam sendo os serviços oferecidos; a pessoa confirma.
 - **Fora do escopo:** preços e página própria por serviço.
@@ -95,18 +101,19 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
   - São três, todos conceituais: odontologia, estética e automação para clínicas (temas propostos).
   - Cada cartão mostra a etiqueta "Conceito" e a frase "Projeto conceitual, criado pela Floway. Não é de um cliente."
   - As clínicas dos cases têm nomes fictícios que não existem em Goiás.
-- **Casos de erro:** se a imagem não carregar, o texto alternativo e o cartão continuam legíveis e clicáveis.
+- **Casos de erro:** se a imagem não carregar, o texto alternativo e o cartão continuam legíveis.
 - **Critérios de sucesso:**
   - [ ] Os três cartões aparecem com a etiqueta e a frase visíveis, sem passar o mouse.
-  - [ ] Cada cartão abre a página do seu case (R-05).
   - [ ] Os nomes foram pesquisados e não são de clínica existente em Goiás; o registro fica no PR.
-- **Dependências:** R-03 e R-05.
-- **Telas:** Cases (a desenhar).
+- **Dependências:** R-03.
+- **Telas:** Cases, aprovada. O primeiro tem a tela do app; os outros dois, só texto.
 - **Peso:** valor alto, porque é a vitrine; esforço M; risco médio, porque um conceito mal rotulado engana.
 - **Premissas:** conceito bem feito convence sem cliente real.
 - **Fora do escopo:** filtro, lista com mais de três e depoimentos.
 
-## R-05 · A página de cada case (proposto)
+## R-05 · A página de cada case (proposto para a próxima versão)
+
+O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para depois: cada uma é um produto inteiro a desenhar, e o site já cumpre o objetivo sem elas.
 
 - **Necessidade:** "gostei deste, quero ver mais". O cartão aprovado é um link, então precisa de destino.
 - **História:** como gestor(a), quero abrir um case, para ver as telas e o raciocínio.
@@ -149,7 +156,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
   - [ ] Durante a conversa, o navegador não envia nem grava nenhuma resposta (rede, cookies e armazenamento conferidos).
   - [ ] Cada caso de erro mostra a mensagem descrita, lida pelo leitor de tela.
 - **Dependências:** nenhuma.
-- **Telas:** Conversa: início, pergunta, resposta escrita e erro (a desenhar).
+- **Telas:** Conversa: início, pergunta e erro, aprovadas com o MVP.
 - **Peso:** valor alto, porque é o caminho do contato; esforço M; risco médio, por tratar nome e texto livre.
 - **Premissas:** quatro perguntas não cansam; confirmar com o primeiro teste de uso.
 - **Fora do escopo:** IA, respostas automáticas e retomar a conversa em outro dia.
@@ -170,7 +177,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
   - [ ] Dá para seguir sem escolher nada.
   - [ ] O calendário inteiro funciona pelo teclado, como no design system.
 - **Dependências:** R-06.
-- **Telas:** Conversa: calendário (a desenhar).
+- **Telas:** Conversa: calendário, aprovada com o MVP.
 - **Peso:** valor médio; esforço M; risco médio, porque pode parecer agendamento confirmado.
 - **Premissas:** a Floway atende de segunda a sexta; a pessoa confirma.
 - **Fora do escopo:** agenda real, horário exato e feriados.
@@ -190,7 +197,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
   - [ ] Mudar um item no resumo atualiza a mensagem.
   - [ ] "Copiar mensagem" copia o mesmo texto e confirma na tela.
 - **Dependências:** R-06; recebe o dia do R-07 quando ele existir.
-- **Telas:** Conversa: resumo e WhatsApp não abriu (a desenhar).
+- **Telas:** Conversa: resumo, aprovada com o MVP. O aviso com o número, para quando o WhatsApp não abre, entra quando a pessoa informar o número.
 - **Peso:** valor alto, porque é o sucesso do site; esforço M; risco médio, por abrir um serviço externo com o que a pessoa escreveu.
 - **Premissas:** a Floway tem um número de WhatsApp próprio para o site; a pessoa informa antes da publicação, fora deste repositório público.
 - **Fora do escopo:** envio pelo site e resposta automática.
@@ -201,47 +208,51 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 - **História:** como gestor(a), quero chegar à conversa de qualquer ponto, para não procurar.
 - **Regras de negócio:**
   - O cabeçalho fixo tem o logo e "Fale com a Floway", sem menu.
-  - Dentro da conversa, o chamado do cabeçalho some, porque a pessoa já chegou (proposto).
+  - Na abertura e dentro da conversa, o chamado do cabeçalho some: na abertura já há um, e na conversa a pessoa já chegou.
 - **Casos de erro:** se a rolagem suave falhar, o link salta direto para a conversa.
 - **Critérios de sucesso:**
-  - [ ] De qualquer seção e das páginas de case, a conversa fica a um toque.
+  - [ ] De qualquer seção, a conversa fica a um toque.
   - [ ] Ao chegar, o foco do teclado vai para o título da conversa.
 - **Dependências:** R-06.
-- **Telas:** Cabeçalho, em cada tema (a desenhar).
+- **Telas:** Cabeçalho, no topo e rolado, aprovado com as telas.
 - **Peso:** valor alto; esforço P; risco baixo.
 - **Premissas:** nenhuma.
 - **Fora do escopo:** botão flutuante de WhatsApp.
 
-## R-10 · Uma seção vira a outra
+## R-10 · Uma página só, que se anima com a rolagem
 
-- **Necessidade:** "gosto de sites em que cada parte se conecta a cada parte, e que a pessoa vai desbravando ao rolar". Veio da pessoa.
+- **Necessidade:** "gosto de sites em que cada parte se conecta a cada parte, e que a pessoa vai desbravando ao rolar". Veio da pessoa, que pediu também que o site não trave.
 - **História:** como visitante, quero que cada parte leve à próxima, para ter vontade de continuar.
 - **Regras de negócio:**
-  - Usa os dois gestos aprovados: a lâmina, quando o assunto muda, e a linha, dentro do mesmo assunto.
-  - Segue a rolagem e volta ao subir. Nunca trava nem acelera a rolagem da pessoa.
-  - A demonstração recusada em 2026-12-21 não serve de base.
-- **Casos de erro:** se a rolagem parar no meio de uma passagem, a tela continua legível, nunca vazia.
+  - Uma rede de luz azul atravessa a página e se desenha à frente de quem rola. As seções se ligam por ela e por degradês, sem corte entre fundos.
+  - Títulos e cartões chegam com a rolagem e voltam ao subir. A rolagem nunca é travada nem acelerada.
+  - A rede fica fraca atrás de texto e desfocada atrás do vidro.
+  - As seções de impacto são abertura, serviços e conversa com rodapé. As outras são de leitura: só a chegada dos cartões.
+  - Em aparelho sem folga, a rede fica mais leve sozinha.
+- **Casos de erro:** sem WebGL2, a rede não aparece, e o resto da página funciona igual.
 - **Critérios de sucesso:**
+  - [ ] Em tela retina de 1440 × 900, rolando a página inteira, nenhum quadro passa de 34 ms.
+  - [ ] Em 390 × 844, com o processador 4 vezes mais lento, a média fica em 50 quadros por segundo ou mais, em cada trecho.
   - [ ] Rolando de 100 em 100 px, toda posição tem um título ou texto legível na tela, nos dois tamanhos.
-  - [ ] No meio de cada passagem, o texto mantém contraste de 4,5:1, ou 3:1 a partir de 24 px.
+  - [ ] Parado, todo texto tem contraste de 4,5:1, ou 3:1 a partir de 24 px.
   - [ ] Ao subir, cada passagem volta ao estado anterior.
-- **Dependências:** R-01 a R-04 e R-06.
-- **Telas:** cada passagem, com início, meio e fim (a desenhar).
-- **Peso:** valor alto, porque é o pedido mais repetido pela pessoa; esforço G; risco alto, pelo gosto ainda não acertado e pelo desempenho no celular.
-- **Premissas:** a lâmina e a linha bastam para o impacto que a pessoa quer. Confirmar cedo, com uma passagem só, antes de fazer todas.
-- **Fora do escopo:** 3D, partículas, rolagem horizontal e som.
+- **Dependências:** R-01 a R-04, R-06 e R-15 a R-17.
+- **Telas:** a página inteira, aprovada em 2026-12-22.
+- **Peso:** valor alto, porque é o pedido mais repetido pela pessoa; esforço G; risco alto, pelo desempenho em celular comum, que só foi simulado.
+- **Premissas:** o celular simulado representa um aparelho comum. Confirmar num celular de verdade antes de publicar.
+- **Fora do escopo:** som, rolagem horizontal e vídeo.
 
 ## R-11 · O bot ao longo da página
 
 - **Necessidade:** "quero vida e ar de inovação". Veio da pessoa.
-- **História:** como visitante, quero encontrar o bot pela página, para sentir uma marca viva.
-- **Regras de negócio:** as do bot Quadro no design system. É decoração: não fala, não conversa e não é clicável.
+- **História:** como visitante, quero encontrar o bot na página, para sentir uma marca viva.
+- **Regras de negócio:** as do bot Quadro no design system. Aparece nos serviços e na conversa, sentado no cartão, sem andar nem pular: só pisca e olha. É decoração: não fala, não conversa e não é clicável.
 - **Casos de erro:** se não houver espaço livre na tela, o bot não aparece.
 - **Critérios de sucesso:**
   - [ ] Em nenhuma posição da rolagem o bot cobre texto, link ou botão, nos dois tamanhos.
   - [ ] O olhar segue o cursor com mouse e o último toque no celular.
 - **Dependências:** R-10.
-- **Telas:** as posições do bot em cada tela (a desenhar).
+- **Telas:** Serviços e Conversa, aprovadas.
 - **Peso:** valor médio; esforço M; risco médio, por poder distrair.
 - **Premissas:** um bot por vez na tela.
 - **Fora do escopo:** o bot responder na conversa.
@@ -258,7 +269,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
   - [ ] Todo link do rodapé abre o destino certo.
   - [ ] A frase de privacidade aparece e confere com o R-06.
 - **Dependências:** os dados que a pessoa informar.
-- **Telas:** Rodapé (a desenhar).
+- **Telas:** Rodapé, aprovado. "em fluxo." é enfeite e se completa no fim da rolagem.
 - **Peso:** valor baixo; esforço P; risco baixo.
 - **Premissas:** o site não usa cookies nem medição; se isso mudar, a frase muda junto.
 - **Fora do escopo:** mapa e newsletter.
@@ -267,14 +278,14 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 
 - **Necessidade:** "quero ver tudo no meu celular, do jeito que eu uso".
 - **História:** como visitante no celular, com teclado, com leitor de tela ou com movimento reduzido, quero o mesmo conteúdo, para decidir igual a qualquer pessoa.
-- **Regras de negócio:** WCAG 2.2 AA. Com movimento reduzido, a cor troca sem lâmina, os títulos aparecem prontos e o bot fica parado. As metas com número entram no `CONSTRAINTS.md`.
+- **Regras de negócio:** WCAG 2.2 AA. Com movimento reduzido, tudo aparece pronto e parado, e os seis serviços ficam numa grade. As metas com número entram no `CONSTRAINTS.md`.
 - **Casos de erro:** em aparelho lento ou sem suporte a um efeito, o efeito sai, e o conteúdo fica.
 - **Critérios de sucesso:**
   - [ ] Nenhuma violação crítica ou séria na checagem automática, e o caminho completo feito só com teclado.
   - [ ] Com movimento reduzido, todo o conteúdo aparece, e nada se move sozinho.
   - [ ] Sem rolagem horizontal de 320 a 1440 px e com zoom de 200%.
 - **Dependências:** confere-se em cada requisito.
-- **Telas:** a versão de celular de cada tela, desenhada primeiro.
+- **Telas:** as de celular, aprovadas com o MVP.
 - **Peso:** valor alto, porque a maioria deve chegar pelo celular (hipótese); esforço M; risco médio.
 - **Premissas:** o público usa celulares comuns, não só os mais novos.
 - **Fora do escopo:** aplicativo e uso sem internet.
@@ -283,22 +294,65 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 
 - **Necessidade:** "me mandaram o link; quero saber o que é antes de abrir".
 - **História:** como gestor(a), quero um título e uma imagem claros no Google e no WhatsApp, para confiar no link.
-- **Regras de negócio:** título, descrição e imagem de compartilhamento próprios na página inicial e em cada case. O texto cita Anápolis e Goiânia sem inventar endereço.
+- **Regras de negócio:** título, descrição e imagem de compartilhamento próprios. O texto cita Anápolis e Goiânia sem inventar endereço.
 - **Casos de erro:** sem a imagem, o link ainda mostra título e descrição.
 - **Critérios de sucesso:**
   - [ ] O link enviado no WhatsApp mostra título, descrição e imagem.
-  - [ ] As quatro páginas têm título e descrição diferentes.
-- **Dependências:** R-05 e o domínio.
+- **Dependências:** o domínio.
 - **Telas:** Imagem de compartilhamento (a desenhar).
 - **Peso:** valor médio; esforço P; risco baixo.
 - **Premissas:** muita indicação chega por link no WhatsApp.
 - **Fora do escopo:** anúncios, blog e garantia de posição no Google.
 
+## R-15 · Para a sua clínica
+
+- **Necessidade:** "isso serve para o meu tipo de clínica?" Hipótese; confirmar com uma clínica de cada tipo.
+- **História:** como gestor(a), quero ver o meu tipo de clínica citado, para saber que entendem o meu caminho de atendimento.
+- **Regras de negócio:** dois cartões do mesmo tamanho, Odontologia e Estética, cada um com uma frase e três etapas do atendimento.
+- **Casos de erro:** nenhum próprio; é texto.
+- **Critérios de sucesso:**
+  - [ ] Os dois aparecem com frase e três etapas, na mesma ordem no celular.
+- **Dependências:** R-03.
+- **Telas:** Para a sua clínica, aprovada.
+- **Peso:** valor médio; esforço P; risco baixo.
+- **Premissas:** as etapas propostas são as reais; a pessoa confirma.
+- **Fora do escopo:** página própria para cada tipo.
+
+## R-16 · Como trabalhamos
+
+- **Necessidade:** "como é contratar vocês?" Hipótese.
+- **História:** como gestor(a), quero saber os passos, para chamar sem medo de compromisso.
+- **Regras de negócio:** três passos: Conversa, Desenho e Construção. Sem prazo e sem preço.
+- **Casos de erro:** nenhum próprio; é texto.
+- **Critérios de sucesso:**
+  - [ ] Os três passos aparecem numerados e na ordem, inclusive para o leitor de tela.
+  - [ ] A pessoa confirmou que a Floway trabalha assim.
+- **Dependências:** a confirmação da pessoa.
+- **Telas:** Como trabalhamos, aprovada.
+- **Peso:** valor médio; esforço P; risco baixo.
+- **Premissas:** os passos são proposta da Lead, a partir do método deste projeto.
+- **Fora do escopo:** contrato, prazo e valores.
+
+## R-17 · Perguntas
+
+- **Necessidade:** tirar as dúvidas que seguram o contato. Hipótese; trocar pelas dúvidas reais quando elas chegarem.
+- **História:** como gestor(a), quero respostas curtas, para decidir se chamo.
+- **Regras de negócio:** três perguntas: se os cases são de clientes, se o site guarda o que se escreve e se precisa marcar horário. A resposta sobre guardar confere com o R-06.
+- **Casos de erro:** sem JavaScript, as perguntas abrem igual.
+- **Critérios de sucesso:**
+  - [ ] Cada pergunta abre e fecha pelo toque e pelo teclado, e o leitor de tela diz se está aberta.
+- **Dependências:** R-04 e R-06.
+- **Telas:** Perguntas, aprovada.
+- **Peso:** valor médio; esforço P; risco baixo.
+- **Premissas:** três bastam para começar.
+- **Fora do escopo:** busca e central de ajuda.
+
 ## O que falta a pessoa informar
 
 | O quê | Para quê | Até quando |
 |---|---|---|
-| As três dores da rotina e os seis serviços estão certos? | R-02, R-03 | aprovação dos requisitos |
-| Dias em que a Floway atende | R-07 | telas |
+| As três dores da rotina, os seis serviços, as etapas de cada clínica e os três passos estão certos? | R-02, R-03, R-15, R-16 | aprovação dos requisitos |
+| As páginas dos cases ficam para a próxima versão? | R-05 | aprovação dos requisitos |
+| A Floway atende de segunda a sexta? | R-07 | aprovação dos requisitos |
 | Número do WhatsApp, Instagram, e-mail e CNPJ, o que quiser mostrar | R-08, R-12 | antes de publicar |
-| Quem escreve os textos: a Lead propõe nas telas e a pessoa ajusta (proposto) | todos | telas |
+| Quem escreve os textos: a Lead propõe nas telas e a pessoa ajusta (proposto) | todos | antes de publicar |
