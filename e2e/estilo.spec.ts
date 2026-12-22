@@ -1,12 +1,13 @@
 // O estilo de base e as três fontes na versão construída (issue #6). Se o build sair sem o CSS ou sem uma
 // das fontes, estes testes falham: o size-limit só mede o que existe.
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const FAMILIAS = ['Funnel Display', 'Funnel Sans', 'Geist Mono'];
 
-// O português da página: acentos, cedilha, aspas curvas, travessão, reticências e marcador.
-// A seta → fica de fora: a Funnel não a tem, e as setas da página são ícones em SVG.
-const PORTUGUES = 'ÁÉÍÓÚÂÊÔÃÕÀÇÜ áéíóúâêôãõàçü “aspas” ‘simples’ — – … • ºª';
+// Todos os caracteres do site: A-Z, a-z, 0-9 e a pontuação do ASCII, os acentos do português, as aspas curvas,
+// os travessões, as reticências, o marcador e os ordinais. A seta → fica de fora: a Funnel não a tem, e as
+// setas da página são ícones em SVG.
+const CARACTERES = `${String.fromCharCode(...Array.from({ length: 94 }, (_, i) => 33 + i))}ÁÀÂÃÉÊÍÓÔÕÚÜÇáàâãéêíóôõúüç–—‘’“”•…ºª`;
 
 test('a versão construída sai com o CSS do estilo', async ({ page }) => {
   await page.goto('/');
@@ -44,36 +45,75 @@ test('as fontes mostram o texto com a fonte de reserva enquanto carregam', async
   expect(exibicao).toEqual(['Funnel Display: swap', 'Funnel Sans: swap', 'Geist Mono: swap']);
 });
 
-test('as três fontes desenham todo o português, sem cair na fonte de reserva', async ({ page }) => {
+/**
+ * As fontes que o navegador usou para desenhar o texto de um elemento, pelo protocolo do Chromium: o nome da
+ * fonte no arquivo e se ela é a do site. Um caractere que falta cai na reserva e aparece como outra fonte.
+ * Fonte: https://chromedevtools.github.io/devtools-protocol/tot/CSS/#method-getPlatformFontsForNode
+ */
+async function fontesUsadas(page: Page, seletor: string) {
+  const sessao = await page.context().newCDPSession(page);
+  await sessao.send('DOM.enable');
+  await sessao.send('CSS.enable');
+  const { root } = await sessao.send('DOM.getDocument');
+  const { nodeId } = await sessao.send('DOM.querySelector', { nodeId: root.nodeId, selector: seletor });
+  const { fonts } = await sessao.send('CSS.getPlatformFontsForNode', { nodeId });
+  return fonts.map((f) => `${f.familyName}${f.isCustomFont ? ', do site' : ', do sistema'}`);
+}
+
+/** Acrescenta um parágrafo com todos os caracteres do site, na família pedida, com a serifada de reserva. */
+async function escreverComFonte(page: Page, id: string, familia: string) {
+  await page.evaluate(
+    async ({ id, familia, texto }) => {
+      const p = document.createElement('p');
+      p.id = id;
+      p.style.fontFamily = `"${familia}", serif`;
+      p.textContent = texto;
+      document.body.append(p);
+      await document.fonts.load(`16px "${familia}"`, texto);
+    },
+    { id, familia, texto: CARACTERES },
+  );
+}
+
+test('a Funnel Display desenha todos os caracteres do site', async ({ page }) => {
   await page.goto('/');
+  await escreverComFonte(page, 'display', 'Funnel Display');
 
-  // Um caractere que falta na fonte sai da reserva. Cada fonte é medida com duas reservas de larguras
-  // diferentes: outra fonte do site, que tem os caracteres, e a serifada do sistema. A largura do texto só é a
-  // mesma se nenhum caractere cair na reserva. Duas reservas genéricas não bastam: quando nenhuma das duas tem
-  // o caractere, as duas caem na mesma fonte do sistema e a largura empata.
-  const diferencas = await page.evaluate(async (texto) => {
-    const pares = [
-      ['Funnel Display', 'Geist Mono'],
-      ['Funnel Sans', 'Geist Mono'],
-      ['Geist Mono', 'Funnel Display'],
-    ];
-    await Promise.all(pares.flat().map((f) => document.fonts.load(`16px "${f}"`, texto)));
-    const largura = (fonte: string) => {
-      const medida = document.createElement('span');
-      medida.style.font = `32px ${fonte}`;
-      medida.style.whiteSpace = 'pre';
-      medida.textContent = texto;
-      document.body.append(medida);
-      const l = medida.getBoundingClientRect().width;
-      medida.remove();
-      return l;
-    };
-    return pares
-      .filter(([fonte, reserva]) => largura(`"${fonte}", "${reserva}"`) !== largura(`"${fonte}", serif`))
-      .map(([fonte]) => `${fonte} deixa caracteres para a reserva`);
-  }, PORTUGUES);
+  expect(await fontesUsadas(page, '#display')).toEqual(['Funnel Display Light, do site']);
+});
 
-  expect(diferencas).toEqual([]);
+test('a Funnel Sans desenha todos os caracteres do site', async ({ page }) => {
+  await page.goto('/');
+  await escreverComFonte(page, 'sans', 'Funnel Sans');
+
+  expect(await fontesUsadas(page, '#sans')).toEqual(['Funnel Sans Light, do site']);
+});
+
+test('a Geist Mono desenha todos os caracteres do site', async ({ page }) => {
+  await page.goto('/');
+  await escreverComFonte(page, 'mono', 'Geist Mono');
+
+  expect(await fontesUsadas(page, '#mono')).toEqual(['Geist Mono, do site']);
+});
+
+test('o título sai na Funnel Display', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+
+  expect(await fontesUsadas(page, 'h1')).toEqual(['Funnel Display Light, do site']);
+});
+
+test('o rótulo sai na Geist Mono', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const rotulo = document.createElement('p');
+    rotulo.className = 'rotulo';
+    rotulo.textContent = 'A rotina da clínica';
+    document.body.append(rotulo);
+    await document.fonts.load('12px "Geist Mono"', rotulo.textContent);
+  });
+
+  expect(await fontesUsadas(page, '.rotulo')).toEqual(['Geist Mono, do site']);
 });
 
 test('a fonte que chega atrasada não empurra a página', async ({ page }) => {
