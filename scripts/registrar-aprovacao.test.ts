@@ -80,13 +80,17 @@ function novoRepo({ ghFalha = false, anteriores = [] as Aprovacao[] } = {}) {
 
 function rodarHook(prompt: string, opcoes: Parameters<typeof novoRepo>[0] = {}) {
   const { dir, gh } = novoRepo(opcoes);
+  const inicio = Date.now();
   const r = spawnSync(process.execPath, [HOOK], {
     input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', cwd: dir, prompt }),
     encoding: 'utf8',
     env: ambienteSemGit({ CLAUDE_PROJECT_DIR: dir, POLITICA_GH: gh }),
+    // O mesmo prazo que o Claude Code dá ao UserPromptSubmit
+    timeout: 30_000,
   });
+  const ms = Date.now() - inicio;
   const registradas = registroDe(dir);
-  return { dir, codigo: r.status, saida: r.stdout, registradas, prs: registradas.map((a) => a.pr) };
+  return { dir, ms, codigo: r.status, saida: r.stdout, registradas, prs: registradas.map((a) => a.pr) };
 }
 
 describe('registra a frase escrita pela pessoa', () => {
@@ -329,5 +333,96 @@ describe('quando recusa, diz por quê', () => {
     const r = rodarHook('<system-reminder>\nnada a ver\n</system-reminder>');
     expect(r.saida).toBe('');
     expect(r.prs).toEqual([]);
+  });
+});
+
+describe('mensagem longa', () => {
+  test('200 mil espaços depois da frase terminam em menos de 5 s, sem registrar', () => {
+    const r = rodarHook(`${FRASE}\n${' '.repeat(200_000)}x`);
+    expect(r.ms).toBeLessThan(5_000);
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+
+  test('200 mil espaços depois da palavra terminam em menos de 5 s, sem aviso', () => {
+    const r = rodarHook(`${junto('apro', 'vo')}${' '.repeat(200_000)}x`);
+    expect(r.ms).toBeLessThan(5_000);
+    expect(r.saida).toBe('');
+  });
+
+  test('a mensagem com mais de 2.000 caracteres nunca registra, mesmo que o resto seja espaço', () => {
+    const r = rodarHook(`${FRASE}${' '.repeat(2_100)}`);
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+});
+
+describe('o aviso só aparece quando a frase está quase certa', () => {
+  test('"aprovo 2 cases e tiro o terceiro" não recebe aviso', () => {
+    expect(rodarHook(junto('apro', 'vo 2 cases e tiro o terceiro')).saida).toBe('');
+  });
+
+  test('um número antes do # não recebe aviso', () => {
+    expect(rodarHook(junto('apro', 'vo os 2 cases do #', String(PR))).saida).toBe('');
+  });
+
+  test('"aprovo" seguido de uma lista numerada na linha de baixo não recebe aviso', () => {
+    expect(rodarHook(junto('apro', 'vo\n1. a abertura\n2. o rodapé')).saida).toBe('');
+  });
+
+  test('dois-pontos antes do # recebe aviso e não registra', () => {
+    const r = rodarHook(junto('apro', 'vo: #', String(PR)));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+
+  test('vírgula antes do # recebe aviso e não registra', () => {
+    const r = rodarHook(junto('apro', 'vo, #', String(PR)));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+
+  test('"este PR" antes do # recebe aviso e não registra', () => {
+    const r = rodarHook(junto('apro', 'vo este PR #', String(PR)));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+
+  test('"o pull request" antes do # recebe aviso e não registra', () => {
+    const r = rodarHook(junto('apro', 'vo o pull request #', String(PR)));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+
+  test('negrito em volta do # recebe aviso e não registra', () => {
+    const r = rodarHook(junto('apro', 'vo **#', String(PR), '**'));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+
+  test('"PR" com número, sem #, recebe aviso e não registra', () => {
+    const r = rodarHook(junto('apro', 'vo o PR ', String(PR)));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+
+  test('mais de 30 caracteres entre a palavra e o # não recebe aviso', () => {
+    expect(rodarHook(junto('apro', 'vo a ideia, mas ainda não li o que mudou no #', String(PR))).saida).toBe(
+      '',
+    );
+  });
+});
+
+describe('limites aceitos: sem aviso e sem registro', () => {
+  test('o número sozinho, sem # nem PR', () => {
+    const r = rodarHook(junto('apro', 'vo ', String(PR)));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toBe('');
+  });
+
+  test('a palavra com uma letra cirílica', () => {
+    const r = rodarHook(junto('apr', '\u043e', 'vo #', String(PR)));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toBe('');
   });
 });
