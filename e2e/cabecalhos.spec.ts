@@ -94,5 +94,13 @@ test('o vercel.json tem uma regra só, para todas as páginas, com os cabeçalho
 test('a Vercel não publica sozinha a cada push', () => {
   const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
 
-  expect(vercel.git.deploymentEnabled).toBe(false);
+  expect(vercel.git).toEqual({ deploymentEnabled: false });
+});
+
+test('o vercel.json não tem outras chaves, como redirects ou rewrites para fora', () => {
+  const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
+
+  // Uma chave nova (redirects, rewrites, routes, cleanUrls...) muda o que o site serve: entra por PR com o
+  // teste dela, e este teste é atualizado junto.
+  expect(Object.keys(vercel).sort()).toEqual(['$schema', 'git', 'headers']);
 });
