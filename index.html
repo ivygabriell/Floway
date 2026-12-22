@@ -7,11 +7,59 @@
     <link rel="preload" href="/fontes/funnel-display.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fontes/funnel-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/estilo/base.css" />
+    <link rel="stylesheet" href="/src/estilo/secoes.css" />
   </head>
   <body>
-    <main>
-      <h1>Floway</h1>
-      <p>Site em construção.</p>
+    <header class="cabecalho">
+      <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+      <a class="cabecalho-logo" href="#inicio">
+        <picture>
+          <source
+            media="(max-width: 599px)"
+            srcset="/marca/floway-simbolo-fundo-claro.svg"
+            width="46"
+            height="32"
+          />
+          <img src="/marca/floway-assinatura-horizontal-fundo-claro.svg" alt="Floway, início" width="103" height="24" />
+        </picture>
+      </a>
+      <a class="botao cabecalho-chamado" href="#conversa">
+        Fale com a Floway
+        <svg class="seta" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+      </a>
+    </header>
+
+    <main id="conteudo">
+      <section class="abertura" id="inicio" aria-labelledby="t-abertura">
+        <div class="abertura-marco" aria-hidden="true"></div>
+        <div class="abertura-texto">
+          <h1 id="t-abertura">Sua clínica, <span class="destaque">em fluxo.</span></h1>
+          <p>Sistemas, automações, apps e sites para estética e odontologia.</p>
+          <div class="abertura-acoes">
+            <a class="botao" href="#conversa">
+              Fale com a Floway
+              <svg class="seta" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </a>
+            <a class="botao secundario" href="#cases">Ver os cases</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="cases" id="cases" aria-labelledby="t-cases">
+        <div class="miolo">
+          <h2 id="t-cases">Três ideias para ver de perto.</h2>
+        </div>
+      </section>
+
+      <section class="conversa" id="conversa" aria-labelledby="t-conversa">
+        <div class="miolo">
+          <h2 id="t-conversa" tabindex="-1">Conte o que a sua clínica precisa.</h2>
+        </div>
+      </section>
     </main>
     <script type="module" src="/src/principal.ts"></script>
   </body>
