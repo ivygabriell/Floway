@@ -1,6 +1,6 @@
 // Privacidade (CONSTRAINTS.md): nada sai do site e nada é gravado antes do toque em "Abrir no WhatsApp".
-// A política de conteúdo barra as conexões, mas não a navegação nem a conexão antecipada pedida por um
-// <link>: por isso este teste vigia as três. Cada teste abre a página, deixa os relógios correrem, rola até
+// A política de conteúdo barra as conexões, mas não a navegação, a conexão antecipada pedida por um <link>
+// nem o WebRTC, que manda pacotes por fora da política: por isso este teste vigia os quatro. Cada teste abre a página, deixa os relógios correrem, rola até
 // o fim e sai dela, porque o que a página faz ao rolar ou ao sair também conta.
 import { expect, type Page, test } from '@playwright/test';
 
@@ -28,6 +28,27 @@ test('ao abrir, rolar e sair, nenhuma requisição ou navegação sai do site', 
   page.on('framenavigated', (f) => {
     if (f.url() !== 'about:blank' && new URL(f.url()).origin !== origem) paraFora.push(f.url());
   });
+  // O WebRTC não passa pela política de conteúdo nem aparece como requisição: antes de a página carregar,
+  // cada construtor dele é trocado por um que avisa o teste e recusa a conexão.
+  await context.exposeBinding('avisarWebRTC', (_fonte, nome: string) => paraFora.push(`WebRTC: ${nome}`));
+  await context.addInitScript(() => {
+    const janela = window as unknown as Record<string, unknown> & { avisarWebRTC: (nome: string) => void };
+    for (const nome of [
+      'RTCPeerConnection',
+      'webkitRTCPeerConnection',
+      'RTCIceTransport',
+      'RTCDataChannel',
+    ]) {
+      const original = janela[nome];
+      if (typeof original !== 'function') continue;
+      janela[nome] = new Proxy(original, {
+        construct() {
+          janela.avisarWebRTC(nome);
+          throw new DOMException('WebRTC recusado pelo teste de privacidade', 'SecurityError');
+        },
+      });
+    }
+  });
 
   await abrirERolar(page);
   // Uma navegação disparada por um relógio só sai depois que a tarefa dele termina: dá tempo a ela.
@@ -43,7 +64,9 @@ test('a página não pede conexão antecipada com outro site', async ({ page, ba
   const antecipadas = await page.evaluate(
     (origem) =>
       [...document.querySelectorAll<HTMLLinkElement>('link[rel]')]
-        .filter((l) => /\b(?:preconnect|dns-prefetch|prefetch|preload|modulepreload|prerender)\b/.test(l.rel))
+        .filter((l) =>
+          /\b(?:preconnect|dns-prefetch|prefetch|preload|modulepreload|prerender)\b/i.test(l.rel),
+        )
         .filter((l) => new URL(l.href, location.href).origin !== origem)
         .map((l) => `${l.rel} ${l.href}`),
     new URL(baseURL ?? '').origin,
