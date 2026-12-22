@@ -686,6 +686,7 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
   test.each([
     ['skipIf', "test('soma'", junto('test', ".skipIf(true)('soma'")],
     ['runIf', "test('soma'", junto('test', ".runIf(false)('soma'")],
+    ['concurrent.skip', "test('soma'", junto('test.concurrent', ".skip('soma'")],
     ['opção skip', "test('soma', ()", junto("test('soma', { sk", 'ip: true }, ()')],
     ['opção todo', "test('soma', ()", junto("test('soma', { to", 'do: true }, ()')],
     ['opção only', "test('soma', ()", junto("test('soma', { on", 'ly: true }, ()')],
@@ -854,6 +855,63 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
 
     expect(r.saida).toContain('[teste-apagado] src/a.test.ts');
     expect(r.saida).not.toContain('[assercao-removida]');
+  });
+
+  test('asserção comentada é asserção removida', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace('  expect(1 + 1).toBe(2);', '  // expect(1 + 1).toBe(2);'));
+    commitar(dir, 'comenta');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[assercao-removida] src/a.test.ts:4');
+  });
+
+  test('quebrar o import em várias linhas não esconde uma asserção removida', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(
+      dir,
+      'src/a.test.ts',
+      TESTE.replace("{ expect, test } from 'vitest'", "{\n  expect,\n  test,\n} from 'vitest'").replace(
+        '  expect(1 + 1).toBe(2);\n',
+        '',
+      ),
+    );
+    commitar(dir, 'esvazia');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[assercao-removida] src/a.test.ts:4');
+  });
+
+  test('juntar um import de várias linhas numa só não é asserção removida', () => {
+    const separado = TESTE.replace(
+      "{ expect, test } from 'vitest'",
+      "{\n  expect,\n  test,\n} from 'vitest'",
+    );
+    const dir = novoRepo({ 'src/a.test.ts': separado });
+    escrever(dir, 'src/a.test.ts', TESTE);
+    commitar(dir, 'junta');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('asserção acrescentada em outro arquivo não compensa a que saiu deste', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE, 'src/b.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace('  expect(1 + 1).toBe(2);\n', ''));
+    escrever(
+      dir,
+      'src/b.test.ts',
+      TESTE.replace('  expect(1 + 1).toBe(2);\n', '  expect(1 + 1).toBe(2);\n  expect(2).toBe(2);\n'),
+    );
+    commitar(dir, 'move');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[assercao-removida] src/a.test.ts:4');
   });
 
   test('motivo vazio no commit não vale', () => {

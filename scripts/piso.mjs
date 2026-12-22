@@ -157,8 +157,9 @@ const FECHA = /^\s*\}/;
 const PULA =
   /\b(?:test|it|describe)(?:\.[a-z]+)*\.(?:s[k]ip|t[o]do|f[i]xme|o[n]ly|s[k]ipIf|r[u]nIf)\b|\b(?:xit|xdescribe|xtest)\(/;
 const PULA_OPCAO = /\b(?:s[k]ip|t[o]do|o[n]ly)\s*:\s*true\b/;
-const ASSERCAO = /\b(?:expect|assert)\b/;
-const ASSERCOES = /\b(?:expect|assert)\b/g;
+// Uma asserção é a chamada ou o uso de expect e assert: `expect(`, `expect.`, `assert(` ou `assert.`. O
+// nome solto, como num import, não conta.
+const ASSERCOES = /\b(?:expect|assert)\s*[(.]/g;
 // 4. Telefone e e-mail. O número de teste do SPEC.md (5500000000000) não casa: o DDD 00 não existe.
 const TELEFONES = [
   /(?<![\w/])(?:\+?55[\s.-]?)?\(?[1-9]{2}\)?[\s.-]?9?[\s.-]?\d{4}[\s.-]\d{4}(?!\d)/,
@@ -250,16 +251,13 @@ for (const { sha, mensagem } of commits) {
 
 for (const f of apagados) if (ehTeste(f)) acusar('teste-apagado', `${f} (apagado)`, f);
 // Asserção removida: por arquivo de teste que ficou, conta as asserções que saíram e as que entraram, fora
-// das linhas de import. Trocar toBe por toStrictEqual ou acrescentar vi ao import não diminui a conta.
-const contarAssercoes = (linhas) =>
-  linhas
-    .filter((l) => !/^\s*import\b/.test(l.texto))
-    .reduce((n, l) => n + (l.texto.match(ASSERCOES) ?? []).length, 0);
+// das linhas de comentário. Trocar toBe por toStrictEqual, mexer no import ou comentar uma asserção não
+// engana a conta.
+const assercoes = (l) => (COMENTARIO.test(l.texto) ? 0 : (l.texto.match(ASSERCOES) ?? []).length);
+const contarAssercoes = (linhas) => linhas.reduce((n, l) => n + assercoes(l), 0);
 for (const f of new Set(removidas.map((l) => l.arquivo))) {
   if (!ehTeste(f) || apagados.includes(f)) continue;
-  const sairam = removidas.filter(
-    (l) => l.arquivo === f && !/^\s*import\b/.test(l.texto) && ASSERCAO.test(l.texto),
-  );
+  const sairam = removidas.filter((l) => l.arquivo === f && assercoes(l) > 0);
   const entraram = adicionadas.filter((l) => l.arquivo === f);
   if (contarAssercoes(sairam) > contarAssercoes(entraram)) acusar('assercao-removida', naBase(sairam[0]), f);
 }
