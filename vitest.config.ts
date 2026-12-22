@@ -4,13 +4,13 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.{ts,js}', 'scripts/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,js,mts,mjs}', 'scripts/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.{ts,js}'],
+      include: ['src/**/*.{ts,js,mts,mjs}'],
       // Só ligam ou desenham; quem os prova é o Playwright (CONSTRAINTS.md, "Fora da cobertura").
       exclude: [
-        'src/**/*.test.{ts,js}',
+        'src/**/*.test.{ts,js,mts,mjs}',
         'src/principal.ts',
         'src/conversa/vista.ts',
         'src/movimento/rolagem.ts',
