@@ -137,16 +137,20 @@ const CALA =
 // 2. Código pela metade: a marca de tarefa pendente, o catch vazio e a função cujo corpo inteiro é lançar
 // um erro. Lançar erro dentro de um if é validação, e vale. Nos testes, a função que só lança é a que
 // prova o erro, e também vale. Um lançar logo depois do cabeçalho é o primeiro comando da função; o que
-// viesse depois dele seria inalcançável, e o Biome recusa (noUnreachable).
+// viesse depois dele seria inalcançável, e o Biome recusa (noUnreachable). Também valem o .catch que
+// repassa o erro e a função com retorno never, que existe para lançar.
 const PENDENTE = /\b(?:T[O]DO|F[I]XME)\b/;
 const CATCH_VAZIO = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 const ABRE_CATCH = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*$/;
-// O cabeçalho de uma função: `function`, a seta, ou um método (um nome que não é if, for, while...).
-const FUNCAO =
-  /(?:\bfunction\b[^{]*\)|=>|^\s*(?:(?:export|default|public|private|protected|static|async|override|get|set)\s+)*(?!(?:if|for|while|switch|catch|with|return)\b)[\w$]+\s*\([^)]*\))\s*(?::[^{=]*)?\{/
-    .source;
+// O cabeçalho de uma função: `)` ou a seta, talvez o tipo de retorno, e a chave que abre. Não é função
+// quando o comando é if, else, for, while, switch, catch ou with: aí é um bloco de validação.
+const FUNCAO = /(?:\)|=>)\s*(?::[^{]*)?\{/.source;
 const SO_LANCA = new RegExp(`${FUNCAO}\\s*throw\\b[^;]*;?\\s*\\}`);
 const ABRE_FUNCAO = new RegExp(`${FUNCAO}\\s*$`);
+const NAO_E_FUNCAO = /^[\s}]*(?:if|else|for|while|switch|catch|with)\b/;
+const BLOCO_QUE_LANCA =
+  /\b(?:if|for|while|switch|catch|with)\s*\((?:[^()]|\([^()]*\))*\)\s*\{\s*throw\b[^;]*;?\s*\}/g;
+const LANCAR_LEGITIMO = /\.catch\(|:\s*never\s*(?:=>\s*)?\{/;
 const LANCA = /^\s*throw\b/;
 const FECHA = /^\s*\}/;
 // 3. Teste pulado: .skip, .todo, .fixme, .only (pula os outros), skipIf, runIf e as opções skip, todo e only.
@@ -182,14 +186,41 @@ const linhaDoArquivo = (arquivo, n) => {
     conteudo.set(arquivo, existsSync(arquivo) ? readFileSync(arquivo, 'utf8').split('\n') : []);
   return conteudo.get(arquivo)[n - 1];
 };
+// A linha onde começa o comando: quando a linha começa com `)`, a assinatura (ou a condição) ocupa várias
+// linhas, e o comando começa na linha de cima com o mesmo recuo.
+const recuo = (t) => /^\s*/.exec(t)[0].length;
+const inicioDoComando = (arquivo, n) => {
+  const t = linhaDoArquivo(arquivo, n) ?? '';
+  if (!/^\s*\)/.test(t)) return t;
+  for (let i = n - 1; i >= 1; i--) {
+    const u = linhaDoArquivo(arquivo, i);
+    if (u.trim() !== '' && recuo(u) === recuo(t)) return u;
+  }
+  return t;
+};
+// A linha de código antes desta, pulando as em branco e as de comentário.
+const COMENTARIO = /^\s*(?:\/\/|\/\*|\*)/;
+const codigoAntes = (arquivo, n) => {
+  for (let i = n - 1; i >= 1; i--) {
+    const t = linhaDoArquivo(arquivo, i);
+    if (t.trim() !== '' && !COMENTARIO.test(t)) return { texto: t, linha: i };
+  }
+  return { texto: '', linha: 0 };
+};
+const soLancaNumaLinha = (t) => SO_LANCA.test(t.replace(BLOCO_QUE_LANCA, '')) && !LANCAR_LEGITIMO.test(t);
+const lancaLogoNoCabecalho = (arquivo, l) => {
+  const { texto: antes, linha } = codigoAntes(arquivo, l.linha);
+  if (!LANCA.test(l.texto) || !ABRE_FUNCAO.test(antes)) return false;
+  const inicio = inicioDoComando(arquivo, linha);
+  return !NAO_E_FUNCAO.test(inicio) && !LANCAR_LEGITIMO.test(antes) && !LANCAR_LEGITIMO.test(inicio);
+};
 
 for (const l of adicionadas) {
   const { arquivo, texto } = l;
   if (CALA.test(texto)) acusar('checagem-calada', em(l), arquivo);
   if (PENDENTE.test(texto) || CATCH_VAZIO.test(texto)) acusar('codigo-pela-metade', em(l), arquivo);
-  const antes = linhaDoArquivo(arquivo, l.linha - 1) ?? '';
   const depois = linhaDoArquivo(arquivo, l.linha + 1) ?? '';
-  if (!ehTeste(arquivo) && (SO_LANCA.test(texto) || (LANCA.test(texto) && ABRE_FUNCAO.test(antes))))
+  if (!ehTeste(arquivo) && (soLancaNumaLinha(texto) || lancaLogoNoCabecalho(arquivo, l)))
     acusar('codigo-pela-metade', em(l), arquivo);
   if (ABRE_CATCH.test(texto) && FECHA.test(depois)) acusar('codigo-pela-metade', em(l), arquivo);
   if (PULA.test(texto) || (ehTeste(arquivo) && PULA_OPCAO.test(texto)))

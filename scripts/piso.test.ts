@@ -290,6 +290,204 @@ describe('piso: código pela metade', () => {
     expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:2');
   });
 
+  test.each([
+    [
+      'assinatura em várias linhas',
+      junto(
+        'export function fazer(\n',
+        '  a: number,\n',
+        '  b: number,\n',
+        '): number {\n',
+        "  throw new Error('depois');\n",
+        '}\n',
+      ),
+      5,
+    ],
+    [
+      'parâmetro desestruturado',
+      junto(
+        'export function fazer({ a, b }: { a: number; b: number }) {\n',
+        "  throw new Error('depois');\n",
+        '}\n',
+      ),
+      2,
+    ],
+    [
+      'callback dentro de método',
+      junto(
+        'export class Lista {\n',
+        '  itens: number[] = [];\n',
+        '  dobrar() {\n',
+        '    return this.itens.map((item: number): number => {\n',
+        "      throw new Error('depois');\n",
+        '    });\n',
+        '  }\n',
+        '}\n',
+      ),
+      5,
+    ],
+    [
+      'método #privado',
+      junto('export class Conta {\n', '  #fechar() {\n', "    throw new Error('depois');\n", '  }\n', '}\n'),
+      3,
+    ],
+    [
+      'método genérico',
+      junto(
+        'export class Caixa {\n',
+        '  abrir<T>(valor: T): T {\n',
+        "    throw new Error('depois');\n",
+        '  }\n',
+        '}\n',
+      ),
+      3,
+    ],
+    [
+      'callback function dentro de método',
+      junto(
+        'export class Lista {\n',
+        '  itens: number[] = [];\n',
+        '  rodar() {\n',
+        '    this.itens.forEach(function (item) {\n',
+        "      throw new Error('depois ' + item);\n",
+        '    });\n',
+        '  }\n',
+        '}\n',
+      ),
+      5,
+    ],
+    [
+      'callback de uma linha dentro de método',
+      junto(
+        'export class Lista {\n',
+        '  itens: number[] = [];\n',
+        "  dobrar() {\n    return this.itens.map(() => { throw new Error('depois'); });\n  }\n",
+        '}\n',
+      ),
+      4,
+    ],
+    [
+      'método genérico de uma linha',
+      junto('export class Caixa {\n', "  abrir<T>(valor: T): T { throw new Error('depois'); }\n", '}\n'),
+      2,
+    ],
+    [
+      'comentário antes do lançar',
+      junto(
+        'export function fazer(): number {\n',
+        '  // fica para depois\n',
+        '  /* ainda falta */\n',
+        '\n',
+        "  throw new Error('depois');\n",
+        '}\n',
+      ),
+      5,
+    ],
+  ])('função que só lança erro, com %s, é recusada', (_forma, texto, linha) => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', texto);
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain(`[codigo-pela-metade] src/a.ts:${linha}`);
+  });
+
+  test.each([
+    [
+      'if numa linha com chaves',
+      "export function dividir(a: number, b: number) {\n  if (b === 0) { throw new Error('zero'); }\n  return a / b;\n}\n",
+    ],
+    [
+      'if em várias linhas',
+      junto(
+        'export function dividir(a: number, b: number) {\n',
+        '  if (\n',
+        '    b === 0\n',
+        '  ) {\n',
+        "    throw new Error('zero');\n",
+        '  }\n',
+        '  return a / b;\n}\n',
+      ),
+    ],
+    [
+      'else if',
+      junto(
+        'export function sinal(a: number) {\n',
+        '  if (a > 0) {\n',
+        "    return 'positivo';\n",
+        '  } else if (Number.isNaN(a)) {\n',
+        "    throw new Error('não é número');\n",
+        '  }\n',
+        "  return 'outro';\n}\n",
+      ),
+    ],
+    [
+      'for, while e switch',
+      junto(
+        'export function conferir(lista: number[]) {\n',
+        '  for (const n of lista) {\n',
+        "    throw new Error('sobrou ' + n);\n",
+        '  }\n',
+        '  while (lista.length > 9) {\n',
+        "    throw new Error('longa');\n",
+        '  }\n',
+        '  switch (lista.length) {\n',
+        "    case 1: {\n      throw new Error('um');\n    }\n",
+        '  }\n',
+        '}\n',
+      ),
+    ],
+    [
+      'if que confere se é função',
+      junto(
+        'export function chamar(g: unknown) {\n',
+        "  if (typeof g !== 'function') {\n",
+        "    throw new TypeError('não é função');\n",
+        '  }\n',
+        '  return g();\n',
+        '}\n',
+      ),
+    ],
+  ])('validação com lançar erro dentro de %s é aceita', (_forma, texto) => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', texto);
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('repassar o erro num .catch da promessa é aceito', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      junto(
+        'export function carregar(p: Promise<number>) {\n',
+        '  return p.catch((erro: unknown) => {\n',
+        "    throw new Error('não carregou', { cause: erro });\n",
+        '  });\n',
+        '}\n',
+      ),
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('função com retorno never, que existe para lançar, é aceita', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      "export function nuncaChega(valor: never): never {\n  throw new Error('inesperado: ' + String(valor));\n}\n",
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
   test('lançar erro no meio de uma função de verdade é aceito', () => {
     const dir = novoRepo();
     escrever(
