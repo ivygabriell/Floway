@@ -2,7 +2,7 @@
 
 **Situação:** proposta. Vale quando a pessoa aprovar.
 
-O que cada parte faz e diz está nos requisitos (`processo/requisitos.md`, R-01 a R-17) e nas telas (`processo/telas/`). Esta spec diz como construir e como provar que ficou pronto. Onde as três divergirem no comportamento, vale o requisito; no desenho, vale a tela.
+O que cada parte faz e diz está nos requisitos (`processo/requisitos.md`, R-01 a R-17) e nas telas (`processo/telas/`). Esta spec diz como construir e como provar que ficou pronto. Onde as três divergirem no comportamento, vale o requisito; no desenho, vale a tela. O MVP aprovado vem depois das três.
 
 ## Objetivo
 
@@ -13,10 +13,10 @@ Dá certo quando a clínica chega ao fim da conversa do site e abre o WhatsApp. 
 ## Premissas
 
 1. É uma página só, estática, em português, sem servidor, banco, login, cookies nem medição.
-2. O MVP aprovado é a referência de comportamento. O código é reescrito com testes, e não copiado.
+2. O MVP aprovado é a referência para o que os requisitos e as telas não dizem, como o ritmo de um movimento. Ele fica fora do repositório, em `mvp/index.html`, na pasta `Floway` do FigCraft (versão de 2026-12-22, SHA-256 `c98d8289…`, dos cinco arquivos juntos). O código é reescrito com testes, e não copiado.
 3. Atende às versões atuais de Chrome, Edge, Safari e Firefox, no computador e no celular. Sem WebGL2 ou sem `backdrop-filter`, o efeito sai e o conteúdo fica.
 4. O número do WhatsApp fica público no site, mas não no repositório: entra na hora de gerar a versão publicada.
-5. A conversa é só interface. A lógica fica separada da tela para um chatbot poder entrar depois.
+5. A conversa é só interface. A lógica fica separada da tela, o que reduz o trabalho de trocá-la por um chatbot. O contrato do chatbot fica para a spec dele.
 
 ## Tecnologia
 
@@ -30,6 +30,7 @@ Dá certo quando a clínica chega ao fim da conversa do site e abre o WhatsApp. 
 | Estilo e formato do código | Biome | 2.6 |
 | Desempenho e peso | Lighthouse CI e size-limit | 0.18 e 14.3 |
 | Hospedagem | Cloudflare Workers, só arquivos estáticos ([ADR 002](processo/decisoes/002-hospedagem-na-cloudflare.md)) | plano grátis |
+| Servidor de teste e publicação | Wrangler, instalado no projeto | 4.176 |
 | Node | 24, o mesmo do CI | 24 |
 
 O site publicado não leva nenhuma dependência: todas acima são de desenvolvimento. Versões fixas no `package-lock.json`.
@@ -45,26 +46,37 @@ O site publicado não leva nenhuma dependência: todas acima são de desenvolvim
 | Medir a fluidez, no computador de quem constrói | `npm run fluidez` |
 | Gerar a versão para publicar, com o número real | `npm run build:publicar` |
 
-O CI já chama os três do meio. O que cada um cobra está no [`CONSTRAINTS.md`](CONSTRAINTS.md).
+O que cada um cobra está no [`CONSTRAINTS.md`](CONSTRAINTS.md).
 
 ## Estrutura
 
 ```
 index.html              todo o texto da página, legível sem JavaScript
 public/_headers         cabeçalhos de segurança
-public/                 fontes, logo, ícone e imagem de compartilhamento
+public/                 fontes já reduzidas ao português, logo, ícone e imagem de compartilhamento
+wrangler.jsonc          diz ao servidor de teste e à publicação onde está o site pronto
 src/principal.ts        liga as partes
-src/config.ts           número do WhatsApp
+src/config.ts           lê e confere as variáveis de construção
 src/estilo/             tokens.css, base.css, secoes.css, conversa.css
-src/movimento/          rolagem.ts, anel.ts, rede.ts, bot.ts
+src/movimento/          contas.ts, rolagem.ts, anel.ts, rede.ts, bot.ts
 src/conversa/           roteiro.ts, estado.ts, datas.ts, mensagem.ts, vista.ts
 src/**/*.test.ts        teste de lógica ao lado do arquivo
 e2e/                    testes no navegador
-scripts/                piso de qualidade
+scripts/                piso de qualidade e versão para publicar
 ```
+
+**Variáveis de construção**, que entram no HTML e no código publicados. Nenhuma é segredo.
+
+| Variável | O que é | Em teste |
+|---|---|---|
+| `VITE_WHATSAPP` | número da Floway, em formato internacional, só dígitos | `5500000000000`, que não existe |
+| `VITE_SITE` | endereço do site, para o título e a imagem de compartilhamento | `https://exemplo.invalid` |
+
+O `build:publicar` recusa variável vazia ou com o valor de teste, mudança sem commit e commit que não está na `main`.
 
 - **O texto mora no HTML.** O JavaScript anima e conduz a conversa, mas não escreve o conteúdo da página.
 - **`src/conversa/`:** `roteiro`, `estado`, `datas` e `mensagem` não conhecem a página. Só `vista.ts` toca na tela.
+- **`src/movimento/contas.ts`** tem só as contas da rolagem, sem tocar na página.
 - **`src/movimento/rolagem.ts`** é o único que ouve a rolagem e agenda quadros. As outras partes recebem dele a posição.
 - **`tokens.css`** repete os valores de `processo/telas/tokens.json`, e um teste confere que são iguais.
 
@@ -76,14 +88,17 @@ Nomes em português, como no resto do projeto, e em inglês só o que é da plat
 // src/conversa/estado.ts
 export const LIMITE = 300;
 
-export type Passo = 'dor' | 'tipo' | 'clinica' | 'nome' | 'dia';
-export type Respostas = Partial<Record<Passo, string>>;
+export type PassoDeTexto = 'dor' | 'tipo' | 'clinica' | 'nome';
+export type Periodo = 'manha' | 'tarde' | 'tanto-faz';
+/** Os dois nulos: a pessoa seguiu sem escolher. */
+export type Preferencia = { dia: Date | null; periodo: Periodo | null };
+export type Respostas = Partial<Record<PassoDeTexto, string>> & { preferencia?: Preferencia };
 export type Resultado =
   | { ok: true; respostas: Respostas }
   | { ok: false; erro: 'vazia' | 'longa'; tamanho: number };
 
 /** Guarda a resposta de um passo sem mexer nas outras. */
-export function responder(atual: Respostas, passo: Passo, texto: string): Resultado {
+export function responder(atual: Respostas, passo: PassoDeTexto, texto: string): Resultado {
   const valor = texto.trim();
   if (valor === '') return { ok: false, erro: 'vazia', tamanho: 0 };
   if (valor.length > LIMITE) return { ok: false, erro: 'longa', tamanho: valor.length };
@@ -102,15 +117,15 @@ export function responder(atual: Respostas, passo: Passo, texto: string): Result
 - Um movimento principal por seção. Efeito que não está na tela aprovada não entra.
 
 **Conversa** (R-06, R-07, R-08)
-- As respostas ficam na memória da página. Nada vai para rede, cookie, armazenamento, endereço ou histórico.
+- As respostas ficam na memória da página. Nada vai para rede, cookie, armazenamento ou endereço do site antes de a pessoa tocar em "Abrir no WhatsApp".
 - O texto digitado entra na tela só como texto, nunca como HTML.
 - O WhatsApp abre por `https://wa.me/<número>?text=<mensagem codificada>`, com o número em formato internacional e só dígitos ([regra oficial](https://faq.whatsapp.com/5913398998672934)), e só com o toque da pessoa.
-- Sem JavaScript, no lugar da conversa aparece um link direto para o WhatsApp.
+- O link direto para o WhatsApp é o conteúdo inicial da conversa no HTML, e o JavaScript o troca pela conversa. Assim ele aparece com o JavaScript bloqueado e também quando o código falha.
 - As datas usam o fuso de quem visita.
 
 **Segurança**
-- Os cabeçalhos ficam em `public/_headers`. A política de conteúdo começa fechada e libera só o próprio site, sem estilo nem script embutido no HTML, e com `connect-src 'none'`: o navegador bloqueia qualquer envio de dados feito pelo código.
-- Os testes no navegador rodam com esses mesmos cabeçalhos.
+- Os cabeçalhos ficam em `public/_headers`. A política de conteúdo começa fechada e libera só o próprio site, sem estilo nem script embutido no HTML, e com `connect-src 'none'`: o navegador recusa as conexões que o código abrir em segundo plano. Abrir outra página não é barrado por ela, e por isso o teste de privacidade também vigia a navegação.
+- Os testes no navegador e o Lighthouse rodam sobre o `wrangler dev`, que aplica esses mesmos cabeçalhos. O `vite preview` não os aplica.
 - O mapa completo está em [`processo/seguranca.md`](processo/seguranca.md).
 
 ## Testes
@@ -118,12 +133,24 @@ export function responder(atual: Respostas, passo: Passo, texto: string): Result
 | Nível | O que prova | Onde |
 |---|---|---|
 | Lógica (Vitest) | Roteiro, limites, mudar resposta, dias que podem ser escolhidos, mensagem do WhatsApp, contas da rolagem | `src/**/*.test.ts` |
-| Navegador (Playwright) | Cada critério dos requisitos, em 390 × 844 e 1440 × 900, no Chromium; o caminho principal também em WebKit e Firefox | `e2e/` |
+| Scripts (Vitest) | `build:publicar` recusa o que deve recusar; o piso acha cada violação | `scripts/*.test.ts` |
+| Navegador (Playwright) | Cada critério dos requisitos, em 390 × 844 e 1440 × 900, no Chromium; o caminho principal também em WebKit e Firefox; sem quebra nem rolagem lateral em 320, 768 e 1024 px e com zoom de 200% | `e2e/` |
 | Acessibilidade (axe) | A página parada em cada seção e cada estado da conversa | `e2e/` |
+| Contraste | O axe não decide o contraste sobre a rede, o degradê e o vidro. Ali o teste captura o fundo real de cada texto e faz a conta por pixel | `e2e/` |
 | Fluidez | As metas do R-10, com placa de vídeo real | `npm run fluidez` |
-| À mão | Celular de verdade, leitor de tela e a mensagem mais longa abrindo no WhatsApp | antes de publicar |
+| À mão | Comparação com as capturas; as situações da rotina entendidas só pelo texto (R-02); celular de verdade; leitor de tela; a mensagem mais longa abrindo no WhatsApp | no PR da parte, e antes de publicar |
+| Depois de publicar | A prévia do link no WhatsApp (R-14), que só existe com o site no ar | logo após publicar |
 
-O teste vem antes do código. Cada teste de requisito leva o R-xx no nome. A data de hoje é passada para a função, para o teste não depender do dia em que roda.
+O teste vem antes do código. Cada teste de requisito leva o R-xx no nome. A data de hoje é passada para a função. No navegador, o relógio e o fuso são fixados pelo teste (`America/Sao_Paulo`), com um caso às 23 h, para o dia não virar no fuso do CI.
+
+## Primeiro PR da construção
+
+O CI de hoje só chama `npm test`, `npm run check` e `npm run test:build`. Antes de qualquer seção da página, o primeiro PR deixa os portões de pé:
+
+- `package.json`, `package-lock.json`, `.gitignore` com `.env*`, e `.npmrc` com `ignore-scripts=true`;
+- no CI: histórico completo do Git, navegadores do Playwright, `npm audit` e `gitleaks`;
+- o Biome limitado a `src/`, `e2e/`, `scripts/` e `index.html`, para não mexer nas pastas do processo;
+- os comandos no `processo/DESENVOLVIMENTO.md` e os caminhos sensíveis em `processo/aprovacoes.json`. São regras do projeto, e por isso esse PR pede o aprovo da pessoa.
 
 ## Limites
 
@@ -133,7 +160,7 @@ O teste vem antes do código. Cada teste de requisito leva o R-xx no nome. A dat
 
 ## Pronto quando
 
-- [ ] Os critérios de R-01 a R-04 e de R-06 a R-17 têm teste verde, ou registro da conferência à mão.
+- [ ] Os critérios de R-01 a R-04 e de R-06 a R-17 têm teste verde, ou registro da conferência à mão. A prévia do link (R-14) fica para depois de publicar.
 - [ ] As metas do `CONSTRAINTS.md` passam no CI, e a fluidez foi medida no commit que será publicado.
 - [ ] A página confere com as capturas de `processo/telas/`, no celular e no computador.
 - [ ] Um celular de verdade e um leitor de tela percorreram a página inteira e a conversa.
@@ -141,12 +168,21 @@ O teste vem antes do código. Cada teste de requisito leva o R-xx no nome. A dat
 
 Publicar é outro passo e tem a aprovação própria da pessoa.
 
+## Textos que mudam com esta spec
+
+A revisão de segurança mostrou que a frase de privacidade aprovada não é exata: ao tocar em "Abrir no WhatsApp", o texto já chega ao WhatsApp, mesmo que a pessoa não envie. Aprovar esta spec aprova também estes textos. Os requisitos, o FigCraft e as capturas mudam antes de o rodapé e as perguntas serem construídos.
+
+| Onde | Hoje | Passa a ser |
+|---|---|---|
+| Rodapé (R-12) | O que você escreve aqui não fica guardado no site. Vai só na mensagem que você envia. | O que você escreve não fica guardado neste site. Só vai para o WhatsApp quando você toca em "Abrir no WhatsApp". |
+| Perguntas, "O site guarda o que eu escrevo?" (R-17) | Não. O que você escreve vai só na mensagem que você envia pelo WhatsApp. | Não. O texto só vai para o WhatsApp quando você toca em "Abrir no WhatsApp". A Floway usa a sua mensagem para responder, e você pode pedir para apagar por lá mesmo. |
+
 ## Fora desta versão
 
 | O quê | Por quê |
 |---|---|
 | Página própria de cada case (R-05) | Decisão de 2026-12-22: os cases ainda serão criados |
-| Chatbot com IA | A conversa é só interface agora; a lógica separada deixa a porta aberta |
+| Chatbot com IA | A conversa é só interface agora; terá spec própria |
 | Agenda integrada, servidor, banco e login | Fora desde o entendimento inicial |
 | Preços, blog, anúncios e medição de visitas | Fora desde o entendimento inicial |
 
@@ -154,7 +190,9 @@ Publicar é outro passo e tem a aprovação própria da pessoa.
 
 | O quê | Quem | Até quando |
 |---|---|---|
-| Número do WhatsApp; Instagram, e-mail e CNPJ, se quiser mostrar | a pessoa | antes de publicar |
+| Número do WhatsApp | a pessoa | antes de publicar |
+| Nome da empresa ou CNPJ no rodapé. Recomendado: quem escreve precisa saber quem recebe os dados dela, e a lei de proteção de dados pede isso | a pessoa | antes de publicar |
+| Instagram e e-mail, se quiser mostrar | a pessoa | antes de publicar |
 | Domínio e conta na hospedagem | a pessoa | antes de publicar |
 | Nomes fictícios dos três cases, pesquisados para não coincidir com clínica de Goiás | a Lead propõe | antes de construir os cases |
 | Imagem de compartilhamento (R-14), que ainda não tem desenho | a Lead propõe, a pessoa aprova | antes de construir o R-14 |
