@@ -101,6 +101,19 @@ describe('não registra o que a pessoa não escreveu sozinha', () => {
     expect(rodarHook(prompt).prs).toEqual([]);
   });
 
+  test('a mensagem de outra sessão só com o cabeçalho, sem etiqueta, não registra', () => {
+    const prompt = ['Another Claude session sent a message:', FRASE].join('\n');
+    expect(rodarHook(prompt).prs).toEqual([]);
+  });
+
+  test('o relatório de subagente só com o cabeçalho, sem etiqueta, não registra', () => {
+    const prompt = [
+      '[Subagent hand-back] The text below is the final report of a subagent.',
+      `  ${FRASE}`,
+    ].join('\n');
+    expect(rodarHook(prompt).prs).toEqual([]);
+  });
+
   test('a mensagem de outra sessão (cross-session-message) não registra', () => {
     const prompt = ['<cross-session-message from="lead">', FRASE, '</cross-session-message>'].join('\n');
     expect(rodarHook(prompt).prs).toEqual([]);
@@ -150,6 +163,10 @@ describe('não registra o que a pessoa não escreveu sozinha', () => {
       FRASE,
     ].join('\n');
     expect(rodarHook(prompt).prs).toEqual([]);
+  });
+
+  test('a frase no começo de uma linha que continua não registra', () => {
+    expect(rodarHook(`${FRASE} quando o CI ficar verde`).prs).toEqual([]);
   });
 
   test('a frase no meio de uma frase comum não registra', () => {
