@@ -46,8 +46,9 @@ jobs:
           curl -fsSLo "$RUNNER_TEMP/$arquivo" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSAO}/$arquivo"
           echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$arquivo" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/$arquivo" -C "$RUNNER_TEMP" gitleaks
+      # -m lê o diff de cada merge contra cada pai: um segredo posto na resolução de um merge não escapa.
       - name: Nenhum segredo em nenhum commit
-        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner'
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--full-history --all -m"'
       - name: Instalar o Chromium do Playwright
         run: npx playwright install --with-deps chromium
       - run: npm test

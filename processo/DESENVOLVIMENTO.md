@@ -82,7 +82,7 @@ Use o ciclo do núcleo 01, só com o Agent Skills e a `security-audit` da Cloudf
 - Tipos / lint: `npm run check` (`tsc --noEmit` nos dois `tsconfig`, `biome ci --error-on-warnings` e o piso, `node scripts/piso.mjs`, que compara a branch com a `origin/main`)
 - Build: `npm run test:build` (`vite build`, Playwright com axe sobre o `vite preview`, `size-limit` e `lhci autorun`). Só construir: `npm run build`. Focado, depois do build: `npx playwright test e2e/cabecalhos.spec.ts`
 - Servidor local: `npm run dev`. A versão construída, com os cabeçalhos do `vercel.json`: `npm run preview`
-- Só no CI: `npm audit --audit-level=high` e `gitleaks git --redact --no-banner`, com o histórico completo
+- Só no CI: `npm audit --audit-level=high` e `gitleaks git --redact --no-banner --log-opts="--full-history --all -m"`, com o histórico completo e o diff dos merges
 
 ## Tarefas e sessões
 
