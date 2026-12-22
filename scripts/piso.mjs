@@ -69,17 +69,18 @@ const soltos = listaSoltos
     return d;
   })
   .join('\n');
-// Cada commit da branch, com a mensagem, separado por \x1e; o que vem antes de \x1f é o SHA.
-const historico = git(['log', '--format=%x1e%h%x1f%B%x1f', `${mergeBase}..HEAD`]);
-if (historico === null) desistir('não consegui ler as mensagens dos commits');
-const patches = git(['log', '-p', '--no-merges', '--format=%x1e%h', ...DIFF, `${mergeBase}..HEAD`]);
-if (patches === null) desistir('não consegui ler os commits da branch');
-const commits = historico
-  .split('\x1e')
+// Cada commit da branch, lido sozinho: a mensagem e o que ele mudou. Sem separador entre commits, porque
+// qualquer byte pode aparecer num binário ou numa mensagem. O diff de um merge sai vazio, como no --no-merges.
+const lista = git(['rev-list', `${mergeBase}..HEAD`]);
+if (lista === null) desistir('não consegui listar os commits da branch');
+const commits = lista
+  .split('\n')
   .filter(Boolean)
-  .map((c) => {
-    const [sha, mensagem = ''] = c.split('\x1f');
-    return { sha: sha.trim(), mensagem };
+  .map((sha) => {
+    const mensagem = git(['log', '-1', '--format=%B', sha]);
+    const patch = git(['diff-tree', '-p', '--root', '--no-commit-id', ...DIFF, sha]);
+    if (mensagem === null || patch === null) desistir(`não consegui ler o commit ${sha.slice(0, 7)}`);
+    return { sha: sha.slice(0, 7), mensagem, patch };
   });
 const mensagens = commits.map((c) => c.mensagem).join('\n');
 
@@ -167,6 +168,11 @@ const TELEFONES = [
   /(?<![\w.])[1-9]{2}9\d{8}(?!\d)/,
 ];
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b/g;
+// Em binário (imagem, fonte, áudio, vídeo, PDF, compactado), o --text mostra bytes que às vezes parecem
+// um telefone ou um e-mail. Ali essas duas buscas não valem: um acerto por acaso num commit travaria a
+// branch, porque o histórico também é conferido. SVG é texto e continua conferido.
+const BINARIO =
+  /\.(?:png|jpe?g|gif|webp|avif|ico|bmp|tiff?|heic|woff2?|ttf|otf|eot|mp3|mp4|m4a|ogg|wav|webm|mov|pdf|zip|gz|br|wasm)$/i;
 const temTelefone = (texto) => TELEFONES.some((re) => re.test(texto));
 // `logo@2x.png` é nome de imagem, não endereço.
 const emails = (texto) => [...texto.matchAll(EMAIL)].filter((m) => !/^\d+(?:\.\d+)?x\./i.test(m[1]));
@@ -226,6 +232,7 @@ for (const l of adicionadas) {
   if (ABRE_CATCH.test(texto) && FECHA.test(depois)) acusar('codigo-pela-metade', em(l), arquivo);
   if (PULA.test(texto) || (ehTeste(arquivo) && PULA_OPCAO.test(texto)))
     acusar('teste-pulado', em(l), arquivo);
+  if (BINARIO.test(arquivo)) continue;
   if (temTelefone(texto)) acusar('telefone', em(l), arquivo);
   if (temEmail(texto)) acusar('email', em(l), arquivo);
 }
@@ -234,10 +241,9 @@ for (const l of adicionadas) {
 // da branch e cada mensagem. O que já foi acusado no diff final não se repete.
 const jaAcusado = (regra, arquivo) =>
   achados.some((a) => a.regra === regra && a.onde.startsWith(`${arquivo}:`));
-for (const bloco of patches.split('\x1e').filter(Boolean)) {
-  const [primeira, ...resto] = bloco.split('\n');
-  const sha = primeira.trim();
-  for (const l of lerDiff(resto.join('\n')).adicionadas) {
+for (const { sha, patch } of commits) {
+  for (const l of lerDiff(patch).adicionadas) {
+    if (BINARIO.test(l.arquivo)) continue;
     if (temTelefone(l.texto) && !jaAcusado('telefone', l.arquivo))
       acusar('telefone', `commit ${sha} ${em(l)}`, l.arquivo);
     if (temEmail(l.texto) && !jaAcusado('email', l.arquivo))

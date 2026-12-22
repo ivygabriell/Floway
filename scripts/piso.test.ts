@@ -1021,6 +1021,67 @@ describe('piso: telefone e e-mail', () => {
   });
 });
 
+describe('piso: arquivo binário', () => {
+  /** Bytes de imagem ou fonte com um telefone e um e-mail no meio, como acontece por acaso num binário. */
+  function binario() {
+    return Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]),
+      Buffer.from(`\n${junto('(62) 9', '8765-4321')} ${junto('a', '@', 'b.com')}\n`),
+      Buffer.from([0x00, 0xff, 0xfe, 0x00]),
+    ]);
+  }
+
+  test.each([
+    'public/foto.png',
+    'public/foto.jpg',
+    'public/foto.webp',
+    'public/foto.avif',
+    'public/favicon.ico',
+    'public/fontes/marca.woff2',
+  ])('%s com bytes que parecem telefone e e-mail passa', (arquivo) => {
+    const dir = novoRepo();
+    mkdirSync(dirname(join(dir, arquivo)), { recursive: true });
+    writeFileSync(join(dir, arquivo), binario());
+    commitar(dir, 'imagem');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('binário que entra num commit e sai no seguinte não trava a branch', () => {
+    const dir = novoRepo();
+    mkdirSync(join(dir, 'public'), { recursive: true });
+    writeFileSync(join(dir, 'public/foto.png'), binario());
+    commitar(dir, 'imagem');
+    git(dir, 'rm', '-q', 'public/foto.png');
+    commitar(dir, 'tira a imagem');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('binário com o byte separador 0x1e no meio não confunde a leitura do histórico', () => {
+    const dir = novoRepo();
+    mkdirSync(join(dir, 'public'), { recursive: true });
+    writeFileSync(
+      join(dir, 'public/foto.png'),
+      Buffer.concat([binario(), Buffer.from(`\x1elixo\n${junto('a', '@', 'b.com')}\n\x1fmais\n`)]),
+    );
+    commitar(dir, 'imagem');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('SVG é texto e continua conferido', () => {
+    const dir = novoRepo();
+    escrever(dir, 'public/logo.svg', `<svg><text>${junto('(62) 9', '8765-4321')}</text></svg>\n`);
+    commitar(dir, 'logo');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[telefone] public/logo.svg:1');
+  });
+});
+
 describe('piso: telefone e e-mail no histórico da branch', () => {
   test('telefone que entra num commit e sai no seguinte é recusado', () => {
     const dir = novoRepo();
@@ -1058,6 +1119,17 @@ describe('piso: telefone e e-mail no histórico da branch', () => {
     expect(r.codigo).toBe(1);
     expect(r.saida).toMatch(/\[email\] mensagem do commit [0-9a-f]{7}/);
     expect(r.saida).not.toContain('clinica.com.br');
+  });
+
+  test('e-mail depois de um byte separador na mensagem do commit é recusado', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, `a\n\n\x1e${junto('contato', '@', 'clinica.com.br')}\x1f`);
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[email] mensagem do commit');
   });
 
   test('telefone na mensagem de um commit é recusado', () => {
