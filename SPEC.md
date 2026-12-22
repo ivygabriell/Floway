@@ -30,7 +30,7 @@ Dá certo quando a clínica chega ao fim da conversa do site e abre o WhatsApp. 
 | Estilo e formato do código | Biome | 2.6 |
 | Desempenho e peso | Lighthouse CI e size-limit | 0.18 e 14.3 |
 | Hospedagem | Vercel, só arquivos estáticos ([ADR 002](processo/decisoes/002-hospedagem-na-vercel.md)) | plano Pro, a decidir |
-| Publicação | Vercel CLI, instalada no projeto | 69.7 |
+| Publicação | Vercel CLI, em pasta e `package-lock.json` próprios | 69.7 |
 | Node | 24, o mesmo do CI | 24 |
 
 O site publicado não leva nenhuma dependência: todas acima são de desenvolvimento. Versões fixas no `package-lock.json`.
@@ -63,6 +63,7 @@ src/conversa/           roteiro.ts, estado.ts, datas.ts, mensagem.ts, vista.ts
 src/**/*.test.ts        teste de lógica ao lado do arquivo
 e2e/                    testes no navegador
 scripts/                piso de qualidade e versão para publicar
+ferramentas/vercel/     a Vercel CLI, separada do resto do projeto
 ```
 
 **Variáveis de construção**, que entram no HTML e no código publicados. Nenhuma é segredo.
@@ -77,7 +78,7 @@ O `VITE_EMAIL` é opcional: sem ele, o rodapé não mostra e-mail.
 O `npm run publicar` é o único caminho para publicar. Ele recusa mudança sem commit e commit que não está na `origin/main`, constrói do zero e só então envia. Há dois modos, e um não aceita os dados do outro:
 
 - **Site final:** recusa variável obrigatória vazia ou com o valor de teste.
-- **Demonstração:** usa sempre o número de teste, com o endereço que a Vercel der, e acrescenta `noindex`, para o Google não guardar uma página provisória.
+- **Demonstração:** usa sempre o número de teste, com o endereço que a Vercel der, e acrescenta `noindex`, para o Google não guardar uma página provisória. O teste do script confere também que o site final sai sem ele.
 
 - **O texto mora no HTML.** O JavaScript anima e conduz a conversa, mas não escreve o conteúdo da página.
 - **`src/conversa/`:** `roteiro`, `estado`, `datas` e `mensagem` não conhecem a página. Só `vista.ts` toca na tela.
@@ -91,6 +92,7 @@ Por decisão da pessoa, em 2026-12-22, a primeira versão no ar é para o time d
 
 - Fictício é o contato e o conteúdo dos cases, que já levam a etiqueta "Conceito". Continua proibido inventar cliente, depoimento, número de resultado ou prêmio.
 - O número de teste não existe, para nenhuma mensagem chegar a um desconhecido. O WhatsApp avisa que ele é inválido, e isso é o esperado.
+- Quem testa a conversa usa nome e clínica inventados: ao tocar em "Abrir no WhatsApp", o texto chega à Meta mesmo com um número que não existe. A Lead avisa isso junto com o endereço.
 - CNPJ, e-mail e Instagram não aparecem na demonstração: um dado falso ali poderia ser de outra pessoa.
 
 ## Estilo do código
@@ -160,10 +162,10 @@ O teste vem antes do código. Cada teste de requisito leva o R-xx no nome. A dat
 
 O CI de hoje só chama `npm test`, `npm run check` e `npm run test:build`. Antes de qualquer seção da página, o primeiro PR deixa os portões de pé:
 
-- `package.json`, `package-lock.json`, `.gitignore` com `.env*`, e `.npmrc` com `ignore-scripts=true`;
+- `package.json`, `package-lock.json`, `.gitignore` com `.env*` e `.vercel/`, e `.npmrc` com `ignore-scripts=true`;
 - no CI: histórico completo do Git, navegadores do Playwright, `npm audit` e `gitleaks`;
 - o Biome limitado a `src/`, `e2e/`, `scripts/` e `index.html`, para não mexer nas pastas do processo;
-- os comandos no `processo/DESENVOLVIMENTO.md` e os caminhos sensíveis em `processo/aprovacoes.json`. São regras do projeto, e por isso esse PR pede o aprovo da pessoa.
+- os comandos no `processo/DESENVOLVIMENTO.md` e os caminhos sensíveis em `processo/aprovacoes.json`, com o `vercel.json` entre as regras, porque ele guarda os cabeçalhos de segurança. São regras do projeto, e por isso esse PR pede o aprovo da pessoa.
 
 ## Limites
 
@@ -204,7 +206,7 @@ A revisão de segurança mostrou que a frase de privacidade aprovada não é exa
 | O quê | Quem | Até quando |
 |---|---|---|
 | Número do WhatsApp | a pessoa | antes de publicar |
-| Nome da empresa ou CNPJ no rodapé. Recomendado: quem escreve precisa saber quem recebe os dados dela, e a lei de proteção de dados pede isso | a pessoa | antes de publicar |
+| Nome da empresa ou CNPJ no rodapé. Obrigatório no site final: quem escreve precisa saber quem recebe os dados dela, e a lei de proteção de dados pede isso | a pessoa | antes de publicar o site final |
 | Instagram e e-mail, se quiser mostrar | a pessoa | antes de publicar |
 | Plano da Vercel: os termos do grátis não cobrem site de empresa ([ADR 002](processo/decisoes/002-hospedagem-na-vercel.md)) | a pessoa | antes da demonstração |
 | Conta na Vercel | a pessoa | antes da demonstração |
