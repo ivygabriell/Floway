@@ -145,7 +145,9 @@ for (const l of removidas)
     acusar('assercao-removida', naBase(l));
 
 // Teste pulado, apagado ou esvaziado vale com o motivo num commit da branch: "Motivo-do-teste: <texto>".
-const temMotivo = /^Motivo-do-teste:[ \t]*\S/m.test(mensagens);
+// Nesse caso o piso passa, mas mostra o teste e o motivo, para a revisão ver.
+const motivos = [...mensagens.matchAll(/^Motivo-do-teste:[ \t]*(\S.*)$/gm)].map((m) => m[1].trim());
+const temMotivo = motivos.length > 0;
 const DE_TESTE = new Set(['teste-pulado', 'teste-apagado', 'assercao-removida']);
 
 // 5. CONSTRAINTS.md: meta afrouxada ou removida, e exceção nova fora de um PR próprio.
@@ -226,6 +228,12 @@ for (const l of adicionadas)
   }
 
 const valem = achados.filter((a) => !(temMotivo && DE_TESTE.has(a.regra)));
+const aceitos = achados.filter((a) => temMotivo && DE_TESTE.has(a.regra));
+if (aceitos.length > 0) {
+  console.log('piso: mudança em teste aceita pelo motivo escrito no commit. Confira na revisão:');
+  for (const a of aceitos) console.log(`  [${a.regra}] ${a.onde}`);
+  for (const m of motivos) console.log(`  Motivo-do-teste: ${m}`);
+}
 if (valem.length === 0) {
   console.log(`piso: limpo (comparado com ${base})`);
   process.exit(0);

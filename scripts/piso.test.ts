@@ -246,6 +246,17 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
     expect(rodarPiso(dir).codigo).toBe(0);
   });
 
+  test('com o motivo, o piso passa, mas mostra o teste e o motivo para a revisão', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+    commitar(dir, 'pula o teste\n\nMotivo-do-teste: o serviço de fora saiu do ar, issue #99');
+
+    const r = rodarPiso(dir);
+
+    expect(r.saida).toContain('[teste-pulado] src/a.test.ts:3');
+    expect(r.saida).toContain('o serviço de fora saiu do ar, issue #99');
+  });
+
   test('rodar um teste só também é recusado, porque pula os outros', () => {
     const dir = novoRepo({ 'src/a.test.ts': TESTE });
     escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".only('soma'")));
