@@ -112,6 +112,28 @@ test('R-09: dentro da conversa, o chamado do cabeçalho some', async ({ page }) 
   await expect(chamadoDoCabecalho(page)).toBeHidden();
 });
 
+// A conversa completa vai ser mais alta que a tela: depois que o título passa para cima, a pessoa continua
+// nela enquanto ela ocupa a metade de cima da tela.
+test('R-09: com o título da conversa já acima da tela, o chamado continua escondido', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#conversa h2').evaluate((titulo) => {
+    const resto = document.createElement('div');
+    resto.style.height = '2000px';
+    titulo.after(resto);
+  });
+  await rolarAteOMeio(page);
+  await expect(chamadoDoCabecalho(page)).toBeVisible();
+
+  await page
+    .locator('#conversa h2')
+    .evaluate((titulo: HTMLElement) =>
+      window.scrollTo({ top: titulo.getBoundingClientRect().bottom + scrollY + 200, behavior: 'instant' }),
+    );
+
+  await expect(page.locator('#conversa h2')).not.toBeInViewport();
+  await expect(chamadoDoCabecalho(page)).toBeHidden();
+});
+
 test('R-09: o chamado do cabeçalho rolado é sólido, azul, com texto papel', async ({ page }) => {
   await page.goto('/');
 
@@ -209,10 +231,13 @@ test('R-09: ao chegar à conversa, o título dela não fica atrás do cabeçalho
   await page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' }).click();
   await esperarQuadros(page);
 
-  const [titulo, fimDoCabecalho] = await page.evaluate(() => [
+  // O alvo do link é a seção: o topo dela fica logo abaixo do cabeçalho, e o título, perto do topo da tela.
+  const [alvo, titulo, fimDoCabecalho] = await page.evaluate(() => [
+    document.querySelector('#conversa')?.getBoundingClientRect().top ?? -1,
     document.querySelector('#conversa h2')?.getBoundingClientRect().top ?? -1,
     document.querySelector('header')?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
   ]);
+  expect(alvo).toBeGreaterThanOrEqual(fimDoCabecalho);
   expect(titulo).toBeGreaterThanOrEqual(fimDoCabecalho);
   expect(titulo).toBeLessThan(300);
 });
@@ -230,10 +255,13 @@ test('R-09: ao chegar aos cases, o título deles não fica atrás do cabeçalho'
   await page.locator('.abertura').getByRole('link', { name: 'Ver os cases' }).click();
   await esperarQuadros(page);
 
-  const [titulo, fimDoCabecalho] = await page.evaluate(() => [
+  // O alvo do link é a seção: o topo dela fica logo abaixo do cabeçalho, e o título, perto do topo da tela.
+  const [alvo, titulo, fimDoCabecalho] = await page.evaluate(() => [
+    document.querySelector('#cases')?.getBoundingClientRect().top ?? -1,
     document.querySelector('#cases h2')?.getBoundingClientRect().top ?? -1,
     document.querySelector('header')?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
   ]);
+  expect(alvo).toBeGreaterThanOrEqual(fimDoCabecalho);
   expect(titulo).toBeGreaterThanOrEqual(fimDoCabecalho);
   expect(titulo).toBeLessThan(300);
 });
@@ -305,13 +333,15 @@ test('R-13: na conversa, o Shift+Tab a partir do título não cai no chamado esc
 });
 
 test('R-13: o chamado do cabeçalho com o foco não some debaixo dele', async ({ page }) => {
+  // Sem transição: a conferência é do estado final, e não dos 300 ms em que ele ainda some aos poucos.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await rolarAteOMeio(page);
   await expect(chamadoDoCabecalho(page)).toBeVisible();
   await chamadoDoCabecalho(page).focus();
 
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  await esperarQuadros(page);
+  await expect(cabecalho(page)).toHaveAttribute('data-chamado', 'escondido');
 
   await expect(chamadoDoCabecalho(page)).toBeFocused();
   await expect(chamadoDoCabecalho(page)).toBeVisible();

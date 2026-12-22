@@ -1,38 +1,48 @@
 // Leitura de pixels da tela, para o que o axe não decide: o contraste sobre o degradê e a cor que de fato
 // aparece num botão. A captura do Playwright volta para a página e é lida num canvas: o PNG não precisa de
-// biblioteca para ser aberto, e nada sai da máquina.
+// biblioteca para ser aberto, e nada sai da máquina. A conta é feita lá dentro, e só o resultado volta: a
+// área de um título passa de setenta mil pixels.
 // Fonte: https://playwright.dev/docs/api/class-page#page-screenshot
 import type { Page } from '@playwright/test';
 
 type Caixa = { x: number; y: number; width: number; height: number };
+type Cor = [number, number, number];
 
-/** Os pixels de um retângulo da tela, como [r, g, b] de 0 a 255, linha por linha. */
-async function lerPixels(page: Page, caixa: Caixa) {
+/**
+ * Captura um retângulo da tela e devolve, para cada pixel, o contraste com a cor dada, como no WCAG 2.2:
+ * o menor, e a cor do primeiro pixel.
+ */
+async function medirPixels(page: Page, caixa: Caixa, cor: Cor) {
   const png = await page.screenshot({ clip: caixa, scale: 'css', animations: 'disabled' });
-  return page.evaluate(async (base64) => {
-    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-    const imagem = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-    const tela = new OffscreenCanvas(imagem.width, imagem.height);
-    const contexto = tela.getContext('2d');
-    if (!contexto) return [];
-    contexto.drawImage(imagem, 0, 0);
-    const dados = contexto.getImageData(0, 0, imagem.width, imagem.height).data;
-    const pixels: [number, number, number][] = [];
-    for (let i = 0; i < dados.length; i += 4) pixels.push([dados[i], dados[i + 1], dados[i + 2]]);
-    return pixels;
-  }, png.toString('base64'));
+  return page.evaluate(
+    async ({ base64, cor }) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const imagem = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const tela = new OffscreenCanvas(imagem.width, imagem.height);
+      const contexto = tela.getContext('2d');
+      if (!contexto) return { piorContraste: 0, primeiro: [0, 0, 0] };
+      contexto.drawImage(imagem, 0, 0);
+      const dados = contexto.getImageData(0, 0, imagem.width, imagem.height).data;
+      const linear = (c: number) =>
+        c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4;
+      const luz = (r: number, g: number, b: number) =>
+        0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+      const daCor = luz(...cor);
+      let piorContraste = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < dados.length; i += 4) {
+        const [claro, escuro] = [luz(dados[i], dados[i + 1], dados[i + 2]), daCor].sort((a, b) => b - a);
+        piorContraste = Math.min(piorContraste, (claro + 0.05) / (escuro + 0.05));
+      }
+      return { piorContraste, primeiro: [dados[0], dados[1], dados[2]] };
+    },
+    { base64: png.toString('base64'), cor },
+  );
 }
 
 /** A cor de um ponto da tela, em `rgb(r, g, b)`. */
 export async function corNoPonto(page: Page, x: number, y: number) {
-  const [[r, g, b]] = await lerPixels(page, { x, y, width: 1, height: 1 });
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-/** A luminância relativa de uma cor sRGB, como no WCAG 2.2. */
-function luminancia([r, g, b]: number[]) {
-  const linear = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  const { primeiro } = await medirPixels(page, { x, y, width: 1, height: 1 }, [0, 0, 0]);
+  return `rgb(${primeiro.join(', ')})`;
 }
 
 /**
@@ -47,18 +57,11 @@ export async function piorContrasteDoTexto(page: Page, seletor: string) {
     intervalo.selectNodeContents(el);
     const r = intervalo.getBoundingClientRect();
     for (const parte of document.body.querySelectorAll<HTMLElement>('*')) parte.style.color = 'transparent';
-    return { cor: n.slice(0, 3), caixa: { x: r.x, y: r.y, width: r.width, height: r.height } };
+    return { cor: [n[0], n[1], n[2]] as Cor, caixa: { x: r.x, y: r.y, width: r.width, height: r.height } };
   });
-  const pixels = await lerPixels(page, caixa);
+  const { piorContraste } = await medirPixels(page, caixa, cor);
   await page.evaluate(() => {
     for (const parte of document.body.querySelectorAll<HTMLElement>('*')) parte.style.removeProperty('color');
   });
-  const texto = luminancia(cor);
-  // Um laço, e não Math.min(...): a área de um título passa de cem mil pixels, demais para argumentos.
-  let pior = Number.POSITIVE_INFINITY;
-  for (const p of pixels) {
-    const [claro, escuro] = [luminancia(p), texto].sort((a, b) => b - a);
-    pior = Math.min(pior, (claro + 0.05) / (escuro + 0.05));
-  }
-  return pior;
+  return piorContraste;
 }
