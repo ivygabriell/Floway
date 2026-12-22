@@ -8,7 +8,8 @@ test('R-13: a página parada não tem violação crítica nem séria', async ({ 
   await page.waitForLoadState('load');
 
   const resultado = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    // best-practice traz regras que o axe marca como sérias, como o tabindex positivo.
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
     .analyze();
   const graves = resultado.violations
     .filter((v) => v.impact === 'critical' || v.impact === 'serious')
