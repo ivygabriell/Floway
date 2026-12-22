@@ -136,14 +136,14 @@ function exigencias({ papel, cenarios, trilha, arquivos, linhas, exigirPapel = t
   return { papel: papel || null, cenarios: validos, skills_exigidas: skills, personas_exigidas: personas, skills_da_lead: lead, erros };
 }
 
-function avaliar({ arquivos, trilha, papel, cenarios, linhas = null, exigirPapel = true, aprovacao = null, etiquetas = null }, politica) {
+function avaliar({ arquivos, trilha, papel, cenarios, linhas = null, exigirPapel = true, aprovacao = null, etiquetas = null, errosDeLeitura = [] }, politica) {
   const areas = [];
   for (const [area, globs] of Object.entries(politica.areas_sensiveis || {})) {
     const padroes = globs.map(globParaRegex);
     const tocados = arquivos.filter((a) => padroes.some((p) => p.test(a)));
     if (tocados.length) areas.push({ area, arquivos: tocados });
   }
-  const erros = [];
+  const erros = [...errosDeLeitura];
   if (!trilha) erros.push('O PR não declara a trilha. Preencha "Impacto e motivo:" com Básico, Padrão ou Profundo.');
   else if (areas.length && trilha !== 'Profundo')
     erros.push(`O PR toca ${areas.map((a) => a.area).join(', ')} e declara ${trilha}. Área sensível pede Profundo.`);
@@ -171,16 +171,38 @@ function avaliar({ arquivos, trilha, papel, cenarios, linhas = null, exigirPapel
   return { trilha, areas, requer_aprovacao: requer, motivos, aprovacao_declarada: aprovacao, etiquetas, ...ex, erros };
 }
 
+// Issue #24: a lista vem da API REST, que traz o caminho anterior do arquivo renomeado (previous_filename)
+// e o apagado (status removed), e é lida em todas as páginas. A API devolve no máximo 3.000 arquivos:
+// se a lista tiver menos itens do que o total do PR (changedFiles), o PR não passa sem ser conferido.
+// Fontes: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files e https://cli.github.com/manual/gh_api
+// Uma falha nesta leitura vira erro do resultado, e não saída sem resposta: o PR não passa, e o commit segue na resposta.
+function lerArquivos(gh, numero, total) {
+  const r = spawnSync(gh, ['api', `repos/{owner}/{repo}/pulls/${numero}/files`, '--paginate', '--slurp'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) return { arquivos: [], erros: [`Não consegui ler a lista de arquivos do PR #${numero}: ${(r.stderr || '').trim()}`] };
+  let paginas;
+  try { paginas = JSON.parse(r.stdout); } catch { paginas = null; }
+  if (!Array.isArray(paginas) || !paginas.every(Array.isArray))
+    return { arquivos: [], erros: [`A lista de arquivos do PR #${numero} veio num formato que não conheço.`] };
+  const itens = paginas.flat();
+  const arquivos = [...new Set(itens.flatMap((f) => [f.filename, f.previous_filename]).filter((c) => typeof c === 'string' && c))];
+  const erros = [];
+  if (!Number.isInteger(total)) erros.push(`Não consegui ler o total de arquivos do PR #${numero} para conferir a lista.`);
+  else if (itens.length < total)
+    erros.push(`O PR #${numero} tem ${total} arquivos, e a consulta devolveu ${itens.length}. A API lista no máximo 3.000: divida o PR.`);
+  return { arquivos, erros };
+}
+
 function lerPr(numero) {
   const gh = process.env.POLITICA_GH || 'gh';
-  const r = spawnSync(gh, ['pr', 'view', String(numero), '--json', 'number,headRefOid,headRefName,body,files,additions,deletions,labels'], { encoding: 'utf8' });
+  const r = spawnSync(gh, ['pr', 'view', String(numero), '--json', 'number,headRefOid,headRefName,body,changedFiles,additions,deletions,labels'], { encoding: 'utf8' });
   if (r.status !== 0) sair(2, `Não consegui ler o PR #${numero}: ${(r.stderr || '').trim()}`);
   const dados = JSON.parse(r.stdout);
   const linhas = Number.isFinite(dados.additions) ? dados.additions + (dados.deletions || 0) : null;
+  const { arquivos, erros } = lerArquivos(gh, numero, dados.changedFiles);
   return {
     pr: dados.number, sha: dados.headRefOid, branch: dados.headRefName || null, trilha: trilhaDoCorpo(dados.body),
     papel: (campoDoCorpo(dados.body, 'Papel') || '').toLowerCase() || null, cenarios: campoDoCorpo(dados.body, 'Cen[áa]rios'),
-    arquivos: (dados.files || []).map((f) => f.path), linhas,
+    arquivos, linhas, errosDeLeitura: erros,
     aprovacao: aprovacaoDoCorpo(dados.body), etiquetas: (dados.labels || []).map((l) => l.name),
   };
 }
