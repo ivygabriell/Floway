@@ -150,6 +150,18 @@ describe('piso: comentário que cala uma checagem', () => {
   });
 });
 
+describe('piso: caminhos com acento', () => {
+  test('arquivo novo com acento no nome, ainda sem commit, é conferido pelo nome legível', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/ação.ts', `${junto('// @ts', '-ignore')}\nexport const b = 2;\n`);
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[checagem-calada] src/ação.ts:1');
+  });
+});
+
 describe('piso: código pela metade', () => {
   test('função de uma linha que só lança erro', () => {
     const dir = novoRepo();
@@ -183,6 +195,98 @@ describe('piso: código pela metade', () => {
       dir,
       'src/a.ts',
       "export function dividir(a: number, b: number) {\n  if (b === 0) throw new Error('divisão por zero');\n  return a / b;\n}\n",
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('validação com lançar erro dentro de if, numa linha, é aceita', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      junto(
+        'export function dividir(a: number, b: number) {\n',
+        "  if (b === 0) { throw new Error('divisão por zero'); }\n",
+        '  return a / b;\n}\n',
+      ),
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('validação com lançar erro dentro de if, em várias linhas, é aceita', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      junto(
+        'export function dividir(a: number, b: number) {\n',
+        '  if (b === 0) {\n',
+        "    throw new Error('divisão por zero');\n",
+        '  }\n',
+        '  return a / b;\n}\n',
+      ),
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('arrow function de uma linha que só lança erro é recusada', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', junto('export const fazer = () => { ', "throw new Error('depois'); };\n"));
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:1');
+  });
+
+  test('método de classe cujo corpo é só lançar erro é recusado', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      junto('export class A {\n  fazer(): number {\n', "    throw new Error('depois');\n  }\n}\n"),
+    );
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:3');
+  });
+
+  test('corpo de função que já existia trocado por lançar erro é recusado', () => {
+    const dir = novoRepo({
+      'src/a.ts': 'export function soma(a: number, b: number) {\n  return a + b;\n}\n',
+    });
+    escrever(
+      dir,
+      'src/a.ts',
+      junto('export function soma(a: number, b: number) {\n', "  throw new Error('depois');\n}\n"),
+    );
+    commitar(dir, 'troca');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:2');
+  });
+
+  test('no arquivo de teste, função que só lança erro é aceita, porque testa o erro', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.test.ts',
+      junto(
+        "import { expect, test } from 'vitest';\n\ntest('lança', () => {\n",
+        "  expect(() => { throw new Error('x'); }).toThrow();\n});\n",
+      ),
     );
     commitar(dir, 'a');
 
@@ -268,6 +372,45 @@ describe('piso: teste pulado, apagado ou esvaziado', () => {
     expect(r.saida).toContain('[teste-pulado] src/a.test.ts:3');
   });
 
+  test.each([
+    ['skipIf', "test('soma'", junto('test', ".skipIf(true)('soma'")],
+    ['runIf', "test('soma'", junto('test', ".runIf(false)('soma'")],
+    ['opção skip', "test('soma', ()", junto("test('soma', { sk", 'ip: true }, ()')],
+    ['opção todo', "test('soma', ()", junto("test('soma', { to", 'do: true }, ()')],
+    ['opção only', "test('soma', ()", junto("test('soma', { on", 'ly: true }, ()')],
+  ])('teste pulado por %s é recusado', (_nome, de, para) => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace(de, para));
+    commitar(dir, 'pula');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[teste-pulado] src/a.test.ts:3');
+  });
+
+  test('teste renomeado para um arquivo que não é teste é recusado', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    git(dir, 'mv', 'src/a.test.ts', 'src/a.ts');
+    commitar(dir, 'renomeia');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[teste-apagado] src/a.test.ts');
+  });
+
+  test('teste com acento no nome apagado é recusado', () => {
+    const dir = novoRepo({ 'e2e/conversação.spec.ts': TESTE });
+    rmSync(join(dir, 'e2e/conversação.spec.ts'));
+    commitar(dir, 'apaga');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[teste-apagado] e2e/conversação.spec.ts');
+  });
+
   test('arquivo de teste apagado sem motivo é recusado', () => {
     const dir = novoRepo({ 'e2e/pagina.spec.ts': TESTE });
     rmSync(join(dir, 'e2e/pagina.spec.ts'));
@@ -348,12 +491,95 @@ describe('piso: telefone e e-mail', () => {
     expect(r.saida).not.toContain('clinica.com.br');
   });
 
+  test('imagem de alta densidade, como logo@2x.png, não é e-mail', () => {
+    const dir = novoRepo();
+    escrever(dir, 'index.html', '<img src="/logo@2x.png" alt="Floway" />\n');
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
   test('pacote com escopo não é e-mail', () => {
     const dir = novoRepo();
     escrever(dir, 'e2e/a.spec.ts', "import AxeBuilder from '@axe-core/playwright';\n");
     commitar(dir, 'a');
 
     expect(rodarPiso(dir).codigo).toBe(0);
+  });
+});
+
+describe('piso: telefone e e-mail no histórico da branch', () => {
+  test('telefone que entra num commit e sai no seguinte é recusado', () => {
+    const dir = novoRepo();
+    escrever(dir, 'index.html', `<p>${junto('(62) 9', '8765-4321')}</p>\n`);
+    commitar(dir, 'põe');
+    escrever(dir, 'index.html', '<p>sem contato</p>\n');
+    commitar(dir, 'tira');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toMatch(/\[telefone\] commit [0-9a-f]{7} index\.html:1/);
+  });
+
+  test('e-mail que entra num commit e sai no seguinte é recusado', () => {
+    const dir = novoRepo();
+    escrever(dir, 'LEIAME.md', `${junto('contato', '@', 'clinica.com.br')}\n`);
+    commitar(dir, 'põe');
+    escrever(dir, 'LEIAME.md', 'base\n');
+    commitar(dir, 'tira');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toMatch(/\[email\] commit [0-9a-f]{7} LEIAME\.md:1/);
+  });
+
+  test('e-mail na mensagem de um commit é recusado, sem repetir o endereço', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, `a\n\nDúvidas: ${junto('contato', '@', 'clinica.com.br')}`);
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toMatch(/\[email\] mensagem do commit [0-9a-f]{7}/);
+    expect(r.saida).not.toContain('clinica.com.br');
+  });
+
+  test('telefone na mensagem de um commit é recusado', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, `a\n\nLigue ${junto('(62) 9', '8765-4321')}`);
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toMatch(/\[telefone\] mensagem do commit [0-9a-f]{7}/);
+  });
+
+  test('a linha Co-Authored-By com o endereço noreply é aceita', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, `a\n\nCo-Authored-By: Claude <${junto('noreply', '@', 'anthropic.com')}>`);
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('endereço noreply do GitHub na mensagem é aceito', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, `a\n\nCo-authored-by: Fulana <${junto('123+fulana', '@', 'users.noreply.github.com')}>`);
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('outro endereço na linha Co-Authored-By é recusado', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, `a\n\nCo-Authored-By: Fulana <${junto('fulana', '@', 'clinica.com.br')}>`);
+
+    expect(rodarPiso(dir).codigo).toBe(1);
   });
 });
 

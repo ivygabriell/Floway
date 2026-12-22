@@ -11,17 +11,24 @@
 // Alguns padrões abaixo têm uma letra entre colchetes, como [i]gnore: escrito inteiro, o padrão
 // casaria consigo mesmo e o piso recusaria o próprio arquivo.
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 
 const base = (() => {
   const i = process.argv.indexOf('--base');
   return i > -1 ? process.argv[i + 1] : 'origin/main';
 })();
 
+// Caminhos com acento saem legíveis (quotePath=false), e renomear conta como apagar e criar (--no-renames):
+// assim um teste renomeado para um arquivo que não é teste aparece como teste apagado.
 // `git diff --no-index` sai com 1 quando os lados diferem, o normal para um arquivo novo: a saída vale.
 // Qualquer outra falha vira null, e null nunca é lido como limpo.
 const git = (args, { diffSaiCom1 = false } = {}) => {
   try {
-    return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 256 * 1024 * 1024,
+    });
   } catch (e) {
     return diffSaiCom1 && e.status === 1 && typeof e.stdout === 'string' ? e.stdout : null;
   }
@@ -30,6 +37,7 @@ const desistir = (msg) => {
   console.error(`piso: ${msg}`);
   process.exit(2);
 };
+const DIFF = ['--unified=0', '--no-color', '--no-ext-diff', '--no-renames'];
 
 // Roda da raiz do repositório: `git ls-files` só lista a pasta atual.
 const raiz = git(['rev-parse', '--show-toplevel'])?.trim();
@@ -39,7 +47,7 @@ process.chdir(raiz);
 const mergeBase = git(['merge-base', base, 'HEAD'])?.trim();
 if (!mergeBase) desistir(`sem base comum com ${base}. Traga a main para o clone (fetch-depth: 0 no CI).`);
 
-const rastreados = git(['diff', '--unified=0', '--no-color', '--no-ext-diff', mergeBase, '--']);
+const rastreados = git(['diff', ...DIFF, mergeBase, '--']);
 if (rastreados === null) desistir(`não consegui comparar com ${mergeBase}`);
 const listaSoltos = git(['ls-files', '--others', '--exclude-standard']);
 if (listaSoltos === null) desistir('não consegui listar os arquivos novos sem commit');
@@ -47,49 +55,65 @@ const soltos = listaSoltos
   .split('\n')
   .filter(Boolean)
   .map((f) => {
-    const d = git(['diff', '--no-index', '--unified=0', '--no-color', '/dev/null', f], { diffSaiCom1: true });
+    const d = git(['diff', '--no-index', ...DIFF, '/dev/null', f], { diffSaiCom1: true });
     if (d === null) desistir(`não consegui ler o arquivo novo ${f}`);
     return d;
   })
   .join('\n');
-const mensagens = git(['log', '--format=%B', `${mergeBase}..HEAD`]);
-if (mensagens === null) desistir('não consegui ler as mensagens dos commits');
+// Cada commit da branch, com a mensagem, separado por \x1e; o que vem antes de \x1f é o SHA.
+const historico = git(['log', '--format=%x1e%h%x1f%B%x1f', `${mergeBase}..HEAD`]);
+if (historico === null) desistir('não consegui ler as mensagens dos commits');
+const patches = git(['log', '-p', '--no-merges', '--format=%x1e%h', ...DIFF, `${mergeBase}..HEAD`]);
+if (patches === null) desistir('não consegui ler os commits da branch');
+const commits = historico
+  .split('\x1e')
+  .filter(Boolean)
+  .map((c) => {
+    const [sha, mensagem = ''] = c.split('\x1f');
+    return { sha: sha.trim(), mensagem };
+  });
+const mensagens = commits.map((c) => c.mensagem).join('\n');
 
-// Percorre o diff. `---` e `+++` só são cabeçalho entre a linha `diff` e o primeiro `@@`.
-const adicionadas = [];
-const removidas = [];
-const apagados = [];
-const tocados = new Set();
-const caminho = (s) => s.replace(/^[ab]\//, '').replace(/\t$/, '');
-let arquivo = '';
-let antigo = '';
-let noCabecalho = false;
-let linhaAntiga = 0;
-let linhaNova = 0;
-for (const linha of `${rastreados}\n${soltos}`.split('\n')) {
-  if (linha.startsWith('diff ')) noCabecalho = true;
-  else if (linha.startsWith('@@')) {
-    noCabecalho = false;
-    const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(linha);
-    if (m) {
-      linhaAntiga = Number(m[1]);
-      linhaNova = Number(m[2]);
+// Lê um diff unificado. `---` e `+++` só são cabeçalho entre a linha `diff` e o primeiro `@@`.
+function lerDiff(texto) {
+  const adicionadas = [];
+  const removidas = [];
+  const apagados = [];
+  const tocados = new Set();
+  const caminho = (s) => s.replace(/^[ab]\//, '').replace(/\t$/, '');
+  let arquivo = '';
+  let antigo = '';
+  let noCabecalho = false;
+  let linhaAntiga = 0;
+  let linhaNova = 0;
+  for (const linha of texto.split('\n')) {
+    if (linha.startsWith('diff ')) noCabecalho = true;
+    else if (linha.startsWith('@@')) {
+      noCabecalho = false;
+      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(linha);
+      if (m) {
+        linhaAntiga = Number(m[1]);
+        linhaNova = Number(m[2]);
+      }
+    } else if (noCabecalho) {
+      if (linha.startsWith('--- ')) antigo = caminho(linha.slice(4));
+      else if (linha.startsWith('+++ ')) {
+        const novo = caminho(linha.slice(4));
+        arquivo = novo === '/dev/null' ? antigo : novo;
+        if (novo === '/dev/null') apagados.push(arquivo);
+        tocados.add(arquivo);
+      }
+    } else if (linha.startsWith('+'))
+      adicionadas.push({ arquivo, linha: linhaNova++, texto: linha.slice(1) });
+    else if (linha.startsWith('-')) removidas.push({ arquivo, linha: linhaAntiga++, texto: linha.slice(1) });
+    else if (linha.startsWith(' ')) {
+      linhaAntiga++;
+      linhaNova++;
     }
-  } else if (noCabecalho) {
-    if (linha.startsWith('--- ')) antigo = caminho(linha.slice(4));
-    else if (linha.startsWith('+++ ')) {
-      const novo = caminho(linha.slice(4));
-      arquivo = novo === '/dev/null' ? antigo : novo;
-      if (novo === '/dev/null') apagados.push(arquivo);
-      tocados.add(arquivo);
-    }
-  } else if (linha.startsWith('+')) adicionadas.push({ arquivo, linha: linhaNova++, texto: linha.slice(1) });
-  else if (linha.startsWith('-')) removidas.push({ arquivo, linha: linhaAntiga++, texto: linha.slice(1) });
-  else if (linha.startsWith(' ')) {
-    linhaAntiga++;
-    linhaNova++;
   }
+  return { adicionadas, removidas, apagados, tocados };
 }
+const { adicionadas, removidas, apagados, tocados } = lerDiff(`${rastreados}\n${soltos}`);
 
 const achados = [];
 const acusar = (regra, onde) => achados.push({ regra, onde });
@@ -101,16 +125,24 @@ const ehConstraints = (f) => f === 'CONSTRAINTS.md';
 // 1. Comentário que cala uma checagem.
 const CALA =
   /@ts-[i]gnore|@ts-[e]xpect-error|@ts-[n]ocheck|biome-[i]gnore|[v]8 ignore|[c]8 ignore|[i]stanbul ignore|eslint-[d]isable|gitleaks:[a]llow|[n]osemgrep/;
-// 2. Código pela metade: a marca de tarefa pendente, o catch vazio numa linha e a função de uma linha que só lança.
+// 2. Código pela metade: a marca de tarefa pendente, o catch vazio e a função cujo corpo inteiro é lançar
+// um erro. Lançar erro dentro de um if é validação, e vale. Nos testes, a função que só lança é a que
+// prova o erro, e também vale.
 const PENDENTE = /\b(?:T[O]DO|F[I]XME)\b/;
 const CATCH_VAZIO = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
-const SO_LANCA = /(?:\)|=>)\s*(?::[^{]*)?\{\s*throw\b[^;]*;?\s*\}/;
-const ABRE_FUNCAO = /(?:\)|=>)\s*(?::[^{]*)?\{\s*$/;
 const ABRE_CATCH = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*$/;
+// O cabeçalho de uma função: `function`, a seta, ou um método (um nome que não é if, for, while...).
+const FUNCAO =
+  /(?:\bfunction\b[^{]*\)|=>|^\s*(?:(?:export|default|public|private|protected|static|async|override|get|set)\s+)*(?!(?:if|for|while|switch|catch|with|return)\b)[\w$]+\s*\([^)]*\))\s*(?::[^{=]*)?\{/
+    .source;
+const SO_LANCA = new RegExp(`${FUNCAO}\\s*throw\\b[^;]*;?\\s*\\}`);
+const ABRE_FUNCAO = new RegExp(`${FUNCAO}\\s*$`);
 const LANCA = /^\s*throw\b/;
 const FECHA = /^\s*\}/;
-// 3. Teste pulado (o .only também pula: os outros testes deixam de rodar).
-const PULA = /\b(?:test|it|describe)\.(?:s[k]ip|t[o]do|f[i]xme|o[n]ly)\b|\b(?:xit|xdescribe|xtest)\(/;
+// 3. Teste pulado: .skip, .todo, .fixme, .only (pula os outros), skipIf, runIf e as opções skip, todo e only.
+const PULA =
+  /\b(?:test|it|describe)(?:\.[a-z]+)*\.(?:s[k]ip|t[o]do|f[i]xme|o[n]ly|s[k]ipIf|r[u]nIf)\b|\b(?:xit|xdescribe|xtest)\(/;
+const PULA_OPCAO = /\b(?:s[k]ip|t[o]do|o[n]ly)\s*:\s*true\b/;
 const ASSERCAO = /\b(?:expect|assert)\b/;
 // 4. Telefone e e-mail. O número de teste do SPEC.md (5500000000000) não casa: o DDD 00 não existe.
 const TELEFONES = [
@@ -118,25 +150,61 @@ const TELEFONES = [
   /(?<![\w.])\+?55[\s.-]?\(?[1-9]{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?!\d)/,
   /(?<![\w.])[1-9]{2}9\d{8}(?!\d)/,
 ];
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/;
+const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b/g;
+const temTelefone = (texto) => TELEFONES.some((re) => re.test(texto));
+// `logo@2x.png` é nome de imagem, não endereço.
+const emails = (texto) => [...texto.matchAll(EMAIL)].filter((m) => !/^\d+(?:\.\d+)?x\./i.test(m[1]));
+const temEmail = (texto) => emails(texto).length > 0;
+// Nas mensagens dos commits valem só os endereços noreply do GitHub e o da linha Co-Authored-By.
+const NOREPLY_GITHUB = /@users\.noreply\.github\.com$/i;
+const COAUTOR = /^\s*Co-Authored-By:.*<noreply@anthropic\.com>\s*$/i;
+const temEmailNaMensagem = (mensagem) =>
+  mensagem
+    .split('\n')
+    .some((linha) => !COAUTOR.test(linha) && emails(linha).some((m) => !NOREPLY_GITHUB.test(m[0])));
 
-const porArquivo = new Map();
-for (const l of adicionadas) porArquivo.set(`${l.arquivo}:${l.linha}`, l);
-const vizinha = (l, passo) => porArquivo.get(`${l.arquivo}:${l.linha + passo}`);
+// A linha de antes e a de depois, no arquivo como ele está agora: pega também o corpo de uma função
+// antiga trocado por um lançar erro, quando o cabeçalho e a chave de fechar não mudaram.
+const conteudo = new Map();
+const linhaDoArquivo = (arquivo, n) => {
+  if (!conteudo.has(arquivo))
+    conteudo.set(arquivo, existsSync(arquivo) ? readFileSync(arquivo, 'utf8').split('\n') : []);
+  return conteudo.get(arquivo)[n - 1];
+};
 
 for (const l of adicionadas) {
-  const { texto } = l;
+  const { arquivo, texto } = l;
   if (CALA.test(texto)) acusar('checagem-calada', em(l));
-  if (PENDENTE.test(texto) || CATCH_VAZIO.test(texto) || SO_LANCA.test(texto))
+  if (PENDENTE.test(texto) || CATCH_VAZIO.test(texto)) acusar('codigo-pela-metade', em(l));
+  const antes = linhaDoArquivo(arquivo, l.linha - 1) ?? '';
+  const depois = linhaDoArquivo(arquivo, l.linha + 1) ?? '';
+  if (
+    !ehTeste(arquivo) &&
+    (SO_LANCA.test(texto) || (LANCA.test(texto) && ABRE_FUNCAO.test(antes) && FECHA.test(depois)))
+  )
     acusar('codigo-pela-metade', em(l));
-  const antes = vizinha(l, -1);
-  const depois = vizinha(l, 1);
-  if (LANCA.test(texto) && antes && ABRE_FUNCAO.test(antes.texto) && depois && FECHA.test(depois.texto))
-    acusar('codigo-pela-metade', em(l));
-  if (ABRE_CATCH.test(texto) && depois && FECHA.test(depois.texto)) acusar('codigo-pela-metade', em(l));
-  if (PULA.test(texto)) acusar('teste-pulado', em(l));
-  if (TELEFONES.some((re) => re.test(texto))) acusar('telefone', em(l));
-  if (EMAIL.test(texto)) acusar('email', em(l));
+  if (ABRE_CATCH.test(texto) && FECHA.test(depois)) acusar('codigo-pela-metade', em(l));
+  if (PULA.test(texto) || (ehTeste(arquivo) && PULA_OPCAO.test(texto))) acusar('teste-pulado', em(l));
+  if (temTelefone(texto)) acusar('telefone', em(l));
+  if (temEmail(texto)) acusar('email', em(l));
+}
+
+// Telefone ou e-mail que entrou num commit e saiu no seguinte fica no histórico público: confere cada commit
+// da branch e cada mensagem. O que já foi acusado no diff final não se repete.
+const jaAcusado = (regra, arquivo) =>
+  achados.some((a) => a.regra === regra && a.onde.startsWith(`${arquivo}:`));
+for (const bloco of patches.split('\x1e').filter(Boolean)) {
+  const [primeira, ...resto] = bloco.split('\n');
+  const sha = primeira.trim();
+  for (const l of lerDiff(resto.join('\n')).adicionadas) {
+    if (temTelefone(l.texto) && !jaAcusado('telefone', l.arquivo))
+      acusar('telefone', `commit ${sha} ${em(l)}`);
+    if (temEmail(l.texto) && !jaAcusado('email', l.arquivo)) acusar('email', `commit ${sha} ${em(l)}`);
+  }
+}
+for (const { sha, mensagem } of commits) {
+  if (temTelefone(mensagem)) acusar('telefone', `mensagem do commit ${sha}`);
+  if (temEmailNaMensagem(mensagem)) acusar('email', `mensagem do commit ${sha}`);
 }
 
 for (const f of apagados) if (ehTeste(f)) acusar('teste-apagado', `${f} (apagado)`);
