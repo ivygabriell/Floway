@@ -208,15 +208,19 @@ h4 {
   transform: none;
 }
 
+/* Sem fundo, o secundário e o de texto desativados usam o texto suave: o desativado/texto do Grafite é
+   grafite, feito para ficar sobre o desativado/fundo, e sumiria na página escura. */
 .botao.secundario:disabled,
 .botao.secundario[aria-disabled="true"] {
   background-color: transparent;
-  box-shadow: inset 0 0 0 var(--traco-medio) var(--desativado-texto);
+  color: var(--texto-suave);
+  box-shadow: inset 0 0 0 var(--traco-medio) var(--texto-suave);
 }
 
 .botao.texto:disabled,
 .botao.texto[aria-disabled="true"] {
   background-color: transparent;
+  color: var(--texto-suave);
   text-decoration: none;
 }
 

@@ -34,6 +34,9 @@ async function abrirAmostra(page: Page, tema: Tema) {
     const desativado = novo('button', 'botao', 'Fale com a Floway');
     desativado.dataset.amostra = 'desativado';
     desativado.disabled = true;
+    const secundarioDesativado = novo('button', 'botao secundario', 'Ver os cases');
+    secundarioDesativado.dataset.amostra = 'secundario-desativado';
+    secundarioDesativado.disabled = true;
 
     const grupo = document.createElement('fieldset');
     grupo.append(novo('legend', '', 'O que a clínica quer resolver?'));
@@ -55,7 +58,7 @@ async function abrirAmostra(page: Page, tema: Tema) {
       novo('p', '', 'Texto de apoio.'),
     );
 
-    secao.append(primario, secundario, textual, desativado, grupo);
+    secao.append(primario, secundario, textual, desativado, secundarioDesativado, grupo);
     if (tema !== 'grafite') secao.append(cartao);
     document.querySelector('main')?.append(secao);
   }, tema);
@@ -107,7 +110,7 @@ test('o chip mostra o anel de foco em volta dele quando a caixa recebe o foco', 
   await page.keyboard.press('Tab'); // primário
   await page.keyboard.press('Tab'); // secundário
   await page.keyboard.press('Tab'); // texto
-  await page.keyboard.press('Tab'); // pula o desativado e chega à primeira caixa
+  await page.keyboard.press('Tab'); // pula os desativados e chega à primeira caixa
 
   await expect(amostra(page, 'chip Automações').locator('input')).toBeFocused();
   expect(await anelDoFocado(page)).toBe('2px solid rgb(0, 47, 167), afastado 2px');
@@ -163,6 +166,14 @@ test('o botão desativado fica em névoa, com texto cinza', async ({ page }) => 
 
   await expect(botao).toHaveCSS('background-color', 'rgb(220, 220, 216)');
   await expect(botao).toHaveCSS('color', 'rgb(120, 120, 120)');
+});
+
+test('o botão secundário desativado continua visível no fundo escuro, em cinza', async ({ page }) => {
+  await abrirAmostra(page, 'grafite');
+  const botao = amostra(page, 'secundario-desativado');
+
+  await expect(botao).toHaveCSS('color', 'rgb(120, 120, 120)');
+  await expect(botao).toHaveCSS('box-shadow', 'rgb(120, 120, 120) 0px 0px 0px 2px inset');
 });
 
 test('com movimento reduzido, o hover e o toque do botão trocam direto', async ({ page }) => {
