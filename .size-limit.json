@@ -1,1 +1,1 @@
-[{ "name": "JavaScript", "path": "dist/assets/*.js", "limit": "30 kB", "gzip": true }]
+[{ "name": "JavaScript", "path": "dist/**/*.js", "limit": "30 kB", "gzip": true }]
