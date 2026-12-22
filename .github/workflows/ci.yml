@@ -1,6 +1,5 @@
-# Copie para .github/workflows/ci.yml. Para outra stack, troque os passos de instalação e de teste
-# (exemplos de Python, Java e .NET em 05-git-github-e-ci.md). O NOME DO JOB vira o nome do check
-# que a proteção da `main` exige.
+# Os portões do CONSTRAINTS.md. O NOME DO JOB vira o nome do check que a proteção da `main` exige:
+# não mude "Testes, tipos e build".
 name: CI
 
 # Roda em todo push de qualquer branch: a branch é checada no GitHub antes de ir para a main.
@@ -20,29 +19,37 @@ jobs:
   verify:
     name: Testes, tipos e build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      GITLEAKS_VERSAO: 8.30.1
+      # SHA-256 de gitleaks_8.30.1_linux_x64.tar.gz, conferido com o checksums.txt da versão.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
-      - uses: actions/checkout@v4
-      # Projeto recém-criado ainda não tem package.json: o CI passa com aviso até o primeiro PR da stack.
-      - name: Conferir se a stack já foi definida
-        id: stack
-        run: |
-          if [ -f package.json ]; then
-            echo "definida=sim" >> "$GITHUB_OUTPUT"
-          else
-            echo "definida=nao" >> "$GITHUB_OUTPUT"
-            echo "::warning::Stack ainda não definida (sem package.json): este CI ainda não roda testes. Ajuste este arquivo à stack no primeiro PR depois da spec."
-          fi
-      - uses: actions/setup-node@v4
-        if: steps.stack.outputs.definida == 'sim'
+      # Ações fixadas pelo commit, com a versão ao lado.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Histórico completo: o gitleaks lê todos os commits, e o piso compara a branch com a origin/main.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-        if: steps.stack.outputs.definida == 'sim'
+      # O .npmrc tem ignore-scripts=true: nenhum pacote roda código ao ser instalado.
+      - name: Instalar as dependências
+        run: npm ci
+      - name: Dependências sem falha alta ou crítica
+        run: npm audit --audit-level=high
+      - name: Instalar o gitleaks
+        run: |
+          arquivo="gitleaks_${GITLEAKS_VERSAO}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$arquivo" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSAO}/$arquivo"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$arquivo" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$arquivo" -C "$RUNNER_TEMP" gitleaks
+      - name: Nenhum segredo em nenhum commit
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner'
+      - name: Instalar o Chromium do Playwright
+        run: npx playwright install --with-deps chromium
       - run: npm test
-        if: steps.stack.outputs.definida == 'sim'
       - run: npm run check
-        if: steps.stack.outputs.definida == 'sim'
       - run: npm run test:build
-        if: steps.stack.outputs.definida == 'sim'
