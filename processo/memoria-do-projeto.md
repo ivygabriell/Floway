@@ -26,6 +26,7 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-21: o logo é o F oficial, em duas lâminas, e a geometria não muda. As fontes são Funnel Display, Funnel Sans e Geist Mono. O azul pode ser fundo de seção.
 - 2026-12-21: identidade e Design System aprovados como estão no FigCraft, inclusive o movimento da folha 06.
 - 2026-12-21: a demonstração de movimento no navegador (página contínua com o cartão das 14h) foi recusada, sem o motivo. Não reaproveitar.
+- 2026-12-22: estrutura A, por problema: abertura, rotina, serviços, cases, conversa e rodapé. Descartadas: vitrine primeiro, um dia na clínica, conversa primeiro e várias páginas.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 
 ## Como a pessoa trabalha
@@ -35,7 +36,7 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 
 ## Pendências
 
-- Requisitos: a próxima etapa.
+- Requisitos: a proposta está em `processo/requisitos.md`, à espera da aprovação da pessoa.
 - Trocar Penpot por FigCraft na linha `Telas:` do `processo/DESENVOLVIMENTO.md` e nos harnesses. É regra do projeto: pede a aprovação da pessoa.
 - Altura do cabeçalho rolado no desktop: ver o fim do `processo/telas/design-system.md`.
 - A decidir com a pessoa: temas dos cases, quem escreve os textos, rodapé e prazo de resposta prometido.
