@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run --coverage",
     "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && biome ci --error-on-warnings && node scripts/piso.mjs",
-    "test:build": "vite build && playwright test && size-limit && lhci autorun"
+    "test:build": "vite build && playwright test && size-limit && size-limit --ignore-missing --config .size-limit.pendentes.mjs && lhci autorun"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -20,6 +20,7 @@
     "@lhci/cli": "0.18.0",
     "@playwright/test": "1.66.1",
     "@size-limit/file": "14.3.0",
+    "@types/node": "24.19.5",
     "@vitest/coverage-v8": "5.1.2",
     "size-limit": "14.3.0",
     "typescript": "7.1.2",
