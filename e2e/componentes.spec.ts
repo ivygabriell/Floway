@@ -1,6 +1,8 @@
 // Botão, chip, cartão de vidro e foco do base.css, como em processo/telas/design-system.md (issue #6).
 // A página ainda não tem esses componentes: cada teste abre a versão construída e monta uma amostra com a
-// API do DOM, que a política de conteúdo aceita, num fundo do tema pedido.
+// API do DOM, que a política de conteúdo aceita, num fundo do tema pedido. A amostra fica num <main> só dela,
+// no lugar do conteúdo da página: o que as seções acrescentarem, como um link no cabeçalho, não entra na ordem
+// do Tab que os testes de foco seguem.
 // Fonte da emulação de mídia: https://playwright.dev/docs/api/class-page#page-emulate-media
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
@@ -62,9 +64,24 @@ async function abrirAmostra(page: Page, tema: Tema) {
     link.href = '#amostra';
     link.dataset.amostra = 'link';
 
-    secao.append(primario, secundario, textual, desativado, secundarioDesativado, grupo, link);
+    const ariaDesativado = novo('button', 'botao', 'Fale com a Floway');
+    ariaDesativado.dataset.amostra = 'aria-desativado';
+    ariaDesativado.setAttribute('aria-disabled', 'true');
+
+    secao.append(
+      primario,
+      secundario,
+      textual,
+      desativado,
+      secundarioDesativado,
+      grupo,
+      link,
+      ariaDesativado,
+    );
     if (tema !== 'grafite') secao.append(cartao);
-    document.querySelector('main')?.append(secao);
+    const principal = document.createElement('main');
+    principal.append(secao);
+    document.body.replaceChildren(principal);
   }, tema);
 }
 
@@ -75,7 +92,8 @@ function amostra(page: Page, nome: string) {
 /**
  * O contraste do texto de cada botão ativo da amostra, medido pelas cores calculadas: o fundo do botão sobre os
  * fundos de trás e, no hover, a camada da lâmina por cima. O axe não decide esse contraste, por causa da lâmina
- * no ::before, e o devolve como incompleto. Devolve os botões abaixo de 4,5:1.
+ * no ::before, e o devolve como incompleto. Devolve os botões abaixo de 4,5:1. O desativado fica fora: o
+ * critério 1.4.3 o isenta.
  */
 function botoesAbaixoDe45(page: Page, estado: 'repouso' | 'hover') {
   return page.evaluate((estado) => {
@@ -100,7 +118,9 @@ function botoesAbaixoDe45(page: Page, estado: 'repouso' | 'hover') {
       const l = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
       return 0.2126 * l(r) + 0.7152 * l(g) + 0.0722 * l(b);
     };
-    return [...document.querySelectorAll<HTMLElement>('[data-tema] .botao:not(:disabled)')]
+    return [
+      ...document.querySelectorAll<HTMLElement>('[data-tema] .botao:not(:disabled, [aria-disabled="true"])'),
+    ]
       .filter((b) => estado === 'repouso' || b.matches(':hover'))
       .map((b) => {
         let fundo = fundoDeTras(b);
@@ -160,6 +180,27 @@ test('o chip mostra o anel de foco em volta dele quando a caixa recebe o foco', 
   await page.keyboard.press('Tab'); // pula os desativados e chega à primeira caixa
 
   await expect(amostra(page, 'chip Automações').locator('input')).toBeFocused();
+  expect(await anelDoFocado(page)).toBe('2px solid rgb(0, 47, 167), afastado 2px');
+});
+
+test('o botão secundário mostra o anel de foco pelo teclado', async ({ page }) => {
+  await abrirAmostra(page, 'papel');
+
+  await page.keyboard.press('Tab'); // primário
+  await page.keyboard.press('Tab'); // secundário
+
+  await expect(amostra(page, 'secundario')).toBeFocused();
+  expect(await anelDoFocado(page)).toBe('2px solid rgb(0, 47, 167), afastado 2px');
+});
+
+test('o botão de texto mostra o anel de foco pelo teclado', async ({ page }) => {
+  await abrirAmostra(page, 'papel');
+
+  await page.keyboard.press('Tab'); // primário
+  await page.keyboard.press('Tab'); // secundário
+  await page.keyboard.press('Tab'); // texto
+
+  await expect(amostra(page, 'texto')).toBeFocused();
   expect(await anelDoFocado(page)).toBe('2px solid rgb(0, 47, 167), afastado 2px');
 });
 
@@ -241,11 +282,54 @@ test('o botão secundário desativado continua visível no fundo escuro, em cinz
   await expect(botao).toHaveCSS('box-shadow', 'rgb(120, 120, 120) 0px 0px 0px 1px inset');
 });
 
-test('com movimento reduzido, o hover e o toque do botão trocam direto', async ({ page }) => {
+test('o botão com aria-disabled fica como o desativado', async ({ page }) => {
+  await abrirAmostra(page, 'papel');
+  const botao = amostra(page, 'aria-desativado');
+
+  await expect(botao).toHaveCSS('background-color', 'rgb(220, 220, 216)');
+  await expect(botao).toHaveCSS('color', 'rgb(120, 120, 120)');
+  await expect(botao).toHaveCSS('cursor', 'not-allowed');
+});
+
+test('com movimento reduzido, a cor do botão troca direto', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await abrirAmostra(page, 'papel');
 
   await expect(amostra(page, 'primario')).toHaveCSS('transition-duration', '0s');
+});
+
+test('com movimento reduzido, a lâmina do hover entra direto', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await abrirAmostra(page, 'papel');
+  const botao = amostra(page, 'primario');
+
+  expect(await botao.evaluate((b) => getComputedStyle(b, '::before').transitionDuration)).toBe('0s');
+});
+
+test('o toque encolhe o botão a 97%', async ({ page }) => {
+  await abrirAmostra(page, 'papel');
+  const botao = amostra(page, 'primario');
+  await botao.hover();
+
+  await page.mouse.down();
+
+  await expect(botao).toHaveCSS('transform', 'matrix(0.97, 0, 0, 0.97, 0, 0)');
+  await page.mouse.up();
+});
+
+test('com movimento reduzido, o toque não encolhe o botão', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await abrirAmostra(page, 'papel');
+  const botao = amostra(page, 'primario');
+  await botao.hover();
+
+  await page.mouse.down();
+  // Uma leitura só, depois do tempo da transição: com o encolhimento ligado, ele já teria acontecido.
+  await page.waitForTimeout(200);
+  const transformacao = await botao.evaluate((b) => getComputedStyle(b).transform);
+  await page.mouse.up();
+
+  expect(transformacao).toBe('none');
 });
 
 // Os chips da conversa (R-06-conversa-pergunta): contorno de 1 px na cor do texto, 2 px no hover.
@@ -295,7 +379,12 @@ test('o chip escolhido fica azul e ganha a marca de conferência', async ({ page
   await expect(chip.locator('input')).toBeChecked();
   await expect(chip).toHaveCSS('background-color', 'rgb(0, 47, 167)');
   await expect(chip).toHaveCSS('color', 'rgb(247, 247, 245)');
-  expect(await chip.evaluate((c) => getComputedStyle(c, '::before').display)).not.toBe('none');
+  expect(
+    await chip.evaluate((c) => {
+      const marca = getComputedStyle(c, '::before');
+      return `${marca.display} ${marca.width}×${marca.height}, traço ${marca.borderBottomWidth} ${marca.borderBottomColor}`;
+    }),
+  ).toBe('block 10px×5px, traço 2px rgb(247, 247, 245)');
 });
 
 test('o chip não escolhido fica sem a marca de conferência', async ({ page }) => {
@@ -303,6 +392,14 @@ test('o chip não escolhido fica sem a marca de conferência', async ({ page }) 
   const chip = amostra(page, 'chip Automações');
 
   expect(await chip.evaluate((c) => getComputedStyle(c, '::before').display)).toBe('none');
+});
+
+test('a página aparece: o corpo não fica transparente nem escondido', async ({ page }) => {
+  await abrirAmostra(page, 'papel');
+  const corpo = page.locator('body');
+
+  await expect(corpo).toHaveCSS('opacity', '1');
+  await expect(corpo).toHaveCSS('visibility', 'visible');
 });
 
 test('o cartão de vidro é papel a 62%, com desfoque de 16 px e raio de 20 px', async ({ page }) => {
