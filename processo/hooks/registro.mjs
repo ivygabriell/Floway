@@ -12,15 +12,25 @@ export function caminhoRegistro(raiz) {
   return join(resolve(raiz, r.stdout.trim()), NOME_REGISTRO);
 }
 
+// Sem o arquivo, o registro está vazio. Com o arquivo, ele precisa ser uma lista JSON:
+// se não der para ler, devolve null, e quem chama avisa em vez de tratar como vazio (issue #27).
 export function lerRegistro(raiz) {
   const caminho = caminhoRegistro(raiz);
   if (!caminho || !existsSync(caminho)) return [];
-  try { return JSON.parse(readFileSync(caminho, 'utf8')); } catch { return []; }
+  try {
+    const lido = JSON.parse(readFileSync(caminho, 'utf8'));
+    return Array.isArray(lido) ? lido : null;
+  } catch {
+    return null;
+  }
 }
 
+export const REGISTRO_ILEGIVEL = `o registro de aprovações (${NOME_REGISTRO}, no diretório comum do Git) não dá para ler. Ninguém grava por cima dele: a pessoa confere o arquivo.`;
+
+// Nunca grava por cima de um registro que não dá para ler: as aprovações anteriores sumiriam.
 export function gravarRegistro(raiz, aprovacoes) {
   const caminho = caminhoRegistro(raiz);
-  if (!caminho) return false;
+  if (!caminho || lerRegistro(raiz) === null) return false;
   writeFileSync(caminho, `${JSON.stringify(aprovacoes, null, 2)}\n`);
   return true;
 }

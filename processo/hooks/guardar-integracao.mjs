@@ -2,7 +2,7 @@
 // Hook PreToolUse do Claude Code (decisão 027 do método).
 // Bloqueia merge e push fora da política de integração. Código 2 bloqueia a ação e devolve o motivo à sessão.
 // Decisão 033: o merge também exige o registro das skills e das personas que a política pede.
-import { NOME_REGISTRO, NOME_SKILLS, avaliarPr, conferirSkills, lerEntrada, lerRegistro } from './registro.mjs';
+import { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPr, conferirSkills, lerEntrada, lerRegistro } from './registro.mjs';
 
 const entrada = lerEntrada();
 const ferramenta = String(entrada.tool_name || '');
@@ -140,7 +140,9 @@ if (faltando.length) {
     + `Cada persona é chamada com #${pr} no pedido. Confira com: node processo/scripts/skills-carregadas.mjs --pr ${pr}`);
 }
 if (r.requer_aprovacao) {
-  const aprovado = lerRegistro(raiz).some((a) => a.pr === Number(pr) && a.sha === r.sha);
+  const registro = lerRegistro(raiz);
+  if (registro === null) bloquear(REGISTRO_ILEGIVEL);
+  const aprovado = registro.some((a) => a.pr === Number(pr) && a.sha === r.sha);
   if (!aprovado)
     bloquear(`o PR #${pr} precisa da aprovação da pessoa (${r.motivos.join(', ')}) para o commit ${r.sha.slice(0, 7)}. Mostre a ela o impacto e a evidência e peça que escreva, nesta sessão: aprovo #${pr}`);
 }

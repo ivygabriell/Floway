@@ -6,7 +6,7 @@
 // Por isso a mensagem inteira, sem os espaços das pontas, precisa ser só a frase (ou só linhas com a frase, uma por PR).
 // Qualquer outro texto recusa a mensagem inteira, com o motivo: na dúvida, não registra (issue #25).
 // O outro hook impede que uma sessão escreva essa frase num comando.
-import { avaliarPr, lerEntrada, lerRegistro, gravarRegistro } from './registro.mjs';
+import { REGISTRO_ILEGIVEL, avaliarPr, lerEntrada, lerRegistro, gravarRegistro } from './registro.mjs';
 
 const entrada = lerEntrada();
 const texto = String(entrada.prompt || '');
@@ -43,6 +43,10 @@ const pedidos = [...new Set(linhas.map((l) => Number(l.match(FRASE)[1])))];
 
 const raiz = process.env.CLAUDE_PROJECT_DIR || entrada.cwd || process.cwd();
 const registro = lerRegistro(raiz);
+if (registro === null) {
+  process.stdout.write(`${pedidos.map((pr) => `Não registrei a aprovação do PR #${pr}: ${REGISTRO_ILEGIVEL}`).join('\n')}\n`);
+  process.exit(0);
+}
 const avisos = [];
 for (const pr of pedidos) {
   const r = avaliarPr(raiz, pr);
@@ -53,6 +57,9 @@ for (const pr of pedidos) {
   registro.push({ pr, sha: r.sha, em: new Date().toISOString(), texto: texto.slice(0, 200) });
   avisos.push(`Aprovação da pessoa registrada pelo hook: PR #${pr} no commit ${r.sha.slice(0, 7)}. Copie a aprovação para o PR, com a data.`);
 }
-gravarRegistro(raiz, registro);
+if (!gravarRegistro(raiz, registro)) {
+  process.stdout.write(`${pedidos.map((pr) => `Não registrei a aprovação do PR #${pr}: ${REGISTRO_ILEGIVEL}`).join('\n')}\n`);
+  process.exit(0);
+}
 process.stdout.write(`${avisos.join('\n')}\n`);
 process.exit(0);
