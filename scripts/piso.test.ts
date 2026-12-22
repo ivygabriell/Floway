@@ -264,6 +264,17 @@ describe('piso: código pela metade', () => {
     expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:2');
   });
 
+  test('função que só lança erro, no estilo sem ponto e vírgula', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.js', "export function fazer() {\n  throw new Error('depois')\n}\n");
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.js:2');
+  });
+
   test('lançar erro no meio de uma função de verdade é aceito', () => {
     const dir = novoRepo();
     escrever(
@@ -854,6 +865,25 @@ describe('piso: CONSTRAINTS.md', () => {
     commitar(dir, 'aperta');
 
     expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('mínimo com "a partir de" que sobe aperta a meta, e passa', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('a partir de 24 px', 'a partir de 30 px'));
+    commitar(dir, 'aperta');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('mínimo com "a partir de" que desce afrouxa a meta, e é recusado', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('a partir de 24 px', 'a partir de 18 px'));
+    commitar(dir, 'afrouxa');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:10');
   });
 
   test('cobertura baixada é recusada', () => {
