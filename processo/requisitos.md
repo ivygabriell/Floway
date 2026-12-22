@@ -2,13 +2,13 @@
 
 Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a partir do entendimento confirmado na `processo/memoria-do-projeto.md`. Em 2026-12-22 a pessoa escolheu a estrutura **A, por problema**, e depois aprovou a página inicial no MVP, com esta ordem: abertura, rotina, serviços, para a sua clínica, cases, como trabalhamos, perguntas, conversa e rodapé.
 
-**Situação:** as telas estão aprovadas; a lista, os pesos e a ordem esperam a aprovação da pessoa. O que é proposta da Lead, e não pedido dela, está marcado como **(proposto)**.
+**Situação:** aprovados pela pessoa em 2026-12-22, na sessão da Lead: a lista, os pesos e a ordem. As telas também estão aprovadas. Mudança daqui em diante passa por ela.
 
 **Quem usa:** donos e gestores de clínicas odontológicas e de estética, com prioridade para Anápolis e Goiânia. Nas fichas, "gestor(a)" é essa pessoa.
 
 **Objetivo → sinal → métrica:** a clínica se reconhece e chama a Floway → ela chega ao fim da conversa e abre o WhatsApp → mensagens que chegam começando com a frase do site (R-08). Sem ferramenta de medição nesta versão.
 
-| ID | Requisito | Valor | Esforço | Risco | Prioridade proposta |
+| ID | Requisito | Valor | Esforço | Risco | Prioridade |
 |---|---|---|---|---|---|
 | R-01 | Abertura que diz o que a Floway faz | alto | P | baixo | 1 |
 | R-02 | A rotina da clínica | alto | M | baixo | 2 |
@@ -21,12 +21,12 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 | R-15 | Para a sua clínica: odontologia e estética | médio | P | baixo | 9 |
 | R-16 | Como trabalhamos | médio | P | baixo | 9 |
 | R-17 | Perguntas | médio | P | baixo | 9 |
-| R-05 | A página de cada case | médio | G | médio | próxima versão (proposto) |
+| R-05 | A página de cada case | médio | G | médio | próxima versão |
 | R-07 | Conversa: o dia preferido | médio | M | médio | 10 |
 | R-11 | O bot ao longo da página | médio | M | médio | 11 |
 | R-12 | Rodapé | baixo | P | baixo | 12 |
 | R-13 | O mesmo site para todo mundo | alto | M | médio | em todos |
-| R-14 | Ser encontrado e compartilhado (proposto) | médio | P | baixo | 13 |
+| R-14 | Ser encontrado e compartilhado | médio | P | baixo | 13 |
 
 ## Regras que valem para todos
 
@@ -69,7 +69,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 - **Dependências:** R-01.
 - **Telas:** Rotina, aprovada.
 - **Peso:** valor alto, porque é o que define a estrutura escolhida; esforço M, pelas três cenas; risco baixo.
-- **Premissas:** estas são as três dores mais comuns; a pessoa confirma ou troca.
+- **Premissas:** estas são as três dores mais comuns; a pessoa aprovou a lista em 2026-12-22.
 - **Fora do escopo:** calculadora de tempo ou de economia.
 
 ## R-03 · Os seis serviços
@@ -90,7 +90,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 - **Dependências:** R-02.
 - **Telas:** Serviços, aprovada.
 - **Peso:** valor alto, porque é o que se vende; esforço M; risco baixo.
-- **Premissas:** os seis continuam sendo os serviços oferecidos; a pessoa confirma.
+- **Premissas:** os seis são os serviços oferecidos; confirmado pela pessoa em 2026-12-22.
 - **Fora do escopo:** preços e página própria por serviço.
 
 ## R-04 · Os três cases na página
@@ -98,7 +98,7 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 - **Necessidade:** "quero ver o nível do trabalho antes de chamar". Veio da pessoa: o site é a vitrine.
 - **História:** como gestor(a), quero ver projetos da Floway, para imaginar um na minha clínica.
 - **Regras de negócio:**
-  - São três, todos conceituais: odontologia, estética e automação para clínicas (temas propostos).
+  - São três, todos conceituais: odontologia, estética e automação para clínicas.
   - Cada cartão mostra a etiqueta "Conceito" e a frase "Projeto conceitual, criado pela Floway. Não é de um cliente."
   - As clínicas dos cases têm nomes fictícios que não existem em Goiás.
 - **Casos de erro:** se a imagem não carregar, o texto alternativo e o cartão continuam legíveis.
@@ -111,9 +111,9 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 - **Premissas:** conceito bem feito convence sem cliente real.
 - **Fora do escopo:** filtro, lista com mais de três e depoimentos.
 
-## R-05 · A página de cada case (proposto para a próxima versão)
+## R-05 · A página de cada case (próxima versão)
 
-O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para depois: cada uma é um produto inteiro a desenhar, e o site já cumpre o objetivo sem elas.
+O MVP aprovado mostra os cases sem link. As páginas ficam para depois: cada uma é um produto inteiro a desenhar, e o site já cumpre o objetivo sem elas.
 
 - **Necessidade:** "gostei deste, quero ver mais". O cartão aprovado é um link, então precisa de destino.
 - **História:** como gestor(a), quero abrir um case, para ver as telas e o raciocínio.
@@ -137,7 +137,7 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 - **Necessidade:** "quero dizer o que preciso sem preencher um formulário chato". O formato de chat veio da pessoa.
 - **História:** como gestor(a), quero responder tocando ou escrevendo, para contar o que a clínica precisa.
 - **Regras de negócio:**
-  - Uma pergunta por vez, nesta ordem (proposta):
+  - Uma pergunta por vez, nesta ordem:
     1. O que mais toma tempo da recepção hoje? Confirmar consultas, Responder mensagens, Organizar a agenda, Outra coisa, ou escrever.
     2. A clínica é de quê? Odontologia, Estética, As duas, Outra.
     3. Qual é o nome da clínica?
@@ -168,7 +168,7 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 - **Regras de negócio:**
   - É a última pergunta, e é opcional.
   - É preferência, não reserva: a tela diz "É só a sua preferência. A gente combina o horário no WhatsApp."
-  - Dias de segunda a sexta, do próximo dia útil até 60 dias à frente (proposto). Período: Manhã, Tarde ou Tanto faz.
+  - Dias de segunda a sexta, do próximo dia útil até 60 dias à frente. Período: Manhã, Tarde ou Tanto faz.
 - **Casos de erro:**
   - Dia indisponível: aparece riscado e não pode ser escolhido.
   - Período sem dia: vale, e a mensagem leva só o período.
@@ -179,7 +179,7 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 - **Dependências:** R-06.
 - **Telas:** Conversa: calendário, aprovada com o MVP.
 - **Peso:** valor médio; esforço M; risco médio, porque pode parecer agendamento confirmado.
-- **Premissas:** a Floway atende de segunda a sexta; a pessoa confirma.
+- **Premissas:** a Floway atende de segunda a sexta; confirmado pela pessoa em 2026-12-22.
 - **Fora do escopo:** agenda real, horário exato e feriados.
 
 ## R-08 · Conversa: conferir e abrir o WhatsApp
@@ -189,7 +189,7 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 - **Regras de negócio:**
   - O resumo mostra cada resposta, com "Mudar" ao lado.
   - O WhatsApp abre no número da Floway com a mensagem escrita. Quem envia é a pessoa.
-  - A mensagem começa com "Oi, vim pelo site da Floway." (proposto), para dar para contar os contatos do site.
+  - A mensagem começa com "Oi, vim pelo site da Floway.", para dar para contar os contatos do site.
   - Nenhuma tela diz que a mensagem foi enviada: o site não tem como saber.
 - **Casos de erro:** se o WhatsApp não abrir, a tela oferece "Copiar mensagem" e mostra o número.
 - **Critérios de sucesso:**
@@ -263,7 +263,7 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 - **História:** como gestor(a), quero os dados da Floway no fim, para confiar e guardar o contato.
 - **Regras de negócio:**
   - Logo, WhatsApp e cidade de atuação. Instagram, e-mail e CNPJ só se a pessoa informar.
-  - Uma frase de privacidade: "O que você escreve aqui não fica guardado no site. Vai só na mensagem que você envia." (proposto)
+  - Uma frase de privacidade: "O que você escreve aqui não fica guardado no site. Vai só na mensagem que você envia."
 - **Casos de erro:** dado não informado não aparece, nem como espaço vazio.
 - **Critérios de sucesso:**
   - [ ] Todo link do rodapé abre o destino certo.
@@ -290,7 +290,7 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 - **Premissas:** o público usa celulares comuns, não só os mais novos.
 - **Fora do escopo:** aplicativo e uso sem internet.
 
-## R-14 · Ser encontrado e compartilhado (proposto)
+## R-14 · Ser encontrado e compartilhado
 
 - **Necessidade:** "me mandaram o link; quero saber o que é antes de abrir".
 - **História:** como gestor(a), quero um título e uma imagem claros no Google e no WhatsApp, para confiar no link.
@@ -315,7 +315,7 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 - **Dependências:** R-03.
 - **Telas:** Para a sua clínica, aprovada.
 - **Peso:** valor médio; esforço P; risco baixo.
-- **Premissas:** as etapas propostas são as reais; a pessoa confirma.
+- **Premissas:** as etapas são as reais; confirmado pela pessoa em 2026-12-22.
 - **Fora do escopo:** página própria para cada tipo.
 
 ## R-16 · Como trabalhamos
@@ -326,11 +326,11 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 - **Casos de erro:** nenhum próprio; é texto.
 - **Critérios de sucesso:**
   - [ ] Os três passos aparecem numerados e na ordem, inclusive para o leitor de tela.
-  - [ ] A pessoa confirmou que a Floway trabalha assim.
-- **Dependências:** a confirmação da pessoa.
+  - [x] A pessoa confirmou que a Floway trabalha assim (2026-12-22).
+- **Dependências:** nenhuma.
 - **Telas:** Como trabalhamos, aprovada.
 - **Peso:** valor médio; esforço P; risco baixo.
-- **Premissas:** os passos são proposta da Lead, a partir do método deste projeto.
+- **Premissas:** os passos partem do método deste projeto; a pessoa aprovou.
 - **Fora do escopo:** contrato, prazo e valores.
 
 ## R-17 · Perguntas
@@ -351,8 +351,5 @@ O MVP aprovado mostra os cases sem link. A proposta é deixar as páginas para d
 
 | O quê | Para quê | Até quando |
 |---|---|---|
-| As três dores da rotina, os seis serviços, as etapas de cada clínica e os três passos estão certos? | R-02, R-03, R-15, R-16 | aprovação dos requisitos |
-| As páginas dos cases ficam para a próxima versão? | R-05 | aprovação dos requisitos |
-| A Floway atende de segunda a sexta? | R-07 | aprovação dos requisitos |
 | Número do WhatsApp, Instagram, e-mail e CNPJ, o que quiser mostrar | R-08, R-12 | antes de publicar |
-| Quem escreve os textos: a Lead propõe nas telas e a pessoa ajusta (proposto) | todos | antes de publicar |
+| Quem escreve os textos: a Lead propõe nas telas e a pessoa ajusta | todos | antes de publicar |

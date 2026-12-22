@@ -8,7 +8,7 @@ type: project
 
 Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca e-mail, telefone, token, chave ou senha: o repositório é público.
 
-**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. A página inicial e o MVP dela estão aprovados. Os requisitos esperam a aprovação da pessoa. Ainda não há spec nem código no repositório.
+**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. A página inicial e o MVP dela estão aprovados. Os requisitos também, desde 2026-12-22. A spec é a próxima etapa. Ainda não há código no repositório.
 
 ## Entendimento confirmado pela pessoa
 
@@ -32,6 +32,7 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-22: a abertura segue o `orbit-cards-hero` (floodesign, 21st.dev), sem o avatar: a rede ocupa o centro, e os serviços giram em volta.
 - 2026-12-22: MVP aprovado, com duas condições: não travar, e efeitos limpos e minimalistas, porque o site já é muito chamativo. Vale para todo o código.
 - 2026-12-22: a variação com a rede só no final, que a pessoa pediu para comparar, foi descartada por ela. Segue a página aprovada, com a rede inteira.
+- 2026-12-22: requisitos aprovados, com os pesos e a ordem de `processo/requisitos.md`. As páginas dos cases ficam para a próxima versão, e o calendário vai de segunda a sexta, até 60 dias à frente.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 
 ## Como a pessoa trabalha
@@ -42,7 +43,6 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 ## Pendências
 
 - MVP aprovado: `mvp/index.html`, na pasta `Floway` do FigCraft. É a referência de comportamento; o código entra no repositório depois da spec e do plano. A fluidez foi medida só no computador, com um celular simulado: falta um celular de verdade e o leitor de tela.
-- Requisitos: a proposta está em `processo/requisitos.md`, à espera da aprovação da pessoa.
 - Trocar Penpot por FigCraft na linha `Telas:` do `processo/DESENVOLVIMENTO.md` e nos harnesses. É regra do projeto: pede a aprovação da pessoa.
 - A decidir com a pessoa: as perguntas do fim do `processo/requisitos.md`.
 
