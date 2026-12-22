@@ -56,6 +56,6 @@ O repositório ainda não tem código. As metas do CI entram no primeiro PR da c
 
 | ID | Meta | Onde | Motivo | Responsável | Vence em |
 |---|---|---|---|---|---|
-| | | | nenhuma | | |
+| E1 | Dependências, falha alta ou crítica | `ferramentas/vercel/` | A Vercel CLI 69.7 traz falhas conhecidas nas dependências dela. Ela só roda no computador de quem publica, só com os arquivos públicos do site, e nada dela vai para o site nem para o CI. A cada publicação, procura-se uma versão sem as falhas | Lead | 2027-03-22 |
 
 Uma exceção dura no máximo 90 dias.
