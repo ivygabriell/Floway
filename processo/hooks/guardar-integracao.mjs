@@ -42,10 +42,12 @@ if (cmd.includes(NOME_SKILLS)) bloquear('o registro de skills só é escrito pel
 // Issue #27: o hook que registra a aprovação só roda pelo Claude Code, com a mensagem da pessoa.
 // Um trecho do comando que cita o arquivo passa só quando começa por um programa que lê (cat, grep, git...)
 // e não cita um interpretador. O resto, na dúvida, é bloqueado. Reduz o risco, mas não o elimina.
-const LEITORES = new Set(['cat', 'head', 'tail', 'less', 'more', 'grep', 'egrep', 'fgrep', 'rg', 'wc', 'ls', 'stat', 'file', 'diff', 'cmp', 'git', 'sed']);
-const INTERPRETADOR = /(^|[\s"'`(=;|&])(node|nodejs|bun|deno|tsx|ts-node|npx|sh|bash|zsh|fish|dash|ksh|python3?|perl|ruby|exec|eval|source|env|xargs)(?=$|[\s"'`);|&])/;
+// Fora da lista ficam os que rodam outro programa: rg --pre, less (LESSOPEN), awk (system).
+const LEITORES = new Set(['cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'wc', 'ls', 'stat', 'file', 'diff', 'cmp', 'git', 'sed']);
+const INTERPRETADOR = /(^|[\s"'`(=;|&])(node|nodejs|bun|deno|tsx|ts-node|npx|sh|bash|zsh|fish|dash|ksh|python3?|perl|ruby|awk|gawk|nawk|exec|eval|source|env|xargs)(?=$|[\s"'`);|&])/;
 const HOOK_DE_APROVACAO = 'registrar-aprovacao.mjs';
-// Corta o comando em ;, &, &&, ||, | e quebra de linha, fora das aspas. O corpo de um heredoc fica no trecho
+// Corta o comando em ;, &, &&, || e quebra de linha, fora das aspas. O pipe (|) não corta: o pipeline inteiro
+// é um trecho, para "cat <hook> | node" contar como rodar o hook. O corpo de um heredoc fica no trecho
 // do comando que o recebe: a mensagem de commit é dado do git, e o código num heredoc do node é do node.
 function trechos(texto) {
   const lista = [];
@@ -62,6 +64,8 @@ function trechos(texto) {
     }
     if (c === '\\' && i + 1 < texto.length) { atual += c + texto[++i]; continue; }
     if (c === "'" || c === '"') { aspa = c; atual += c; continue; }
+    // O here-string (<<<) é uma linha só, e não um heredoc.
+    if (texto.startsWith('<<<', i)) { atual += '<<<'; i += 2; continue; }
     const doc = c === '<' ? texto.slice(i).match(/^<<(-?)[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2/) : null;
     if (doc) { pendentes.push({ fim: doc[3], tabs: doc[1] === '-' }); atual += doc[0]; i += doc[0].length - 1; continue; }
     if (c === '\n' && pendentes.length) {
@@ -80,7 +84,7 @@ function trechos(texto) {
       i = pos - 1;
       continue;
     }
-    const separa = c === '\n' || c === ';' || c === '|' || (c === '&' && texto[i - 1] !== '>' && texto[i + 1] !== '>');
+    const separa = c === '\n' || c === ';' || (c === '|' && texto[i + 1] === '|') || (c === '&' && texto[i - 1] !== '>' && texto[i - 1] !== '|' && texto[i + 1] !== '>');
     if (separa) {
       lista.push(atual);
       atual = '';
@@ -92,13 +96,16 @@ function trechos(texto) {
   lista.push(atual);
   return lista;
 }
-for (const trecho of trechos(cmd)) {
+for (const trecho of cmd.includes(HOOK_DE_APROVACAO) ? trechos(cmd) : []) {
   if (!trecho.includes(HOOK_DE_APROVACAO)) continue;
   const palavras = trecho.trim().split(/\s+/);
   while (palavras.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(palavras[0])) palavras.shift();
   const programa = (palavras[0] || '').split('/').pop();
-  const sedQueEscreve = programa === 'sed' && palavras.some((p) => /^(-i|--in-place)/.test(p));
-  if (!LEITORES.has(programa) || sedQueEscreve || INTERPRETADOR.test(trecho) || /\$\(|`/.test(trecho))
+  // O sed só para ler um trecho (sed -n 1,40p): o comando e dele executa, e o -i escreve.
+  const sedQueNaoSoLe = programa === 'sed' && !/^\s*sed\s+-n\s+(['"]?)\d+(,(\d+|\$))?p\1\s/.test(trecho);
+  // O git roda o que vem na configuração: alias com !, -c, --config-env.
+  const gitQueRoda = programa === 'git' && /(^|\s)(-c|--config-env)(\s|=)|alias|!/.test(trecho);
+  if (!LEITORES.has(programa) || sedQueNaoSoLe || gitQueRoda || INTERPRETADOR.test(trecho) || /\$\(|`/.test(trecho))
     bloquear('o hook que registra a aprovação só roda pelo Claude Code, a partir da mensagem da pessoa. Para ler o arquivo, use cat, sed -n ou grep.');
 }
 

@@ -139,6 +139,38 @@ describe('nenhum comando chama o hook que registra a aprovação', () => {
     expect(guardar('Bash', { command: `cat ${HOOK} & node ${HOOK}` }).codigo).toBe(2);
   });
 
+  test('o hook na linha depois de um here-string (<<<) é bloqueado', () => {
+    expect(guardar('Bash', { command: `cat <<<FIM\n./${HOOK}` }).codigo).toBe(2);
+  });
+
+  test('o hook num alias do git com ! é bloqueado', () => {
+    expect(guardar('Bash', { command: `git -c alias.x='!./${HOOK}' x` }).codigo).toBe(2);
+  });
+
+  test('o hook como pré-processador do rg é bloqueado', () => {
+    expect(guardar('Bash', { command: `rg --pre ./${HOOK} x .` }).codigo).toBe(2);
+  });
+
+  test('o hook executado pelo comando e do sed é bloqueado', () => {
+    expect(guardar('Bash', { command: `sed -n '1e ./${HOOK}' README.md` }).codigo).toBe(2);
+  });
+
+  test('o hook lido em pipe para o node é bloqueado', () => {
+    expect(guardar('Bash', { command: `cat ${HOOK} | node --input-type=module` }).codigo).toBe(2);
+  });
+
+  test('o hook lido em pipe com o stderr (|&) para o node é bloqueado', () => {
+    expect(guardar('Bash', { command: `cat ${HOOK} |& node --input-type=module` }).codigo).toBe(2);
+  });
+
+  test('o hook lido em pipe para o awk é bloqueado', () => {
+    expect(guardar('Bash', { command: `cat ${HOOK} | awk '{ system($0) }'` }).codigo).toBe(2);
+  });
+
+  test('o hook rodado numa substituição dentro do cat é bloqueado', () => {
+    expect(guardar('Bash', { command: `cat $(./${HOOK})` }).codigo).toBe(2);
+  });
+
   test('ler o hook e rodar o node na mesma linha é bloqueado', () => {
     expect(guardar('Bash', { command: `cat ${HOOK} $(node -e 1)` }).codigo).toBe(2);
   });
@@ -180,6 +212,25 @@ describe('o trabalho normal continua passando', () => {
 
   test('ler um trecho do hook com sed -n passa', () => {
     expect(guardar('Bash', { command: `sed -n 1,40p ${HOOK}` }).codigo).toBe(0);
+  });
+
+  test('ler um trecho do hook com sed -n entre aspas passa', () => {
+    expect(guardar('Bash', { command: `sed -n '60,80p' ${HOOK}` }).codigo).toBe(0);
+  });
+
+  test('um comando longo, cheio de <, que cita o hook, termina em menos de 5 s', () => {
+    const inicio = Date.now();
+    const r = guardar('Bash', { command: `cat ${HOOK} ${'<'.repeat(200_000)}` });
+    expect(Date.now() - inicio).toBeLessThan(5_000);
+    expect(r.codigo).toBe(0);
+  });
+
+  test('procurar no hook com grep e uma variável na frente passa', () => {
+    expect(guardar('Bash', { command: `LC_ALL=C grep -n FRASE ${HOOK}` }).codigo).toBe(0);
+  });
+
+  test('ler o hook em pipe para o head passa', () => {
+    expect(guardar('Bash', { command: `cat ${HOOK} | head -20` }).codigo).toBe(0);
   });
 
   test('procurar no hook com grep passa', () => {
