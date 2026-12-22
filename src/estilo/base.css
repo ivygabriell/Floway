@@ -1,0 +1,343 @@
+/* O estilo de base da página: fontes, o básico do texto, botão, chip, cartão de vidro e foco, como em
+   processo/telas/design-system.md. As seções ficam em secoes.css. Só usa os tokens: os valores moram no
+   tokens.css. */
+@import "./tokens.css";
+
+/* As fontes, reduzidas ao português em public/fontes/ (licença OFL ao lado). Com swap, o texto aparece na
+   hora com a fonte de reserva e troca quando a fonte chega. As duas da primeira tela são pré-carregadas no
+   index.html. */
+@font-face {
+  font-family: "Funnel Display";
+  src: url("/fontes/funnel-display.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Funnel Sans";
+  src: url("/fontes/funnel-sans.woff2") format("woff2");
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fontes/geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* R-13: nada rola de lado, de 320 a 1440 px. */
+  overflow-x: clip;
+}
+
+/* A cor de cada tema vem do tokens.css; quem troca de tema leva o fundo e o texto dele. */
+body,
+[data-tema] {
+  background-color: var(--fundo-pagina);
+  color: var(--texto-principal);
+}
+
+body {
+  font-family: var(--fonte-texto);
+  font-size: var(--tamanho-corpo);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+
+/* Títulos: as medidas da página inicial (design-system.md, "Tamanhos"), do celular ao desktop. As seções
+   que pedem outra medida, como o nome de serviço e o case, ajustam no secoes.css. */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--fonte-titulos);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(var(--pagina-tamanho-abertura-celular), 6vw, var(--pagina-tamanho-abertura-desktop));
+  line-height: var(--pagina-entrelinha-abertura);
+  letter-spacing: -0.04em;
+}
+
+h2 {
+  font-size: clamp(var(--pagina-tamanho-secao-celular), 3.5vw, var(--pagina-tamanho-secao-desktop));
+  line-height: var(--pagina-entrelinha-secao);
+  letter-spacing: -0.03em;
+}
+
+/* Título de cartão: de 24 a 28 px. */
+h3 {
+  font-size: clamp(1.5rem, 2vw, 1.75rem);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+h4 {
+  font-size: var(--tamanho-titulo-4);
+  line-height: var(--altura-titulo-4);
+  letter-spacing: -0.01em;
+}
+
+/* Rótulo: 12 px nos dois tamanhos, em caixa alta. */
+.rotulo {
+  font: 400 0.75rem / 1.4 var(--fonte-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--acento);
+}
+
+.nota {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* O foco é o mesmo em todos: anel de 2 px na cor do tema, afastado 2 px, só pelo teclado. */
+:focus-visible {
+  outline: var(--traco-medio) solid var(--foco-anel);
+  outline-offset: 2px;
+}
+
+/* Botão: Primário (.botao), Secundário (.botao.secundario) e Texto (.botao.texto), como nas telas da página
+   inicial (R-01, R-06 e R-08). Altura de 44 px e texto de 15 px. No hover, a cor nova entra da esquerda como
+   uma lâmina: uma camada que cresce com transform, sem mexer no texto nem no tamanho. A cor do texto troca
+   junto, porque o desenho pede o botão cheio no hover. */
+.botao {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-2);
+  min-height: var(--pagina-altura-botao);
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--raio-pilula);
+  background-color: var(--acao-fundo);
+  color: var(--acao-texto);
+  font: 600 0.9375rem / 1.5 var(--fonte-texto);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    color var(--transicao-botao-hover),
+    transform var(--transicao-botao-pressionado);
+}
+
+.botao::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--acao-fundo-hover);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--transicao-botao-hover);
+}
+
+.botao:hover::before {
+  transform: scaleX(1);
+}
+
+.botao:active {
+  transform: scale(0.97);
+}
+
+/* "Ver os cases", sem destaque: o fundo da página a 80%, contorno de 1 px e cheio no hover. */
+.botao.secundario {
+  background-color: color-mix(in srgb, var(--fundo-pagina) 80%, transparent);
+  color: var(--texto-principal);
+  box-shadow: inset 0 0 0 var(--traco-fino) var(--borda-controle);
+}
+
+.botao.secundario::before {
+  background-color: var(--texto-principal);
+}
+
+.botao.secundario:hover {
+  color: var(--fundo-pagina);
+}
+
+/* "Mudar resposta" e "Copiar mensagem": sempre sublinhado, 14 px, no peso do texto em volta, com 28 px de
+   alvo (acima dos 24 px do critério 2.5.8). */
+.botao.texto {
+  min-height: 28px;
+  padding: 0 6px;
+  background-color: transparent;
+  color: var(--acento);
+  font-size: 0.875rem;
+  font-weight: inherit;
+  text-decoration: underline;
+}
+
+.botao.texto::before {
+  content: none;
+}
+
+/* Desativado só quando nada pode ser feito. */
+.botao:disabled,
+.botao[aria-disabled="true"] {
+  background-color: var(--desativado-fundo);
+  color: var(--desativado-texto);
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Sem fundo, o secundário e o de texto desativados usam o texto suave: o desativado/texto do Grafite é
+   grafite, feito para ficar sobre o desativado/fundo, e sumiria na página escura. */
+.botao.secundario:disabled,
+.botao.secundario[aria-disabled="true"] {
+  background-color: transparent;
+  color: var(--texto-suave);
+  box-shadow: inset 0 0 0 var(--traco-fino) var(--texto-suave);
+}
+
+.botao.texto:disabled,
+.botao.texto[aria-disabled="true"] {
+  background-color: transparent;
+  color: var(--texto-suave);
+  text-decoration: none;
+}
+
+.botao:disabled::before,
+.botao[aria-disabled="true"]::before {
+  content: none;
+}
+
+/* Chip: resposta de tocar, um <label> com o checkbox ou o radio nativo dentro, num <fieldset>. 44 px de
+   altura, contorno de 1 px na cor do texto e 2 px no hover (R-06), 8 px entre os chips. O escolhido ganha o
+   fundo e a marca de conferência, para não depender só da cor. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  min-height: var(--pagina-altura-chip);
+  padding: 0 var(--espaco-4);
+  border-radius: var(--raio-pilula);
+  box-shadow: inset 0 0 0 var(--traco-fino) var(--texto-principal);
+  font: 400 0.9375rem / 1.5 var(--fonte-texto);
+  cursor: pointer;
+}
+
+.chip input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.chip:hover {
+  box-shadow: inset 0 0 0 var(--traco-medio) var(--texto-principal);
+}
+
+.chip:has(:focus-visible) {
+  outline: var(--traco-medio) solid var(--foco-anel);
+  outline-offset: 2px;
+}
+
+.chip:has(input:checked) {
+  background-color: var(--acao-fundo);
+  color: var(--acao-texto);
+  box-shadow: none;
+}
+
+.chip::before {
+  content: "";
+  display: none;
+  width: 10px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 0 var(--traco-medio) var(--traco-medio);
+  transform: translateY(-2px) rotate(-45deg);
+}
+
+.chip:has(input:checked)::before {
+  display: block;
+}
+
+/* Cartão de vidro, uma camada só: papel a 62%, desfoque de 16 px, raio de 20 px, contorno de 1 px em
+   papel a 95% e, por fora, azul a 10%, sem sombra (R-02). Ele é papel: num fundo de outro tema, leva data-tema="papel".
+   Só sobre fundo claro ou azul: sobre grafite, o rótulo azul dentro dele fica em 4,1:1. */
+.vidro {
+  padding: var(--espaco-6);
+  border: var(--traco-fino) solid color-mix(in srgb, var(--cor-papel) 95%, transparent);
+  border-radius: var(--pagina-raio-cartao);
+  background-color: var(--pagina-vidro-cartao);
+  -webkit-backdrop-filter: blur(var(--pagina-desfoque-cartao));
+  backdrop-filter: blur(var(--pagina-desfoque-cartao));
+  box-shadow: 0 0 0 var(--traco-fino) color-mix(in srgb, var(--cor-azul) 10%, transparent);
+}
+
+/* Sem desfoque no navegador, ou com menos transparência pedida, o cartão vira papel sólido. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .vidro {
+    background-color: var(--cor-papel);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .vidro {
+    background-color: var(--cor-papel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Cores forçadas: o navegador tira os fundos e as sombras, e o botão em link e o chip ficariam sem contorno.
+   A borda leva a cor que o sistema der ao texto. O chip escolhido continua com a marca de conferência. */
+@media (forced-colors: active) {
+  .botao:not(.texto),
+  .chip {
+    border: var(--traco-fino) solid currentColor;
+  }
+}
+
+/* Movimento reduzido: o hover do botão troca direto, e o toque não encolhe. */
+@media (prefers-reduced-motion: reduce) {
+  .botao,
+  .botao::before {
+    transition: none;
+  }
+
+  .botao:active {
+    transform: none;
+  }
+}
