@@ -275,6 +275,21 @@ describe('piso: código pela metade', () => {
     expect(r.saida).toContain('[codigo-pela-metade] src/a.js:2');
   });
 
+  test('lançar erro como primeiro comando da função é recusado, mesmo com código inalcançável depois', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      "export function fazer(): number {\n  throw new Error('depois');\n  return 1;\n}\n",
+    );
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:2');
+  });
+
   test('lançar erro no meio de uma função de verdade é aceito', () => {
     const dir = novoRepo();
     escrever(

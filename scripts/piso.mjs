@@ -136,7 +136,8 @@ const CALA =
   /@ts-[i]gnore|@ts-[e]xpect-error|@ts-[n]ocheck|biome-[i]gnore|[v]8 ignore|[c]8 ignore|[i]stanbul ignore|eslint-[d]isable|gitleaks:[a]llow|[n]osemgrep/;
 // 2. Código pela metade: a marca de tarefa pendente, o catch vazio e a função cujo corpo inteiro é lançar
 // um erro. Lançar erro dentro de um if é validação, e vale. Nos testes, a função que só lança é a que
-// prova o erro, e também vale.
+// prova o erro, e também vale. Um lançar logo depois do cabeçalho é o primeiro comando da função; o que
+// viesse depois dele seria inalcançável, e o Biome recusa (noUnreachable).
 const PENDENTE = /\b(?:T[O]DO|F[I]XME)\b/;
 const CATCH_VAZIO = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 const ABRE_CATCH = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*$/;
@@ -174,23 +175,12 @@ const temEmailNaMensagem = (mensagem) =>
     .some((linha) => !COAUTOR.test(linha) && emails(linha).some((m) => !NOREPLY_GITHUB.test(m[0])));
 
 // A linha de antes e a de depois, no arquivo como ele está agora: pega também o corpo de uma função
-// antiga trocado por um lançar erro, quando o cabeçalho e a chave de fechar não mudaram.
+// antiga trocado por um lançar erro, quando o cabeçalho não mudou.
 const conteudo = new Map();
 const linhaDoArquivo = (arquivo, n) => {
   if (!conteudo.has(arquivo))
     conteudo.set(arquivo, existsSync(arquivo) ? readFileSync(arquivo, 'utf8').split('\n') : []);
   return conteudo.get(arquivo)[n - 1];
-};
-// O lançar pode ocupar várias linhas: devolve a linha que vem depois do fim dele (o `;`, ou a chave de
-// fechar no estilo sem ponto e vírgula).
-const depoisDoLancar = (arquivo, n) => {
-  for (let i = n; i < n + 20; i++) {
-    const t = linhaDoArquivo(arquivo, i);
-    if (t === undefined) return '';
-    if (/;\s*$/.test(t)) return linhaDoArquivo(arquivo, i + 1) ?? '';
-    if (i > n && FECHA.test(t)) return t;
-  }
-  return '';
 };
 
 for (const l of adicionadas) {
@@ -199,11 +189,7 @@ for (const l of adicionadas) {
   if (PENDENTE.test(texto) || CATCH_VAZIO.test(texto)) acusar('codigo-pela-metade', em(l), arquivo);
   const antes = linhaDoArquivo(arquivo, l.linha - 1) ?? '';
   const depois = linhaDoArquivo(arquivo, l.linha + 1) ?? '';
-  if (
-    !ehTeste(arquivo) &&
-    (SO_LANCA.test(texto) ||
-      (LANCA.test(texto) && ABRE_FUNCAO.test(antes) && FECHA.test(depoisDoLancar(arquivo, l.linha))))
-  )
+  if (!ehTeste(arquivo) && (SO_LANCA.test(texto) || (LANCA.test(texto) && ABRE_FUNCAO.test(antes))))
     acusar('codigo-pela-metade', em(l), arquivo);
   if (ABRE_CATCH.test(texto) && FECHA.test(depois)) acusar('codigo-pela-metade', em(l), arquivo);
   if (PULA.test(texto) || (ehTeste(arquivo) && PULA_OPCAO.test(texto)))
