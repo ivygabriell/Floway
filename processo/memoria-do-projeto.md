@@ -8,7 +8,7 @@ type: project
 
 Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca e-mail, telefone, token, chave ou senha: o repositório é público.
 
-**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. A página inicial e o MVP dela estão aprovados. Os requisitos também, desde 2026-12-22. A spec é a próxima etapa. Ainda não há código no repositório.
+**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. A página inicial e o MVP dela estão aprovados. Os requisitos também, desde 2026-12-22. A spec (`SPEC.md`), as metas (`CONSTRAINTS.md`), o mapa de riscos e os ADRs 001 e 002 estão escritos e esperam a aprovação dela. Ainda não há código no repositório.
 
 ## Entendimento confirmado pela pessoa
 
@@ -33,6 +33,7 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-22: MVP aprovado, com duas condições: não travar, e efeitos limpos e minimalistas, porque o site já é muito chamativo. Vale para todo o código.
 - 2026-12-22: a variação com a rede só no final, que a pessoa pediu para comparar, foi descartada por ela. Segue a página aprovada, com a rede inteira.
 - 2026-12-22: requisitos aprovados, com os pesos e a ordem de `processo/requisitos.md`. As páginas dos cases ficam para a próxima versão, e o calendário vai de segunda a sexta, até 60 dias à frente.
+- 2026-12-22: hospedagem na Vercel, no lugar da Cloudflare que a Lead propôs. A primeira publicação é uma demonstração com dados fictícios, para o time da pessoa aprovar; depois ela troca o que quiser.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 
 ## Como a pessoa trabalha
@@ -50,6 +51,8 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 
 | Tarefa | Trilha | Sessão | Retrabalho |
 |---|---|---|---|
+| Spec, metas e riscos | Profundo, porque o `CONSTRAINTS.md` é regra | Lead | Em revisão |
+| Registro dos requisitos | Básico | Lead | Nenhum |
 | MVP da página inicial | Protótipo, fora do repositório | Lead | Aprovado depois de duas voltas: tamanho e abertura. Travava no celular simulado por recalcular o estilo da página inteira a cada quadro |
 | Registro das telas | Básico | Lead | Nenhum |
 | Registro da identidade | Básico | Lead | A demonstração de movimento foi feita e recusada |
