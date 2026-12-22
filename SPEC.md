@@ -29,8 +29,8 @@ Dá certo quando a clínica chega ao fim da conversa do site e abre o WhatsApp. 
 | Teste no navegador | Playwright com axe | 1.66 e 4.14 |
 | Estilo e formato do código | Biome | 2.6 |
 | Desempenho e peso | Lighthouse CI e size-limit | 0.18 e 14.3 |
-| Hospedagem | Cloudflare Workers, só arquivos estáticos ([ADR 002](processo/decisoes/002-hospedagem-na-cloudflare.md)) | plano grátis |
-| Servidor de teste e publicação | Wrangler, instalado no projeto | 4.176 |
+| Hospedagem | Vercel, só arquivos estáticos ([ADR 002](processo/decisoes/002-hospedagem-na-vercel.md)) | plano Pro, a decidir |
+| Publicação | Vercel CLI, instalada no projeto | 69.7 |
 | Node | 24, o mesmo do CI | 24 |
 
 O site publicado não leva nenhuma dependência: todas acima são de desenvolvimento. Versões fixas no `package-lock.json`.
@@ -44,7 +44,8 @@ O site publicado não leva nenhuma dependência: todas acima são de desenvolvim
 | Tipos, estilo e piso de qualidade | `npm run check` |
 | Construir e testar no navegador | `npm run test:build` |
 | Medir a fluidez, no computador de quem constrói | `npm run fluidez` |
-| Conferir, construir com o número real e publicar, só com a aprovação da pessoa | `npm run publicar` |
+| Publicar a demonstração, com dados fictícios | `npm run publicar -- --demonstracao` |
+| Publicar o site, com os dados reais | `npm run publicar` |
 
 O que cada um cobra está no [`CONSTRAINTS.md`](CONSTRAINTS.md).
 
@@ -52,9 +53,8 @@ O que cada um cobra está no [`CONSTRAINTS.md`](CONSTRAINTS.md).
 
 ```
 index.html              todo o texto da página, legível sem JavaScript
-public/_headers         cabeçalhos de segurança
 public/                 fontes já reduzidas ao português, logo, ícone e imagem de compartilhamento
-wrangler.jsonc          diz ao servidor de teste e à publicação onde está o site pronto
+vercel.json             cabeçalhos de segurança e publicação automática desligada
 src/principal.ts        liga as partes
 src/config.ts           lê e confere as variáveis de construção
 src/estilo/             tokens.css, base.css, secoes.css, conversa.css
@@ -74,13 +74,24 @@ scripts/                piso de qualidade e versão para publicar
 
 O `VITE_EMAIL` é opcional: sem ele, o rodapé não mostra e-mail.
 
-O `npm run publicar` é o único caminho para publicar. Ele recusa variável obrigatória vazia ou com o valor de teste, mudança sem commit e commit que não está na `origin/main`. Depois constrói do zero e só então chama o Wrangler, para nunca subir o resultado de um teste.
+O `npm run publicar` é o único caminho para publicar. Ele recusa mudança sem commit e commit que não está na `origin/main`, constrói do zero e só então envia. Há dois modos, e um não aceita os dados do outro:
+
+- **Site final:** recusa variável obrigatória vazia ou com o valor de teste.
+- **Demonstração:** usa sempre o número de teste, com o endereço que a Vercel der, e acrescenta `noindex`, para o Google não guardar uma página provisória.
 
 - **O texto mora no HTML.** O JavaScript anima e conduz a conversa, mas não escreve o conteúdo da página.
 - **`src/conversa/`:** `roteiro`, `estado`, `datas` e `mensagem` não conhecem a página. Só `vista.ts` toca na tela.
 - **`src/movimento/contas.ts`** tem só as contas da rolagem, sem tocar na página.
 - **`src/movimento/rolagem.ts`** é o único que ouve a rolagem e agenda quadros. As outras partes recebem dele a posição.
 - **`tokens.css`** repete os valores de `processo/telas/tokens.json`, e um teste confere que são iguais.
+
+### A demonstração
+
+Por decisão da pessoa, em 2026-12-22, a primeira versão no ar é para o time dela aprovar, com dados fictícios. Depois ela troca o que quiser, e o site final sai com os dados reais.
+
+- Fictício é o contato e o conteúdo dos cases, que já levam a etiqueta "Conceito". Continua proibido inventar cliente, depoimento, número de resultado ou prêmio.
+- O número de teste não existe, para nenhuma mensagem chegar a um desconhecido. O WhatsApp avisa que ele é inválido, e isso é o esperado.
+- CNPJ, e-mail e Instagram não aparecem na demonstração: um dado falso ali poderia ser de outra pessoa.
 
 ## Estilo do código
 
@@ -126,8 +137,8 @@ export function responder(atual: Respostas, passo: PassoDeTexto, texto: string):
 - As datas usam o fuso de quem visita.
 
 **Segurança**
-- Os cabeçalhos ficam em `public/_headers`. A política de conteúdo começa fechada e libera só o próprio site, sem estilo nem script embutido no HTML, e com `connect-src 'none'`: o navegador recusa as conexões que o código abrir em segundo plano. Abrir outra página não é barrado por ela, e por isso o teste de privacidade também vigia a navegação.
-- Os testes no navegador e o Lighthouse rodam sobre o `wrangler dev`, que aplica esses mesmos cabeçalhos. O `vite preview` não os aplica.
+- Os cabeçalhos ficam no `vercel.json`. A política de conteúdo começa fechada e libera só o próprio site, sem estilo nem script embutido no HTML, e com `connect-src 'none'`: o navegador recusa as conexões que o código abrir em segundo plano. Abrir outra página não é barrado por ela, e por isso o teste de privacidade também vigia a navegação.
+- Os testes no navegador e o Lighthouse rodam sobre o `vite preview`, com os cabeçalhos carregados do `vercel.json` pela configuração do Vite. Depois de publicar, confere-se que a Vercel aplica os mesmos.
 - O mapa completo está em [`processo/seguranca.md`](processo/seguranca.md).
 
 ## Testes
@@ -141,7 +152,7 @@ export function responder(atual: Respostas, passo: PassoDeTexto, texto: string):
 | Contraste | O axe não decide o contraste sobre a rede, o degradê e o vidro. Ali o teste captura o fundo real de cada texto e faz a conta por pixel | `e2e/` |
 | Fluidez | As metas do R-10, com placa de vídeo real | `npm run fluidez` |
 | À mão | Comparação com as capturas; as situações da rotina entendidas só pelo texto (R-02); celular de verdade; leitor de tela; a mensagem mais longa abrindo no WhatsApp | no PR da parte, e antes de publicar |
-| Depois de publicar | A prévia do link no WhatsApp (R-14), que só existe com o site no ar | logo após publicar |
+| Depois de publicar | Os cabeçalhos de verdade e a prévia do link no WhatsApp (R-14), que só existem com o site no ar | logo após publicar |
 
 O teste vem antes do código. Cada teste de requisito leva o R-xx no nome. A data de hoje é passada para a função. No navegador, o relógio e o fuso são fixados pelo teste (`America/Sao_Paulo`), com um caso às 23 h, para o dia não virar no fuso do CI.
 
@@ -168,7 +179,7 @@ O CI de hoje só chama `npm test`, `npm run check` e `npm run test:build`. Antes
 - [ ] Um celular de verdade e um leitor de tela percorreram a página inteira e a conversa.
 - [ ] A versão para publicar tem o número real, e a mensagem mais longa abre inteira no WhatsApp.
 
-Publicar é outro passo e tem a aprovação própria da pessoa.
+Publicar é outro passo e tem a aprovação própria da pessoa, na demonstração e no site final.
 
 ## Textos que mudam com esta spec
 
@@ -195,7 +206,9 @@ A revisão de segurança mostrou que a frase de privacidade aprovada não é exa
 | Número do WhatsApp | a pessoa | antes de publicar |
 | Nome da empresa ou CNPJ no rodapé. Recomendado: quem escreve precisa saber quem recebe os dados dela, e a lei de proteção de dados pede isso | a pessoa | antes de publicar |
 | Instagram e e-mail, se quiser mostrar | a pessoa | antes de publicar |
-| Domínio e conta na hospedagem | a pessoa | antes de publicar |
-| Nomes fictícios dos três cases, pesquisados para não coincidir com clínica de Goiás | a Lead propõe | antes de construir os cases |
-| Imagem de compartilhamento (R-14), que ainda não tem desenho | a Lead propõe, a pessoa aprova | antes de construir o R-14 |
+| Plano da Vercel: os termos do grátis não cobrem site de empresa ([ADR 002](processo/decisoes/002-hospedagem-na-vercel.md)) | a pessoa | antes da demonstração |
+| Conta na Vercel | a pessoa | antes da demonstração |
+| Domínio | a pessoa | antes de publicar o site final |
+| Nomes fictícios dos três cases, pesquisados para não coincidir com clínica de Goiás | a Lead escolhe para a demonstração, e a pessoa troca se quiser | antes de construir os cases |
+| Imagem de compartilhamento (R-14), que ainda não tem desenho | a Lead desenha para a demonstração, e a pessoa ajusta se quiser | antes de construir o R-14 |
 | Tamanho máximo de mensagem que o WhatsApp abre: a página oficial não informa | teste em celular real | antes de publicar |

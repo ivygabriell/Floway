@@ -22,15 +22,15 @@ Não há servidor, banco, login, cookie nem medição. A hospedagem recebe o end
 | Texto digitado → endereço do WhatsApp | Mudar o destino ou cortar a mensagem | Destino fixo; mensagem com `encodeURIComponent`; limite de 300 caracteres por resposta | Teste com `&`, `#`, `?`, acento, emoji e quebra de linha |
 | Página → rede | O que foi escrito sair do site sem a pessoa saber | `connect-src 'none'` e `form-action 'none'`; nada em cookie, armazenamento ou endereço do site | Teste da conversa inteira contando requisições, navegações e gravações |
 | Página → WhatsApp | A página aberta controlar a nossa, ou receber de onde a pessoa veio | `rel="noopener noreferrer"` | Teste do link |
-| Outro site → nossa página | Abrir o site dentro de uma moldura para enganar | `frame-ancestors 'none'`, no cabeçalho: não funciona em `<meta>` | Teste do cabeçalho, sobre o `wrangler dev` |
+| Outro site → nossa página | Abrir o site dentro de uma moldura para enganar | `frame-ancestors 'none'`, no cabeçalho: não funciona em `<meta>` | Teste do cabeçalho, no `vite preview` e, depois de publicar, na Vercel |
 | Pacotes de desenvolvimento → versão publicada | Pacote malicioso mudar o site | Nenhuma dependência no site publicado; versões fixas; `.npmrc` com `ignore-scripts=true`; auditoria no CI | `npm ci` com esse arquivo e `npm audit` no CI |
 | Repositório público | Telefone, e-mail ou chave publicados | Número só na hora de publicar; `.env*` fora do Git; busca no CI | `gitleaks git` em todo o histórico, para segredo; `scripts/piso.mjs`, para telefone e e-mail |
-| Computador de quem publica → hospedagem | Publicar algo que ninguém revisou, ou rodar um Wrangler desconhecido com a conta da pessoa | Wrangler com versão fixa no projeto; `npm run publicar` confere, constrói e publica num passo só, e só aceita commit da `origin/main`, sem mudança solta | Teste do script |
+| Computador de quem publica → hospedagem | Publicar algo que ninguém revisou, ou rodar uma ferramenta desconhecida com a conta da pessoa | Vercel CLI com versão fixa no projeto; publicação automática pelo Git desligada; `npm run publicar` confere, constrói e publica num passo só, e só aceita commit da `origin/main`, sem mudança solta | Teste do script |
 | Contas | Alguém trocar o site ou o número | Verificação em duas etapas nas três contas | A pessoa confirma antes de publicar |
 
 ## Cabeçalhos
 
-Em `public/_headers`, para todas as páginas:
+No `vercel.json`, para todas as páginas:
 
 - `Content-Security-Policy`: `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'`
 - `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` e `Permissions-Policy` com câmera, microfone e localização desligados.
@@ -42,11 +42,12 @@ Com `style-src 'self'`, o navegador bloqueia o atributo `style` no HTML e aceita
 1. Escrever `<img src=x onerror=...>` em cada campo: aparece como texto e nada executa.
 2. Escrever `&text=outra` ou `#` no nome: a mensagem chega inteira e o destino não muda.
 3. Colar 10 mil caracteres: o campo avisa o limite, não corta e não envia.
-4. Publicar sem o número, com o número de teste ou de um commit fora da `origin/main`: o comando falha antes de construir.
+4. Publicar o site final sem o número, com o número de teste ou de um commit fora da `origin/main`: o comando falha antes de construir.
 5. Abrir o site dentro de outro: o navegador recusa.
 
 ## Riscos aceitos
 
+- **A demonstração é pública para quem tiver o endereço.** Ela não tem dado real, sai com `noindex` e usa um número que não existe.
 - **O WhatsApp é da Meta, e recebe o texto no toque, não no envio.** Quem toca em "Abrir no WhatsApp" e desiste já mandou nome, clínica e respostas no endereço. A tela mostra o texto antes, e a frase de privacidade passa a dizer isso (`SPEC.md`, "Textos que mudam com esta spec").
 - **A pessoa pode escrever dado de saúde de um paciente.** O site não pede, não guarda e não envia. As perguntas falam da rotina da clínica, nunca de pacientes.
 - **O número publicado pode receber mensagem indesejada**, como qualquer contato público.
