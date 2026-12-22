@@ -1,0 +1,19 @@
+# Dependências e construção
+node_modules/
+dist/
+
+# Variáveis locais: o número do WhatsApp entra só na hora de publicar
+.env*
+
+# Ligação local com a Vercel, criada pela CLI
+.vercel/
+
+# Relatórios dos testes
+coverage/
+playwright-report/
+test-results/
+.lighthouseci/
+
+# Sistema e editor
+.DS_Store
+*.log
