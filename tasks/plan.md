@@ -2,7 +2,7 @@
 
 Source spec: SPEC.md
 
-**Situação:** a pessoa mandou seguir com o MVP em 2026-12-22, depois de ver o resumo destas tarefas, e pediu dados fictícios e a Vercel. O plano passa a valer quando a spec entrar na `main`. Aí cada tarefa vira uma issue do GitHub, que é onde o andamento fica, e esta lista ganha os números.
+**Situação:** em vigor desde 2026-12-22. A pessoa mandou seguir com o MVP depois de ver o resumo destas tarefas, e pediu dados fictícios e a Vercel. A spec foi aprovada e integrada no mesmo dia. Cada tarefa é uma issue do GitHub, com o número ao lado, e é lá que o andamento fica.
 
 ## Visão geral
 
@@ -24,25 +24,25 @@ Tamanho: P até 2 arquivos de código, M de 3 a 5. **Aprovo** marca o PR que esp
 
 | Nº | Tarefa | Requisitos | Depende de | Tamanho | Trilha | Aprovo |
 |---|---|---|---|---|---|---|
-| 1 | Base do projeto e portões do CI | R-13 | spec | M | Profundo | sim: regras e CI |
-| 2 | Fontes, cores e estilo de base | R-13 | 1 | M | Padrão | |
-| 3 | Abertura e cabeçalho, parados | R-01, R-09 | 2 | M | Padrão | |
-| 4 | Rotina e serviços, parados | R-02, R-03 | 3 | P | Padrão | |
-| 5 | Conversa: as quatro perguntas | R-06, R-09 | 3 | M | Profundo | sim: dados pessoais |
-| 6 | Conversa: conferir e abrir o WhatsApp | R-08 | 5 | M | Profundo | sim: dados pessoais |
+| 1 (#5) | Base do projeto e portões do CI | R-13 | spec | M | Profundo | sim: regras e CI |
+| 2 (#6) | Fontes, cores e estilo de base | R-13 | 1 | M | Padrão | |
+| 3 (#7) | Abertura e cabeçalho, parados | R-01, R-09 | 2 | M | Padrão | |
+| 4 (#8) | Rotina e serviços, parados | R-02, R-03 | 3 | P | Padrão | |
+| 5 (#9) | Conversa: as quatro perguntas | R-06, R-09 | 3 | M | Profundo | sim: dados pessoais |
+| 6 (#10) | Conversa: conferir e abrir o WhatsApp | R-08 | 5 | M | Profundo | sim: dados pessoais |
 | **A** | **Conferência com a pessoa: o caminho inteiro, sem movimento** | | 4, 6 | | | |
-| 7 | Rolagem, chegada dos títulos e dos cartões | R-10 | A | M | Padrão | |
-| 8 | Rede de luz e degradês | R-10 | 7 | M | Padrão | |
-| 9 | Anel da abertura | R-01, R-10 | 8 | P | Padrão | |
-| 10 | Cena dos seis serviços | R-03, R-10 | 8 | M | Padrão | |
+| 7 (#11) | Rolagem, chegada dos títulos e dos cartões | R-10 | A | M | Padrão | |
+| 8 (#12) | Rede de luz e degradês | R-10 | 7 | M | Padrão | |
+| 9 (#13) | Anel da abertura | R-01, R-10 | 8 | P | Padrão | |
+| 10 (#14) | Cena dos seis serviços | R-03, R-10 | 8 | M | Padrão | |
 | **B** | **Conferência com a pessoa: o movimento, num celular de verdade** | | 9, 10 | | | |
-| 11 | Os três cases | R-04 | B, L2 | M | Padrão | |
-| 12 | Clínicas, como trabalhamos e perguntas | R-15, R-16, R-17 | B, L1 | M | Padrão | |
-| 13 | Conversa: o dia preferido | R-07 | 6 | M | Profundo | sim: dados pessoais |
-| 14 | O bot | R-11 | 10, 13 | P | Padrão | |
-| 15 | Rodapé | R-12 | 8, L1 | P | Padrão | |
-| 16 | Título, descrição e imagem de compartilhamento | R-14 | 2, L3 | P | Padrão | |
-| 17 | Comando de publicar | todos | 1 | P | Profundo | sim: publicação |
+| 11 (#15) | Os três cases | R-04 | B, L2 | M | Padrão | |
+| 12 (#16) | Clínicas, como trabalhamos e perguntas | R-15, R-16, R-17 | B, L1 | M | Padrão | |
+| 13 (#17) | Conversa: o dia preferido | R-07 | 6 | M | Profundo | sim: dados pessoais |
+| 14 (#18) | O bot | R-11 | 10, 13 | P | Padrão | |
+| 15 (#19) | Rodapé | R-12 | 8, L1 | P | Padrão | |
+| 16 (#20) | Título, descrição e imagem de compartilhamento | R-14 | 2, L3 | P | Padrão | |
+| 17 (#21) | Comando de publicar | todos | 1 | P | Profundo | sim: publicação |
 | **C** | **Conferência final: página inteira, celular real e leitor de tela** | R-13 | todas | | | |
 | **D** | **Demonstração na Vercel, para o time da pessoa** | todos | C | | Profundo | sim: publicação e custo |
 
@@ -63,7 +63,7 @@ Toda tarefa fecha com `npm test`, `npm run check` e `npm run test:build` verdes.
 
 ### 1 · Base do projeto e portões do CI
 - **Aceite:** tudo o que está em "Primeiro PR da construção" do `SPEC.md`; uma página mínima servida pelo `vite preview` com os cabeçalhos de `processo/seguranca.md`, lidos do `vercel.json`; cada meta que já se aplica falha com uma violação de propósito e passa sem ela.
-- **Arquivos:** configuração na raiz, `.github/workflows/ci.yml`, `scripts/piso.mjs`, `vercel.json`, `processo/DESENVOLVIMENTO.md`, `processo/aprovacoes.json`.
+- **Arquivos:** configuração na raiz (inclusive `.gitignore` e `.npmrc`), `index.html` e `src/principal.ts` mínimos, `e2e/`, `.github/workflows/ci.yml`, `scripts/piso.mjs`, `vercel.json`, `processo/DESENVOLVIMENTO.md`, `processo/aprovacoes.json`.
 - **Verificação:** as violações de propósito e o resultado de cada uma, no PR.
 
 ### 2 · Fontes, cores e estilo de base
@@ -83,7 +83,7 @@ Toda tarefa fecha com `npm test`, `npm run check` e `npm run test:build` verdes.
 
 ### 5 · Conversa: as quatro perguntas
 - **Aceite:** os critérios do R-06, por toque e por teclado; sem JavaScript, o link direto para o WhatsApp; nada sai da página nem fica gravado.
-- **Arquivos:** `src/config.ts`, `src/conversa/roteiro.ts`, `estado.ts`, `vista.ts`, `src/estilo/conversa.css` e os testes.
+- **Arquivos:** `index.html`, `src/config.ts`, `src/principal.ts`, `src/conversa/roteiro.ts`, `estado.ts`, `vista.ts`, `src/estilo/conversa.css`, `e2e/` e os testes.
 - **Verificação:** testes de lógica; os casos de abuso 1 e 3; o teste de privacidade.
 
 ### 6 · Conversa: conferir e abrir o WhatsApp
@@ -93,17 +93,17 @@ Toda tarefa fecha com `npm test`, `npm run check` e `npm run test:build` verdes.
 
 ### 7 · Rolagem, chegada dos títulos e dos cartões
 - **Aceite:** palavras e cartões chegam com a rolagem e voltam ao subir; em toda posição, de 100 em 100 px, há texto legível; com movimento reduzido, tudo parado e pronto; `npm run fluidez` mede como manda o `CONSTRAINTS.md`.
-- **Arquivos:** `src/movimento/contas.ts`, `rolagem.ts`, `src/estilo/secoes.css` e os testes.
+- **Arquivos:** `index.html`, `src/principal.ts`, `package.json` (o comando `fluidez`), `e2e/`, `src/movimento/contas.ts`, `rolagem.ts`, `src/estilo/secoes.css` e os testes.
 - **Verificação:** testes das contas, varredura da página e a fluidez.
 
 ### 8 · Rede de luz e degradês
 - **Aceite:** a rede atravessa a página, se desenha à frente e se recolhe ao subir; fica fraca atrás de texto; sem WebGL2, o resto funciona igual; contraste medido por pixel dentro da meta; nenhum corte entre seções.
-- **Arquivos:** `src/movimento/rede.ts`, `src/estilo/secoes.css`, `e2e/`.
+- **Arquivos:** `index.html`, `src/principal.ts`, `src/movimento/rede.ts`, `src/estilo/secoes.css`, `e2e/`.
 - **Verificação:** a fluidez, o contraste e a página sem WebGL2.
 
 ### 9 · Anel da abertura
 - **Aceite:** os dez cartões giram em volta da rede como na tela aprovada; o anel é escondido do leitor de tela; para quando sai da tela.
-- **Arquivos:** `src/movimento/anel.ts`, `src/estilo/secoes.css`, `e2e/`.
+- **Arquivos:** `index.html`, `src/principal.ts`, `src/movimento/anel.ts`, `src/estilo/secoes.css`, `e2e/`.
 - **Verificação:** a fluidez, com a abertura parada e rolando.
 
 ### 10 · Cena dos seis serviços
@@ -128,7 +128,7 @@ Toda tarefa fecha com `npm test`, `npm run check` e `npm run test:build` verdes.
 
 ### 14 · O bot
 - **Aceite:** os critérios do R-11; sentado no cartão, só pisca e olha; não aparece se faltar espaço.
-- **Arquivos:** `src/movimento/bot.ts`, `src/estilo/secoes.css`, `e2e/`.
+- **Arquivos:** `index.html`, `src/principal.ts`, `src/movimento/bot.ts`, `src/estilo/secoes.css`, `e2e/`.
 - **Verificação:** varredura da página conferindo que ele não cobre texto nem botão; a fluidez.
 
 ### 15 · Rodapé

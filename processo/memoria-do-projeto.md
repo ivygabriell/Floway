@@ -8,7 +8,7 @@ type: project
 
 Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca e-mail, telefone, token, chave ou senha: o repositório é público.
 
-**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. A página inicial e o MVP dela estão aprovados. Os requisitos também, desde 2026-12-22. A spec (`SPEC.md`), as metas (`CONSTRAINTS.md`), o mapa de riscos e os ADRs 001 e 002 estão escritos e esperam a aprovação dela. Ainda não há código no repositório.
+**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade, telas, MVP, requisitos, spec, metas e riscos aprovados. O plano está em vigor (`tasks/plan.md`, issues #5 a #21), e a construção começa pela #5. Ainda não há código no repositório.
 
 ## Entendimento confirmado pela pessoa
 
@@ -34,24 +34,27 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-22: a variação com a rede só no final, que a pessoa pediu para comparar, foi descartada por ela. Segue a página aprovada, com a rede inteira.
 - 2026-12-22: requisitos aprovados, com os pesos e a ordem de `processo/requisitos.md`. As páginas dos cases ficam para a próxima versão, e o calendário vai de segunda a sexta, até 60 dias à frente.
 - 2026-12-22: hospedagem na Vercel, no lugar da Cloudflare que a Lead propôs. A primeira publicação é uma demonstração com dados fictícios, para o time da pessoa aprovar; depois ela troca o que quiser.
+- 2026-12-22: spec aprovada no PR #4, com os dois textos novos de privacidade e a exceção da ferramenta da Vercel. O plano segue pelo "vamos seguir" dela, depois de ver o resumo das tarefas.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 
 ## Como a pessoa trabalha
 
 - Responde em mensagens curtas e decide uma coisa por vez, reagindo a uma proposta.
 - O desenho mora no FigCraft, e não no Penpot que o método cita.
+- A trava só reconhece a frase de aprovação com espaço antes do `#`. Ao pedir, diga isso.
 
 ## Pendências
 
 - MVP aprovado: `mvp/index.html`, na pasta `Floway` do FigCraft. É a referência de comportamento; o código entra no repositório depois da spec e do plano. A fluidez foi medida só no computador, com um celular simulado: falta um celular de verdade e o leitor de tela.
 - Trocar Penpot por FigCraft na linha `Telas:` do `processo/DESENVOLVIMENTO.md` e nos harnesses. É regra do projeto: pede a aprovação da pessoa.
-- A decidir com a pessoa: as perguntas do fim do `processo/requisitos.md`.
+- A decidir com a pessoa antes da demonstração: o plano da Vercel (os termos do grátis não cobrem site de empresa), o custo da auditoria de segurança e o celular da conferência B.
+- Da Lead: trocar os textos de privacidade nos requisitos, no FigCraft e nas capturas, antes das issues #16 e #19.
 
 ## Tarefas
 
 | Tarefa | Trilha | Sessão | Retrabalho |
 |---|---|---|---|
-| Spec, metas e riscos | Profundo, porque o `CONSTRAINTS.md` é regra | Lead | Em revisão |
+| Spec, metas e riscos | Profundo, porque o `CONSTRAINTS.md` é regra | Lead | Duas voltas: os portões passavam sem provar a meta, e a hospedagem mudou para a Vercel |
 | Registro dos requisitos | Básico | Lead | Nenhum |
 | MVP da página inicial | Protótipo, fora do repositório | Lead | Aprovado depois de duas voltas: tamanho e abertura. Travava no celular simulado por recalcular o estilo da página inteira a cada quadro |
 | Registro das telas | Básico | Lead | Nenhum |
