@@ -2,7 +2,7 @@
 
 Source spec: SPEC.md
 
-**Situação:** rascunho da Lead, de 2026-12-22. Vale quando a pessoa aprovar, e só depois da spec aprovada. Aí cada tarefa vira uma issue do GitHub, que é onde o andamento fica, e esta lista ganha os números.
+**Situação:** a pessoa mandou seguir com o MVP em 2026-12-22, depois de ver o resumo destas tarefas, e pediu dados fictícios e a Vercel. O plano passa a valer quando a spec entrar na `main`. Aí cada tarefa vira uma issue do GitHub, que é onde o andamento fica, e esta lista ganha os números.
 
 ## Visão geral
 
@@ -12,6 +12,7 @@ A ordem é a dos requisitos aprovados. Há uma Builder por vez, uma issue, uma b
 
 ## Decisões que guiam a divisão
 
+- **Primeiro a demonstração.** O plano termina com o site na Vercel, com dados fictícios, para o time da pessoa aprovar. A troca pelos dados reais vem depois.
 - **Texto antes do movimento.** O HTML parado é também o que aparece com o JavaScript bloqueado e com movimento reduzido.
 - **Portões antes da página.** As metas do `CONSTRAINTS.md` ligam na tarefa 1, cada uma provada com uma violação de propósito.
 - **Lógica da conversa antes da tela dela**, dentro da mesma tarefa.
@@ -43,14 +44,15 @@ Tamanho: P até 2 arquivos de código, M de 3 a 5. **Aprovo** marca o PR que esp
 | 16 | Título, descrição e imagem de compartilhamento | R-14 | 2, L3 | P | Padrão | |
 | 17 | Comando de publicar | todos | 1 | P | Profundo | sim: publicação |
 | **C** | **Conferência final: página inteira, celular real e leitor de tela** | R-13 | todas | | | |
+| **D** | **Demonstração na Vercel, para o time da pessoa** | todos | C | | Profundo | sim: publicação e custo |
 
 **Da Lead, antes das tarefas que dependem delas:**
 
 | Nº | O quê | Passa pela pessoa |
 |---|---|---|
 | L1 | Trocar os textos de privacidade nos requisitos, no FigCraft e nas capturas, como no `SPEC.md` | já vem com a spec |
-| L2 | Nomes, textos e a tela do app dos três cases, com a pesquisa de que nenhuma clínica de Goiás usa o nome | sim |
-| L3 | Desenho da imagem de compartilhamento | sim |
+| L2 | Nomes, textos e a tela do app dos três cases, fictícios, com a pesquisa de que nenhuma clínica de Goiás usa o nome | depois, na demonstração |
+| L3 | Desenho da imagem de compartilhamento | depois, na demonstração |
 | L4 | README e documentação, com `metodo:project-showcase`, depois da primeira entrega | não |
 
 A 13 pode correr ao mesmo tempo que a 12: não têm arquivo em comum. As outras mexem no `index.html` ou nos mesmos estilos, e vão em sequência.
@@ -60,8 +62,8 @@ A 13 pode correr ao mesmo tempo que a 12: não têm arquivo em comum. As outras 
 Toda tarefa fecha com `npm test`, `npm run check` e `npm run test:build` verdes. As que mexem em movimento, estilo ou `index.html` trazem também `npm run fluidez`, a partir da tarefa 7, que cria o comando.
 
 ### 1 · Base do projeto e portões do CI
-- **Aceite:** tudo o que está em "Primeiro PR da construção" do `SPEC.md`; uma página mínima servida pelo `wrangler dev` com os cabeçalhos de `processo/seguranca.md`; cada meta que já se aplica falha com uma violação de propósito e passa sem ela.
-- **Arquivos:** configuração na raiz, `.github/workflows/ci.yml`, `scripts/piso.mjs`, `public/_headers`, `processo/DESENVOLVIMENTO.md`, `processo/aprovacoes.json`.
+- **Aceite:** tudo o que está em "Primeiro PR da construção" do `SPEC.md`; uma página mínima servida pelo `vite preview` com os cabeçalhos de `processo/seguranca.md`, lidos do `vercel.json`; cada meta que já se aplica falha com uma violação de propósito e passa sem ela.
+- **Arquivos:** configuração na raiz, `.github/workflows/ci.yml`, `scripts/piso.mjs`, `vercel.json`, `processo/DESENVOLVIMENTO.md`, `processo/aprovacoes.json`.
 - **Verificação:** as violações de propósito e o resultado de cada uma, no PR.
 
 ### 2 · Fontes, cores e estilo de base
@@ -140,9 +142,9 @@ Toda tarefa fecha com `npm test`, `npm run check` e `npm run test:build` verdes.
 - **Verificação:** teste das marcações. A prévia real no WhatsApp fica para depois de publicar.
 
 ### 17 · Comando de publicar
-- **Aceite:** `npm run publicar` recusa variável vazia ou de teste, mudança sem commit e commit fora da `origin/main`; constrói do zero; só então chama o Wrangler.
+- **Aceite:** o site final recusa variável vazia ou de teste; a demonstração usa sempre o número de teste e sai com `noindex`; os dois recusam mudança sem commit e commit fora da `origin/main`, e constroem do zero antes de chamar a Vercel.
 - **Arquivos:** `scripts/publicar.mjs` e o teste.
-- **Verificação:** o caso de abuso 4, com o Wrangler trocado por um de mentira. Nada é publicado nesta tarefa.
+- **Verificação:** o caso de abuso 4, com a Vercel CLI trocada por uma de mentira. Nada é publicado nesta tarefa.
 
 ## Conferências
 
@@ -150,7 +152,9 @@ Toda tarefa fecha com `npm test`, `npm run check` e `npm run test:build` verdes.
 - **B, depois da 10:** a pessoa vê o movimento no próprio celular. Se travar, para-se aqui e corrige-se antes de seguir.
 - **C, no fim:** a página comparada com as capturas, um celular de verdade, um leitor de tela e a mensagem mais longa abrindo no WhatsApp.
 
-Depois da C vêm a auditoria de segurança e a publicação. As duas têm custo ou efeito próprio, e cada uma pede a aprovação da pessoa.
+- **D, a demonstração:** a Lead publica com o aprovo da pessoa, confere os cabeçalhos no ar e entrega o endereço. Antes dela, a pessoa escolhe o plano da Vercel e entra na conta.
+
+Depois da D, a pessoa e o time dela trocam o que quiserem. O site final tem os dados reais, a auditoria de segurança e uma publicação própria, e cada passo pede a aprovação dela. As regras do projeto pedem a auditoria antes da primeira publicação: a Lead leva o custo à pessoa antes da D, e ela decide se faz ali ou só no site final.
 
 ## Riscos
 
@@ -159,7 +163,7 @@ Depois da C vêm a auditoria de segurança e a publicação. As duas têm custo 
 | Travar num celular comum | alto | Meta de fluidez desde a tarefa 7 e a conferência B num aparelho de verdade; a rede fica mais leve sozinha |
 | O código ficar diferente do aprovado | alto | Comparação com as capturas em cada PR de tela, e as conferências A e B |
 | Mensagem longa cortada pelo WhatsApp | médio | Teste em celular real. Se cortar, a Lead propõe um limite menor |
-| Os cases atrasarem | médio | A L2 pode começar já; as tarefas 12 a 17 não esperam a 11 |
+| Os cases atrasarem | baixo | São fictícios, e a Lead já pode escrevê-los; as tarefas 12 a 17 não esperam a 11 |
 | Metas do CI instáveis | médio | Mediana de três medidas, e a fluidez fora do CI |
 
 **Se algo der errado depois de integrar:** `git revert` do PR. Nada é publicado pelo merge.
