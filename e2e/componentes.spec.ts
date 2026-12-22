@@ -58,7 +58,11 @@ async function abrirAmostra(page: Page, tema: Tema) {
       novo('p', '', 'Texto de apoio.'),
     );
 
-    secao.append(primario, secundario, textual, desativado, secundarioDesativado, grupo);
+    const link = novo('a', 'botao', 'Fale com a Floway');
+    link.href = '#amostra';
+    link.dataset.amostra = 'link';
+
+    secao.append(primario, secundario, textual, desativado, secundarioDesativado, grupo, link);
     if (tema !== 'grafite') secao.append(cartao);
     document.querySelector('main')?.append(secao);
   }, tema);
@@ -66,6 +70,49 @@ async function abrirAmostra(page: Page, tema: Tema) {
 
 function amostra(page: Page, nome: string) {
   return page.locator(`[data-amostra="${nome}"]`);
+}
+
+/**
+ * O contraste do texto de cada botão ativo da amostra, medido pelas cores calculadas: o fundo do botão sobre os
+ * fundos de trás e, no hover, a camada da lâmina por cima. O axe não decide esse contraste, por causa da lâmina
+ * no ::before, e o devolve como incompleto. Devolve os botões abaixo de 4,5:1.
+ */
+function botoesAbaixoDe45(page: Page, estado: 'repouso' | 'hover') {
+  return page.evaluate((estado) => {
+    const canais = (cor: string) => {
+      const n = (cor.match(/[\d.]+/g) ?? []).map(Number);
+      const [r, g, b] = cor.startsWith('color(srgb') ? n.slice(0, 3).map((c) => c * 255) : n.slice(0, 3);
+      return { r, g, b, a: n[3] ?? 1 };
+    };
+    type Canais = ReturnType<typeof canais>;
+    const sobre = (cima: Canais, baixo: Canais): Canais => ({
+      r: cima.r * cima.a + baixo.r * (1 - cima.a),
+      g: cima.g * cima.a + baixo.g * (1 - cima.a),
+      b: cima.b * cima.a + baixo.b * (1 - cima.a),
+      a: 1,
+    });
+    const fundoDeTras = (el: Element | null): Canais => {
+      if (!el) return { r: 255, g: 255, b: 255, a: 1 };
+      const cor = canais(getComputedStyle(el).backgroundColor);
+      return cor.a === 1 ? cor : sobre(cor, fundoDeTras(el.parentElement));
+    };
+    const luz = ({ r, g, b }: Canais) => {
+      const l = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * l(r) + 0.7152 * l(g) + 0.0722 * l(b);
+    };
+    return [...document.querySelectorAll<HTMLElement>('[data-tema] .botao:not(:disabled)')]
+      .filter((b) => estado === 'repouso' || b.matches(':hover'))
+      .map((b) => {
+        let fundo = fundoDeTras(b);
+        const lamina = getComputedStyle(b, '::before');
+        if (estado === 'hover' && lamina.content !== 'none')
+          fundo = sobre(canais(lamina.backgroundColor), fundo);
+        const [claro, escuro] = [luz(fundo), luz(canais(getComputedStyle(b).color))].sort((x, y) => y - x);
+        return { nome: b.dataset.amostra, razao: (claro + 0.05) / (escuro + 0.05) };
+      })
+      .filter((m) => m.razao < 4.5)
+      .map((m) => `${m.nome} em ${estado}: ${m.razao.toFixed(2)}:1`);
+  }, estado);
 }
 
 function anelDoFocado(page: Page) {
@@ -244,7 +291,34 @@ for (const tema of ['papel', 'grafite', 'azul'] as const) {
     const graves = resultado.violations
       .filter((v) => v.impact === 'critical' || v.impact === 'serious')
       .map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+    // Contraste que o axe não decide só passa se for medido à parte (CONSTRAINTS.md, "Acessibilidade"):
+    // os botões são medidos no teste abaixo; qualquer outro elemento incompleto falha.
+    const incompletos = resultado.incomplete
+      .filter((v) => v.id === 'color-contrast')
+      .flatMap((v) => v.nodes.map((n) => n.target.join(' ')));
+    const semMedida = await page.evaluate(
+      (alvos) => alvos.filter((a) => !document.querySelector(a)?.closest('.botao')),
+      incompletos,
+    );
 
-    expect(graves).toEqual([]);
+    expect([...graves, ...semMedida.map((a) => `color-contrast incompleto, sem medida: ${a}`)]).toEqual([]);
+  });
+
+  test(`R-13: o texto dos botões passa de 4,5:1 em repouso e no hover, no tema ${tema}`, async ({ page }) => {
+    // Sem transição, o hover já está no estado final quando é medido.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await abrirAmostra(page, tema);
+    const abaixo = await botoesAbaixoDe45(page, 'repouso');
+
+    await amostra(page, 'primario').hover();
+    abaixo.push(...(await botoesAbaixoDe45(page, 'hover')));
+    await amostra(page, 'secundario').hover();
+    abaixo.push(...(await botoesAbaixoDe45(page, 'hover')));
+    await amostra(page, 'texto').hover();
+    abaixo.push(...(await botoesAbaixoDe45(page, 'hover')));
+    await amostra(page, 'link').hover();
+    abaixo.push(...(await botoesAbaixoDe45(page, 'hover')));
+
+    expect(abaixo).toEqual([]);
   });
 }
