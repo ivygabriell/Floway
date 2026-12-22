@@ -77,10 +77,12 @@ Use o ciclo do núcleo 01, só com o Agent Skills e a `security-audit` da Cloudf
 
 - Método: plugin `metodo` do Claude Code (a skill `metodo:consultar` dá o caminho do núcleo e dos modelos)
 
-- Testes: (preencha)
-- Tipos / lint: (preencha)
-- Build: (preencha)
-- Servidor local: (preencha)
+- Instalar: `npm ci` (o `.npmrc` desliga os scripts dos pacotes) e, uma vez por máquina, `npx playwright install chromium`
+- Testes: `npm test` (Vitest com a cobertura de `src/` e os testes de `scripts/`). Focado: `npx vitest run scripts/piso.test.ts`
+- Tipos / lint: `npm run check` (`tsc --noEmit` nos dois `tsconfig`, `biome ci --error-on-warnings` e o piso, `node scripts/piso.mjs`, que compara a branch com a `origin/main`)
+- Build: `npm run test:build` (`vite build`, Playwright com axe sobre o `vite preview`, `size-limit` e `lhci autorun`). Só construir: `npm run build`. Focado, depois do build: `npx playwright test e2e/cabecalhos.spec.ts`
+- Servidor local: `npm run dev`. A versão construída, com os cabeçalhos do `vercel.json`: `npm run preview`
+- Só no CI: `npm audit --audit-level=high` e `gitleaks git --redact --no-banner`, com o histórico completo
 
 ## Tarefas e sessões
 
