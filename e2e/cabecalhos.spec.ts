@@ -17,7 +17,8 @@ test('a página vem com a política de conteúdo de processo/seguranca.md', asyn
 test('a página vem com HSTS', async ({ request }) => {
   const resposta = await request.get('/');
 
-  expect(resposta.headers()['strict-transport-security']).toMatch(/^max-age=\d{8,}/);
+  // Sem includeSubDomains nem preload enquanto o domínio não for decidido.
+  expect(resposta.headers()['strict-transport-security']).toBe('max-age=63072000');
 });
 
 test('a página vem com nosniff', async ({ request }) => {
@@ -70,6 +71,24 @@ test('outro site não consegue abrir a página dentro de uma moldura', async ({ 
   await page.setContent(`<iframe src="${baseURL}/" title="moldura"></iframe>`, { waitUntil: 'load' });
 
   await expect(page.frameLocator('iframe').locator('h1')).toHaveCount(0);
+});
+
+test('o vercel.json tem uma regra só, para todas as páginas, com os cabeçalhos de processo/seguranca.md', () => {
+  const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
+
+  // Inteiro: uma segunda regra, um "has" que limita a outro host ou um valor a mais também quebram.
+  expect(vercel.headers).toEqual([
+    {
+      source: '/(.*)',
+      headers: [
+        { key: 'Content-Security-Policy', value: POLITICA },
+        { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'no-referrer' },
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+      ],
+    },
+  ]);
 });
 
 test('a Vercel não publica sozinha a cada push', () => {
