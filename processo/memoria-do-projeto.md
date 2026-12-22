@@ -29,7 +29,7 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-22: estrutura A, por problema: abertura, rotina, serviços, cases, conversa e rodapé. Descartadas: vitrine primeiro, um dia na clínica, conversa primeiro e várias páginas.
 - 2026-12-22: a página inicial aprovada é a "G com a rede": uma rede de luz azul atravessa a página inteira e as seções viram uma só, mais branca do que preta, com vidro. As seções de impacto são abertura, serviços, conversa e rodapé; as outras ficam limpas. Fica na página 10 do FigCraft.
 - 2026-12-22: no MVP, tudo menor, e a página sempre se anima a partir da rolagem.
-- 2026-12-22: a abertura segue o `orbit-cards-hero` (floodesign, 21st.dev), sem o avatar: a rede ocupa o centro, e os serviços giram em volta. 
+- 2026-12-22: a abertura segue o `orbit-cards-hero` (floodesign, 21st.dev), sem o avatar: a rede ocupa o centro, e os serviços giram em volta.
 - 2026-12-22: MVP aprovado, com duas condições: não travar, e efeitos limpos e minimalistas, porque o site já é muito chamativo. Vale para todo o código.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 

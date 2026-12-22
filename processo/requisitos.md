@@ -60,10 +60,10 @@ Site oficial da Floway, versão 1. Escritos pela Lead com o guia do Product, a p
 - **História:** como gestor(a), quero ver os problemas do meu dia a dia, para me reconhecer antes de ouvir sobre tecnologia.
 - **Regras de negócio:**
   - Três situações: confirmar consultas, responder mensagens e organizar a agenda.
-  - Cada uma mostra o antes e o que muda, sem citar tecnologia e sem número.
+  - Cada uma diz a tarefa e o que muda no dia, sem citar tecnologia e sem número.
 - **Casos de erro:** se uma ilustração não carregar, o texto da situação continua completo.
 - **Critérios de sucesso:**
-  - [ ] As três situações aparecem, cada uma com o problema e o que muda.
+  - [ ] As três situações aparecem, cada uma com a tarefa e o que muda.
   - [ ] Nenhuma usa palavra da lista "Evitamos" do design system.
   - [ ] Cada situação é entendida só pelo texto, sem a ilustração.
 - **Dependências:** R-01.
