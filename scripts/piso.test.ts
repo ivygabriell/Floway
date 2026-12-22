@@ -458,6 +458,26 @@ describe('piso: código pela metade', () => {
     expect(rodarPiso(dir).codigo).toBe(0);
   });
 
+  test('catch que repassa o erro é aceito', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      junto(
+        'export function ler(t: string) {\n',
+        '  try {\n',
+        '    return JSON.parse(t);\n',
+        '  } catch (erro) {\n',
+        "    throw new Error('JSON inválido', { cause: erro });\n",
+        '  }\n',
+        '}\n',
+      ),
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
   test('repassar o erro num .catch da promessa é aceito', () => {
     const dir = novoRepo();
     escrever(
@@ -1085,6 +1105,52 @@ describe('piso: arquivo binário', () => {
 describe('piso: telefone e e-mail no histórico da branch', () => {
   test('telefone que entra num commit e sai no seguinte é recusado', () => {
     const dir = novoRepo();
+    escrever(dir, 'index.html', `<p>${junto('(62) 9', '8765-4321')}</p>\n`);
+    commitar(dir, 'põe');
+    escrever(dir, 'index.html', '<p>sem contato</p>\n');
+    commitar(dir, 'tira');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toMatch(/\[telefone\] commit [0-9a-f]{7} index\.html:1/);
+  });
+
+  test('telefone posto na resolução de um merge e tirado no commit seguinte é recusado', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, 'a');
+    git(dir, 'checkout', '-q', 'main');
+    escrever(dir, 'src/b.ts', 'export const b = 2;\n');
+    commitar(dir, 'main andou');
+    git(dir, 'checkout', '-q', 'tarefa');
+    git(dir, 'merge', '-q', '--no-commit', '--no-ff', 'main');
+    escrever(dir, 'index.html', `<p>${junto('(62) 9', '8765-4321')}</p>\n`);
+    commitar(dir, 'merge da main');
+    escrever(dir, 'index.html', '<p>sem contato</p>\n');
+    commitar(dir, 'tira');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toMatch(/\[telefone\] commit [0-9a-f]{7} index\.html:1/);
+  });
+
+  test('merge limpo da main não acusa o que veio da main', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'export const a = 1;\n');
+    commitar(dir, 'a');
+    git(dir, 'checkout', '-q', 'main');
+    escrever(dir, 'LEIAME.md', `base\n${junto('(62) 9', '8765-4321')}\n`);
+    commitar(dir, 'main com um telefone que já é da main');
+    git(dir, 'checkout', '-q', 'tarefa');
+    git(dir, 'merge', '-q', '--no-edit', 'main');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('um .gitattributes com -diff não esconde o telefone que entrou num commit e saiu no seguinte', () => {
+    const dir = novoRepo({ '.gitattributes': '*.html -diff\n' });
     escrever(dir, 'index.html', `<p>${junto('(62) 9', '8765-4321')}</p>\n`);
     commitar(dir, 'põe');
     escrever(dir, 'index.html', '<p>sem contato</p>\n');

@@ -70,7 +70,9 @@ const soltos = listaSoltos
   })
   .join('\n');
 // Cada commit da branch, lido sozinho: a mensagem e o que ele mudou. Sem separador entre commits, porque
-// qualquer byte pode aparecer num binário ou numa mensagem. O diff de um merge sai vazio, como no --no-merges.
+// qualquer byte pode aparecer num binário ou numa mensagem. Num merge, o --remerge-diff mostra só o que a
+// resolução mudou além do merge automático: o que veio limpo da main não aparece, e o que foi posto à mão
+// no merge é conferido.
 const lista = git(['rev-list', `${mergeBase}..HEAD`]);
 if (lista === null) desistir('não consegui listar os commits da branch');
 const commits = lista
@@ -78,7 +80,7 @@ const commits = lista
   .filter(Boolean)
   .map((sha) => {
     const mensagem = git(['log', '-1', '--format=%B', sha]);
-    const patch = git(['diff-tree', '-p', '--root', '--no-commit-id', ...DIFF, sha]);
+    const patch = git(['diff-tree', '-p', '--root', '--remerge-diff', '--no-commit-id', ...DIFF, sha]);
     if (mensagem === null || patch === null) desistir(`não consegui ler o commit ${sha.slice(0, 7)}`);
     return { sha: sha.slice(0, 7), mensagem, patch };
   });
