@@ -21,7 +21,7 @@ Cloudflare Workers com arquivos estáticos, sem código no servidor.
 - Para sites novos, a própria Cloudflare indica o Workers em vez do Pages ([página do Pages](https://developers.cloudflare.com/pages/)).
 - O plano grátis aceita 20 mil arquivos de até 25 MB ([limites](https://developers.cloudflare.com/workers/platform/limits/)), muito acima do necessário.
 
-O Wrangler, a ferramenta da Cloudflare, fica instalado no projeto com versão fixa. Ele também serve o site nos testes, porque aplica o `_headers`, e o `vite preview` não. A publicação é um comando à parte (`wrangler deploy`). Integrar um PR não publica nada, e o `merge_publica` continua `false`.
+O Wrangler, a ferramenta da Cloudflare, fica instalado no projeto com versão fixa. Ele também serve o site nos testes, porque aplica o `_headers`, e o `vite preview` não. A publicação é um comando à parte (`npm run publicar`), que confere, constrói e só então chama o `wrangler deploy`. Integrar um PR não publica nada, e o `merge_publica` continua `false`.
 
 ## Alternativas consideradas
 

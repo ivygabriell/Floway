@@ -44,7 +44,7 @@ O site publicado não leva nenhuma dependência: todas acima são de desenvolvim
 | Tipos, estilo e piso de qualidade | `npm run check` |
 | Construir e testar no navegador | `npm run test:build` |
 | Medir a fluidez, no computador de quem constrói | `npm run fluidez` |
-| Gerar a versão para publicar, com o número real | `npm run build:publicar` |
+| Conferir, construir com o número real e publicar, só com a aprovação da pessoa | `npm run publicar` |
 
 O que cada um cobra está no [`CONSTRAINTS.md`](CONSTRAINTS.md).
 
@@ -72,7 +72,9 @@ scripts/                piso de qualidade e versão para publicar
 | `VITE_WHATSAPP` | número da Floway, em formato internacional, só dígitos | `5500000000000`, que não existe |
 | `VITE_SITE` | endereço do site, para o título e a imagem de compartilhamento | `https://exemplo.invalid` |
 
-O `build:publicar` recusa variável vazia ou com o valor de teste, mudança sem commit e commit que não está na `main`.
+O `VITE_EMAIL` é opcional: sem ele, o rodapé não mostra e-mail.
+
+O `npm run publicar` é o único caminho para publicar. Ele recusa variável obrigatória vazia ou com o valor de teste, mudança sem commit e commit que não está na `origin/main`. Depois constrói do zero e só então chama o Wrangler, para nunca subir o resultado de um teste.
 
 - **O texto mora no HTML.** O JavaScript anima e conduz a conversa, mas não escreve o conteúdo da página.
 - **`src/conversa/`:** `roteiro`, `estado`, `datas` e `mensagem` não conhecem a página. Só `vista.ts` toca na tela.
@@ -133,7 +135,7 @@ export function responder(atual: Respostas, passo: PassoDeTexto, texto: string):
 | Nível | O que prova | Onde |
 |---|---|---|
 | Lógica (Vitest) | Roteiro, limites, mudar resposta, dias que podem ser escolhidos, mensagem do WhatsApp, contas da rolagem | `src/**/*.test.ts` |
-| Scripts (Vitest) | `build:publicar` recusa o que deve recusar; o piso acha cada violação | `scripts/*.test.ts` |
+| Scripts (Vitest) | `publicar` recusa o que deve recusar, sem chegar a publicar; o piso acha cada violação | `scripts/*.test.ts` |
 | Navegador (Playwright) | Cada critério dos requisitos, em 390 × 844 e 1440 × 900, no Chromium; o caminho principal também em WebKit e Firefox; sem quebra nem rolagem lateral em 320, 768 e 1024 px e com zoom de 200% | `e2e/` |
 | Acessibilidade (axe) | A página parada em cada seção e cada estado da conversa | `e2e/` |
 | Contraste | O axe não decide o contraste sobre a rede, o degradê e o vidro. Ali o teste captura o fundo real de cada texto e faz a conta por pixel | `e2e/` |

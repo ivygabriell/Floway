@@ -25,7 +25,7 @@ Não há servidor, banco, login, cookie nem medição. A hospedagem recebe o end
 | Outro site → nossa página | Abrir o site dentro de uma moldura para enganar | `frame-ancestors 'none'`, no cabeçalho: não funciona em `<meta>` | Teste do cabeçalho, sobre o `wrangler dev` |
 | Pacotes de desenvolvimento → versão publicada | Pacote malicioso mudar o site | Nenhuma dependência no site publicado; versões fixas; `.npmrc` com `ignore-scripts=true`; auditoria no CI | `npm ci` com esse arquivo e `npm audit` no CI |
 | Repositório público | Telefone, e-mail ou chave publicados | Número só na hora de publicar; `.env*` fora do Git; busca no CI | `gitleaks git` em todo o histórico, para segredo; `scripts/piso.mjs`, para telefone e e-mail |
-| Computador de quem publica → hospedagem | Publicar algo que ninguém revisou, ou rodar um Wrangler desconhecido com a conta da pessoa | Wrangler com versão fixa no projeto; `build:publicar` só aceita commit da `main`, sem mudança solta | Teste do script |
+| Computador de quem publica → hospedagem | Publicar algo que ninguém revisou, ou rodar um Wrangler desconhecido com a conta da pessoa | Wrangler com versão fixa no projeto; `npm run publicar` confere, constrói e publica num passo só, e só aceita commit da `origin/main`, sem mudança solta | Teste do script |
 | Contas | Alguém trocar o site ou o número | Verificação em duas etapas nas três contas | A pessoa confirma antes de publicar |
 
 ## Cabeçalhos
@@ -42,7 +42,7 @@ Com `style-src 'self'`, o navegador bloqueia o atributo `style` no HTML e aceita
 1. Escrever `<img src=x onerror=...>` em cada campo: aparece como texto e nada executa.
 2. Escrever `&text=outra` ou `#` no nome: a mensagem chega inteira e o destino não muda.
 3. Colar 10 mil caracteres: o campo avisa o limite, não corta e não envia.
-4. Gerar a versão para publicar sem o número, com o número de teste ou de um commit fora da `main`: o comando falha.
+4. Publicar sem o número, com o número de teste ou de um commit fora da `origin/main`: o comando falha antes de construir.
 5. Abrir o site dentro de outro: o navegador recusa.
 
 ## Riscos aceitos

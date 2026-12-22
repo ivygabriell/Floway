@@ -38,7 +38,7 @@ Conferido por `node scripts/piso.mjs`, que compara a branch com a `main`, dentro
 
 **Lighthouse:** as metas valem na mediana (`aggregationMethod: 'median'`). O padrão da ferramenta é a melhor medida, que esconderia uma piora.
 
-**Como medir a fluidez:** Chrome com placa de vídeo, no modo sem janela, sobre a versão construída. Três trechos: abertura parada por 3 s; abertura inteira rolada em 2,5 s; da abertura ao fim em 8 s, sempre em velocidade constante. São três rodadas, um navegador por vez, com o computador sem outra tarefa pesada. Descartam-se os três primeiros quadros de cada trecho, e a meta vale na mediana das rodadas.
+**Como medir a fluidez:** Chrome com placa de vídeo, no modo sem janela, sobre a versão construída. Três trechos: abertura parada por 3 s; abertura inteira rolada em 2,5 s; da abertura ao fim em 8 s, sempre em velocidade constante. São três rodadas, um navegador por vez, com o computador sem outra tarefa pesada. Descartam-se os três primeiros quadros de cada trecho, e a meta vale na mediana das rodadas. É assim que se mede o "nenhum quadro" do R-10: uma rodada ruim sozinha costuma ser o computador, e duas são o site.
 
 **A fluidez não roda no CI**, porque a máquina dele não tem placa de vídeo e o número sairia errado. Todo PR que mexe em `src/movimento/`, em `src/estilo/` ou no `index.html` traz a medida, e a Lead repete antes de integrar.
 
