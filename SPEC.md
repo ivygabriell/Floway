@@ -77,7 +77,13 @@ O `VITE_EMAIL` é opcional: sem ele, o rodapé não mostra e-mail.
 O `npm run publicar` é o único caminho para publicar. Ele recusa mudança sem commit e commit que não está na `origin/main`, constrói do zero e só então envia. Há dois modos, e um não aceita os dados do outro:
 
 - **Site final:** recusa variável obrigatória vazia ou com o valor de teste.
-- **Demonstração:** usa sempre os valores de teste e acrescenta `noindex`, para o Google não guardar uma página provisória.
+- **Demonstração:** usa sempre o número de teste, com o endereço que a Vercel der, e acrescenta `noindex`, para o Google não guardar uma página provisória.
+
+- **O texto mora no HTML.** O JavaScript anima e conduz a conversa, mas não escreve o conteúdo da página.
+- **`src/conversa/`:** `roteiro`, `estado`, `datas` e `mensagem` não conhecem a página. Só `vista.ts` toca na tela.
+- **`src/movimento/contas.ts`** tem só as contas da rolagem, sem tocar na página.
+- **`src/movimento/rolagem.ts`** é o único que ouve a rolagem e agenda quadros. As outras partes recebem dele a posição.
+- **`tokens.css`** repete os valores de `processo/telas/tokens.json`, e um teste confere que são iguais.
 
 ### A demonstração
 
@@ -86,12 +92,6 @@ Por decisão da pessoa, em 2026-12-22, a primeira versão no ar é para o time d
 - Fictício é o contato e o conteúdo dos cases, que já levam a etiqueta "Conceito". Continua proibido inventar cliente, depoimento, número de resultado ou prêmio.
 - O número de teste não existe, para nenhuma mensagem chegar a um desconhecido. O WhatsApp avisa que ele é inválido, e isso é o esperado.
 - CNPJ, e-mail e Instagram não aparecem na demonstração: um dado falso ali poderia ser de outra pessoa.
-
-- **O texto mora no HTML.** O JavaScript anima e conduz a conversa, mas não escreve o conteúdo da página.
-- **`src/conversa/`:** `roteiro`, `estado`, `datas` e `mensagem` não conhecem a página. Só `vista.ts` toca na tela.
-- **`src/movimento/contas.ts`** tem só as contas da rolagem, sem tocar na página.
-- **`src/movimento/rolagem.ts`** é o único que ouve a rolagem e agenda quadros. As outras partes recebem dele a posição.
-- **`tokens.css`** repete os valores de `processo/telas/tokens.json`, e um teste confere que são iguais.
 
 ## Estilo do código
 
