@@ -1,0 +1,3 @@
+# Copie para .github/ISSUE_TEMPLATE/config.yml, ao lado do tarefa.yml e do bug.yml.
+# Desliga a issue em branco: toda issue usa o formulário de tarefa ou o de bug.
+blank_issues_enabled: false

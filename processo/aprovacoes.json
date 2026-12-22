@@ -1,0 +1,14 @@
+{
+  "versao": 2,
+  "merge_publica": false,
+  "pedem_aprovacao": ["autenticacao", "pagamentos", "dados", "segredos", "contrato", "regras"],
+  "areas_sensiveis": {
+    "autenticacao": ["**/auth/**", "**/autenticacao/**", "**/permissions/**", "**/permissoes/**"],
+    "pagamentos": ["**/payments/**", "**/pagamentos/**", "**/billing/**", "**/cobranca/**"],
+    "dados": ["**/migrations/**", "**/migracoes/**", "**/*.sql", "prisma/schema.prisma"],
+    "segredos": ["**/.env", "**/.env.*", "**/secrets/**", "**/*.pem", "**/*.key"],
+    "infraestrutura": [".github/workflows/**", "infra/**", "terraform/**", "**/Dockerfile", "**/docker-compose*.yml", "vercel.json", "netlify.toml", "fly.toml"],
+    "contrato": ["processo/contrato-api.md", "**/openapi.yaml", "**/openapi.json"],
+    "regras": ["processo/aprovacoes.json", "processo/hooks/**", "processo/scripts/politica-de-integracao.mjs", ".github/workflows/politica.yml", ".claude/settings.json", "CONSTRAINTS.md", "CLAUDE.md", "processo/DESENVOLVIMENTO.md", "processo/agentes/**", "processo/referencias/**"]
+  }
+}

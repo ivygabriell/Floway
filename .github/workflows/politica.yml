@@ -1,0 +1,36 @@
+# Copie para .github/workflows/politica.yml (decisão 027 do método).
+# Confere a trilha declarada no PR contra as áreas sensíveis de processo/aprovacoes.json.
+# Roda a política da BASE do PR: um PR não consegue afrouxar a própria checagem.
+# Torne o check "Política de integração" obrigatório na proteção da main quando ela estiver disponível.
+name: Política de integração
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: politica-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  politica:
+    name: Política de integração
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Conferir trilha e áreas sensíveis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: node processo/scripts/politica-de-integracao.mjs --pr "$PR" --resumo | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
