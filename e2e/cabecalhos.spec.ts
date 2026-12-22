@@ -1,0 +1,79 @@
+// Os cabeçalhos de processo/seguranca.md, servidos pelo `vite preview` a partir do vercel.json.
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+// Copiados de processo/seguranca.md, "Cabeçalhos". Mudar um deles é mudar a política de segurança.
+const POLITICA =
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; " +
+  "connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
+  "require-trusted-types-for 'script'; trusted-types 'none'";
+
+test('a página vem com a política de conteúdo de processo/seguranca.md', async ({ request }) => {
+  const resposta = await request.get('/');
+
+  expect(resposta.headers()['content-security-policy']).toBe(POLITICA);
+});
+
+test('a página vem com HSTS', async ({ request }) => {
+  const resposta = await request.get('/');
+
+  expect(resposta.headers()['strict-transport-security']).toMatch(/^max-age=\d{8,}/);
+});
+
+test('a página vem com nosniff', async ({ request }) => {
+  const resposta = await request.get('/');
+
+  expect(resposta.headers()['x-content-type-options']).toBe('nosniff');
+});
+
+test('a página não manda o endereço de origem para fora', async ({ request }) => {
+  const resposta = await request.get('/');
+
+  expect(resposta.headers()['referrer-policy']).toBe('no-referrer');
+});
+
+test('a página desliga câmera, microfone e localização', async ({ request }) => {
+  const resposta = await request.get('/');
+
+  expect(resposta.headers()['permissions-policy']).toBe('camera=(), microphone=(), geolocation=()');
+});
+
+test('o JavaScript da página também vem com a política de conteúdo', async ({ page, request }) => {
+  await page.goto('/');
+  const script = await page.locator('script[type="module"]').getAttribute('src');
+
+  const resposta = await request.get(script ?? '');
+
+  expect(resposta.headers()['content-security-policy']).toBe(POLITICA);
+});
+
+test('a página carrega sem nenhuma violação da política de conteúdo', async ({ page }) => {
+  const violacoes: string[] = [];
+  page.on('console', (mensagem) => {
+    if (mensagem.type() === 'error') violacoes.push(mensagem.text());
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      console.error(`violação: ${e.violatedDirective}`);
+    });
+  });
+
+  await page.goto('/');
+  await page.waitForLoadState('load');
+
+  expect(violacoes).toEqual([]);
+  await expect(page.locator('html')).toHaveAttribute('data-js', 'ligado');
+});
+
+test('outro site não consegue abrir a página dentro de uma moldura', async ({ page, baseURL }) => {
+  // O `load` da página de fora só chega depois que a moldura terminou de carregar ou foi recusada.
+  await page.setContent(`<iframe src="${baseURL}/" title="moldura"></iframe>`, { waitUntil: 'load' });
+
+  await expect(page.frameLocator('iframe').locator('h1')).toHaveCount(0);
+});
+
+test('a Vercel não publica sozinha a cada push', () => {
+  const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
+
+  expect(vercel.git.deploymentEnabled).toBe(false);
+});

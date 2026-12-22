@@ -11,7 +11,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run --coverage",
-    "check": "tsc --noEmit && biome ci --error-on-warnings && node scripts/piso.mjs",
+    "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && biome ci --error-on-warnings && node scripts/piso.mjs",
     "test:build": "vite build && playwright test && size-limit && lhci autorun"
   },
   "devDependencies": {
