@@ -190,21 +190,39 @@ test('o botão primário no fundo azul fica papel, com texto azul', async ({ pag
   await expect(botao).toHaveCSS('color', 'rgb(0, 47, 167)');
 });
 
-test('o botão secundário tem contorno de 2 px na cor do texto e fundo transparente', async ({ page }) => {
+// "Ver os cases" na abertura (R-01-abertura-inicio): sem destaque, papel a 80% e contorno de 1 px.
+test('o botão secundário tem contorno de 1 px na borda de controle e fundo papel a 80%', async ({ page }) => {
   await abrirAmostra(page, 'papel');
   const botao = amostra(page, 'secundario');
 
   await expect(botao).toHaveCSS('height', '44px');
-  await expect(botao).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(botao).toHaveCSS('box-shadow', 'rgb(18, 18, 18) 0px 0px 0px 2px inset');
+  await expect(botao).toHaveCSS('color', 'rgb(18, 18, 18)');
+  await expect(botao).toHaveCSS('background-color', /^color\(srgb 0\.96\d* 0\.96\d* 0\.96\d* \/ 0\.8\)$/);
+  await expect(botao).toHaveCSS('box-shadow', 'rgb(120, 120, 120) 0px 0px 0px 1px inset');
 });
 
-test('o botão de texto tem 44 px de alvo e a cor do acento', async ({ page }) => {
+test('o botão secundário fica cheio de grafite no hover, com texto papel', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await abrirAmostra(page, 'papel');
+  const botao = amostra(page, 'secundario');
+
+  await botao.hover();
+
+  await expect(botao).toHaveCSS('color', 'rgb(247, 247, 245)');
+  expect(await botao.evaluate((b) => getComputedStyle(b, '::before').backgroundColor)).toBe(
+    'rgb(18, 18, 18)',
+  );
+});
+
+// "Mudar resposta" e "Copiar mensagem" (R-06-conversa-pergunta e R-08-conversa-resumo).
+test('o botão de texto é azul, de 14 px, sempre sublinhado, com 28 px de alvo', async ({ page }) => {
   await abrirAmostra(page, 'papel');
   const botao = amostra(page, 'texto');
 
-  await expect(botao).toHaveCSS('height', '44px');
+  await expect(botao).toHaveCSS('height', '28px');
+  await expect(botao).toHaveCSS('font-size', '14px');
   await expect(botao).toHaveCSS('color', 'rgb(0, 47, 167)');
+  await expect(botao).toHaveCSS('text-decoration-line', 'underline');
 });
 
 test('o botão desativado fica em névoa, com texto cinza', async ({ page }) => {
@@ -220,7 +238,7 @@ test('o botão secundário desativado continua visível no fundo escuro, em cinz
   const botao = amostra(page, 'secundario-desativado');
 
   await expect(botao).toHaveCSS('color', 'rgb(120, 120, 120)');
-  await expect(botao).toHaveCSS('box-shadow', 'rgb(120, 120, 120) 0px 0px 0px 2px inset');
+  await expect(botao).toHaveCSS('box-shadow', 'rgb(120, 120, 120) 0px 0px 0px 1px inset');
 });
 
 test('com movimento reduzido, o hover e o toque do botão trocam direto', async ({ page }) => {
@@ -230,13 +248,23 @@ test('com movimento reduzido, o hover e o toque do botão trocam direto', async 
   await expect(amostra(page, 'primario')).toHaveCSS('transition-duration', '0s');
 });
 
-test('o chip tem 44 px e borda de controle', async ({ page }) => {
+// Os chips da conversa (R-06-conversa-pergunta): contorno de 1 px na cor do texto, 2 px no hover.
+test('o chip tem 44 px e contorno de 1 px na cor do texto', async ({ page }) => {
   await abrirAmostra(page, 'papel');
   const chip = amostra(page, 'chip Automações');
 
   await expect(chip).toHaveCSS('height', '44px');
   await expect(chip).toHaveCSS('border-radius', '1000px');
-  await expect(chip).toHaveCSS('box-shadow', 'rgb(120, 120, 120) 0px 0px 0px 1px inset');
+  await expect(chip).toHaveCSS('box-shadow', 'rgb(18, 18, 18) 0px 0px 0px 1px inset');
+});
+
+test('o chip ganha contorno de 2 px no hover', async ({ page }) => {
+  await abrirAmostra(page, 'papel');
+  const chip = amostra(page, 'chip Automações');
+
+  await chip.hover();
+
+  await expect(chip).toHaveCSS('box-shadow', 'rgb(18, 18, 18) 0px 0px 0px 2px inset');
 });
 
 test('o chip escolhido fica azul e ganha a marca de conferência', async ({ page }) => {
@@ -265,6 +293,18 @@ test('o cartão de vidro é papel a 62%, com desfoque de 16 px e raio de 20 px',
   await expect(cartao).toHaveCSS('background-color', 'rgba(247, 247, 245, 0.62)');
   await expect(cartao).toHaveCSS('backdrop-filter', 'blur(16px)');
   await expect(cartao).toHaveCSS('border-radius', '20px');
+});
+
+// Os cartões da rotina (R-02-rotina-padrao): só o contorno de dentro e o de fora, sem sombra.
+test('o cartão de vidro não tem sombra, só o contorno de fora', async ({ page }) => {
+  await abrirAmostra(page, 'papel');
+  const cartao = amostra(page, 'vidro');
+
+  await expect(cartao).toHaveCSS('box-shadow', /^color\(srgb 0 0\.18\d* 0\.65\d* \/ 0\.1\) 0px 0px 0px 1px$/);
+  await expect(cartao).toHaveCSS(
+    'border-top',
+    /^1px solid color\(srgb 0\.96\d* 0\.96\d* 0\.96\d* \/ 0\.95\)$/,
+  );
 });
 
 test('com menos transparência, o cartão de vidro vira papel sólido', async ({ page }) => {

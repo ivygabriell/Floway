@@ -127,9 +127,10 @@ h4 {
   outline-offset: 2px;
 }
 
-/* Botão: Primário (.botao), Secundário (.botao.secundario) e Texto (.botao.texto). Altura de 44 px e
-   texto de 15 px, da página inicial. No hover, a cor nova entra da esquerda como uma lâmina: uma camada que
-   cresce com transform, sem mexer no texto nem no tamanho. */
+/* Botão: Primário (.botao), Secundário (.botao.secundario) e Texto (.botao.texto), como nas telas da página
+   inicial (R-01, R-06 e R-08). Altura de 44 px e texto de 15 px. No hover, a cor nova entra da esquerda como
+   uma lâmina: uma camada que cresce com transform, sem mexer no texto nem no tamanho. A cor do texto troca
+   junto, porque o desenho pede o botão cheio no hover. */
 .botao {
   position: relative;
   isolation: isolate;
@@ -171,10 +172,11 @@ h4 {
   transform: scale(0.97);
 }
 
+/* "Ver os cases", sem destaque: o fundo da página a 80%, contorno de 1 px e cheio no hover. */
 .botao.secundario {
-  background-color: transparent;
+  background-color: color-mix(in srgb, var(--fundo-pagina) 80%, transparent);
   color: var(--texto-principal);
-  box-shadow: inset 0 0 0 var(--traco-medio) var(--texto-principal);
+  box-shadow: inset 0 0 0 var(--traco-fino) var(--borda-controle);
 }
 
 .botao.secundario::before {
@@ -185,18 +187,20 @@ h4 {
   color: var(--fundo-pagina);
 }
 
+/* "Mudar resposta" e "Copiar mensagem": sempre sublinhado, 14 px, no peso do texto em volta, com 28 px de
+   alvo (acima dos 24 px do critério 2.5.8). */
 .botao.texto {
-  padding: 0 var(--espaco-1);
+  min-height: 28px;
+  padding: 0 6px;
   background-color: transparent;
   color: var(--acento);
+  font-size: 0.875rem;
+  font-weight: inherit;
+  text-decoration: underline;
 }
 
 .botao.texto::before {
   content: none;
-}
-
-.botao.texto:hover {
-  text-decoration: underline;
 }
 
 /* Desativado só quando nada pode ser feito. */
@@ -214,7 +218,7 @@ h4 {
 .botao.secundario[aria-disabled="true"] {
   background-color: transparent;
   color: var(--texto-suave);
-  box-shadow: inset 0 0 0 var(--traco-medio) var(--texto-suave);
+  box-shadow: inset 0 0 0 var(--traco-fino) var(--texto-suave);
 }
 
 .botao.texto:disabled,
@@ -230,8 +234,8 @@ h4 {
 }
 
 /* Chip: resposta de tocar, um <label> com o checkbox ou o radio nativo dentro, num <fieldset>. 44 px de
-   altura e 8 px entre os chips. O escolhido ganha o fundo e a marca de conferência, para não depender só da
-   cor. */
+   altura, contorno de 1 px na cor do texto e 2 px no hover (R-06), 8 px entre os chips. O escolhido ganha o
+   fundo e a marca de conferência, para não depender só da cor. */
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -246,7 +250,7 @@ h4 {
   min-height: var(--pagina-altura-chip);
   padding: 0 var(--espaco-4);
   border-radius: var(--raio-pilula);
-  box-shadow: inset 0 0 0 var(--traco-fino) var(--borda-controle);
+  box-shadow: inset 0 0 0 var(--traco-fino) var(--texto-principal);
   font: 400 0.9375rem / 1.5 var(--fonte-texto);
   cursor: pointer;
 }
@@ -290,7 +294,7 @@ h4 {
 }
 
 /* Cartão de vidro, uma camada só: papel a 62%, desfoque de 16 px, raio de 20 px, contorno de 1 px em
-   papel a 95% e, por fora, azul a 10%. Ele é papel: num fundo de outro tema, leva data-tema="papel".
+   papel a 95% e, por fora, azul a 10%, sem sombra (R-02). Ele é papel: num fundo de outro tema, leva data-tema="papel".
    Só sobre fundo claro ou azul: sobre grafite, o rótulo azul dentro dele fica em 4,1:1. */
 .vidro {
   padding: var(--espaco-6);
@@ -299,9 +303,7 @@ h4 {
   background-color: var(--pagina-vidro-cartao);
   -webkit-backdrop-filter: blur(var(--pagina-desfoque-cartao));
   backdrop-filter: blur(var(--pagina-desfoque-cartao));
-  box-shadow:
-    0 0 0 var(--traco-fino) color-mix(in srgb, var(--cor-azul) 10%, transparent),
-    var(--sombra-painel);
+  box-shadow: 0 0 0 var(--traco-fino) color-mix(in srgb, var(--cor-azul) 10%, transparent);
 }
 
 /* Sem desfoque no navegador, ou com menos transparência pedida, o cartão vira papel sólido. */
