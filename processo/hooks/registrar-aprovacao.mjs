@@ -17,14 +17,20 @@ const linhasDe = (t) => pontas(t).split(/\r?\n/).map(pontas).filter(Boolean);
 
 // A forma normalizada (NFKC, sem caracteres invisíveis) só decide se vale avisar; nunca registra.
 const normal = texto.normalize('NFKC').replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
-// Filtro largo de propósito: a frase quase certa ("aprovo#N", "aprovo o PR #N", "aprovo PR N") também recebe o aviso.
-if (!/\baprovo\s*(?:o\s+)?(?:pr\s*)?#?\s*\d+/i.test(normal)) process.exit(0);
+// O aviso: a palavra, até 30 caracteres da mesma linha sem dígito, e então # com número ou "PR" com número.
+// Pega "aprovo#N", "aprovo: #N", "aprovo este PR #N", "aprovo **#N**" e "aprovo o PR N"; deixa calado "aprovo 2 cases".
+// As repetições têm limite, para o tempo crescer só com o tamanho da mensagem.
+if (!/\baprovo\b[^\d\n]{0,30}(?:#[ \t]{0,5}\d|\bpr[ \t]{0,5}\d)/i.test(normal)) process.exit(0);
 
 const FORMA = 'A forma certa é a palavra aprovo, um espaço e #N (o número do PR, com espaço antes do #), sozinha numa mensagem, sem mais nada.';
 function recusar(motivo) {
   process.stdout.write(`Não registrei a aprovação: ${motivo} ${FORMA} Peça à pessoa que escreva a frase sozinha numa mensagem.\n`);
   process.exit(0);
 }
+// A frase sozinha cabe com folga em 2.000 caracteres. Acima disso, nunca registra, e o texto longo
+// não passa pelas expressões das pontas e das linhas, cujo tempo cresceria com o quadrado do tamanho.
+const LIMITE = 2_000;
+if (texto.length > LIMITE) recusar(`a mensagem tem mais de ${LIMITE} caracteres, e a frase só vale sozinha.`);
 const linhas = linhasDe(texto);
 if (!linhas.every((l) => FRASE.test(l))) {
   if (linhasDe(normal).every((l) => FRASE.test(l)))
