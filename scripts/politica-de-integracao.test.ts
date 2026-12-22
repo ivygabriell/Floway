@@ -192,3 +192,20 @@ describe('o trabalho normal continua passando', () => {
     expect(r.codigo).toBe(0);
   });
 });
+
+describe('as configurações do PostCSS e da Vercel são protegidas', () => {
+  test('mexer no .postcssrc.json toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: '.postcssrc.json', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['.postcssrc.json']);
+  });
+
+  test('mexer no .postcssrc sem extensão toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: '.postcssrc', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['.postcssrc']);
+  });
+
+  test('mexer no .vercelignore toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: '.vercelignore', status: 'modified' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['.vercelignore']);
+  });
+});
