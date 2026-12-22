@@ -7,11 +7,20 @@ import { globSync } from 'node:fs';
 
 const entradas = [
   { name: 'CSS', path: 'dist/**/*.css', limit: '12 kB', gzip: true },
-  { name: 'Fontes', path: 'dist/**/*.woff2', limit: '80 kB', brotli: false },
+  {
+    name: 'Fontes',
+    path: ['dist/**/*.woff2', 'dist/**/*.woff', 'dist/**/*.ttf', 'dist/**/*.otf'],
+    limit: '80 kB',
+    brotli: false,
+  },
 ];
 
-for (const e of entradas)
-  if (globSync(e.path).length === 0)
-    console.warn(`size-limit: entrada "${e.name}" PULADA, nenhum arquivo em ${e.path}. Ela ainda não prova nada.`);
+for (const e of entradas) {
+  const caminhos = [e.path].flat();
+  if (caminhos.every((c) => globSync(c).length === 0))
+    console.warn(
+      `size-limit: entrada "${e.name}" PULADA, nenhum arquivo em ${caminhos.join(', ')}. Ela ainda não prova nada.`,
+    );
+}
 
 export default entradas;
