@@ -8,7 +8,7 @@ type: project
 
 Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca e-mail, telefone, token, chave ou senha: o repositório é público.
 
-**Estado (2026-12-21):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. Ainda não há requisitos, telas, spec nem código.
+**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade e Design System aprovados e registrados em `processo/telas/`. A página inicial e o MVP dela estão aprovados. Os requisitos também, desde 2026-12-22. A spec é a próxima etapa. Ainda não há código no repositório.
 
 ## Entendimento confirmado pela pessoa
 
@@ -26,6 +26,13 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-21: o logo é o F oficial, em duas lâminas, e a geometria não muda. As fontes são Funnel Display, Funnel Sans e Geist Mono. O azul pode ser fundo de seção.
 - 2026-12-21: identidade e Design System aprovados como estão no FigCraft, inclusive o movimento da folha 06.
 - 2026-12-21: a demonstração de movimento no navegador (página contínua com o cartão das 14h) foi recusada, sem o motivo. Não reaproveitar.
+- 2026-12-22: estrutura A, por problema: abertura, rotina, serviços, cases, conversa e rodapé. Descartadas: vitrine primeiro, um dia na clínica, conversa primeiro e várias páginas.
+- 2026-12-22: a página inicial aprovada é a "G com a rede": uma rede de luz azul atravessa a página inteira e as seções viram uma só, mais branca do que preta, com vidro. As seções de impacto são abertura, serviços, conversa e rodapé; as outras ficam limpas. Fica na página 10 do FigCraft.
+- 2026-12-22: no MVP, tudo menor, e a página sempre se anima a partir da rolagem.
+- 2026-12-22: a abertura segue o `orbit-cards-hero` (floodesign, 21st.dev), sem o avatar: a rede ocupa o centro, e os serviços giram em volta.
+- 2026-12-22: MVP aprovado, com duas condições: não travar, e efeitos limpos e minimalistas, porque o site já é muito chamativo. Vale para todo o código.
+- 2026-12-22: a variação com a rede só no final, que a pessoa pediu para comparar, foi descartada por ela. Segue a página aprovada, com a rede inteira.
+- 2026-12-22: requisitos aprovados, com os pesos e a ordem de `processo/requisitos.md`. As páginas dos cases ficam para a próxima versão, e o calendário vai de segunda a sexta, até 60 dias à frente.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 
 ## Como a pessoa trabalha
@@ -35,13 +42,14 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 
 ## Pendências
 
-- Requisitos: a próxima etapa.
+- MVP aprovado: `mvp/index.html`, na pasta `Floway` do FigCraft. É a referência de comportamento; o código entra no repositório depois da spec e do plano. A fluidez foi medida só no computador, com um celular simulado: falta um celular de verdade e o leitor de tela.
 - Trocar Penpot por FigCraft na linha `Telas:` do `processo/DESENVOLVIMENTO.md` e nos harnesses. É regra do projeto: pede a aprovação da pessoa.
-- Altura do cabeçalho rolado no desktop: ver o fim do `processo/telas/design-system.md`.
-- A decidir com a pessoa: temas dos cases, quem escreve os textos, rodapé e prazo de resposta prometido.
+- A decidir com a pessoa: as perguntas do fim do `processo/requisitos.md`.
 
 ## Tarefas
 
 | Tarefa | Trilha | Sessão | Retrabalho |
 |---|---|---|---|
+| MVP da página inicial | Protótipo, fora do repositório | Lead | Aprovado depois de duas voltas: tamanho e abertura. Travava no celular simulado por recalcular o estilo da página inteira a cada quadro |
+| Registro das telas | Básico | Lead | Nenhum |
 | Registro da identidade | Básico | Lead | A demonstração de movimento foi feita e recusada |
