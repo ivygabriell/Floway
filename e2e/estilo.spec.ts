@@ -116,7 +116,10 @@ test('o rótulo sai na Geist Mono', async ({ page }) => {
   expect(await fontesUsadas(page, '.rotulo')).toEqual(['Geist Mono, do site']);
 });
 
-test('a fonte que chega atrasada não empurra a página', async ({ page }) => {
+test('a fonte que chega atrasada não empurra a página, com títulos do tamanho dos reais, em 390 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/fontes/*.woff2', async (rota) => {
     await new Promise((pronto) => setTimeout(pronto, 1_500));
     await rota.continue();
@@ -129,11 +132,48 @@ test('a fonte que chega atrasada não empurra a página', async ({ page }) => {
     }).observe({ type: 'layout-shift', buffered: true });
   });
 
-  await page.goto('/');
+  // Antes de a fonte chegar, a página ganha os textos aprovados da abertura, da rotina e dos serviços, mais
+  // altos que a tela, na fonte de reserva: o salto pesa pela parte da tela que se move.
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async () => {
+    const novo = (tag: string, texto: string, classe = '') => {
+      const el = document.createElement(tag);
+      el.className = classe;
+      el.textContent = texto;
+      return el;
+    };
+    document
+      .querySelector('main')
+      ?.replaceChildren(
+        novo('h1', 'Sua clínica, em fluxo.'),
+        novo('p', 'Sistemas, automações, apps e sites para estética e odontologia.'),
+        novo('p', 'A rotina da clínica', 'rotulo'),
+        novo('h2', 'A recepção faz muita coisa que ninguém vê.'),
+        novo('h3', 'Confirmar consultas'),
+        novo('p', 'O lembrete sai na véspera, e a agenda mostra quem confirmou.'),
+        novo('h3', 'Responder mensagens'),
+        novo('p', 'O que se repete já tem resposta. O que é delicado chega a você.'),
+        novo('h3', 'Organizar a agenda'),
+        novo('p', 'Uma agenda só, igual para a recepção e para quem atende.'),
+        novo('p', 'O que a Floway faz', 'rotulo'),
+        novo('h3', 'Automações'),
+        novo('p', 'Lembrete, confirmação e retorno saem sozinhos, na hora certa.'),
+        novo('h3', 'Sistemas Web'),
+        novo('p', 'Agenda, fichas e retornos no mesmo lugar.'),
+        novo('h3', 'Apps mobile'),
+        novo('p', 'A consulta no celular de quem vem.'),
+        novo('h3', 'SaaS'),
+        novo('p', 'Um sistema por assinatura, sem instalar nada.'),
+      );
+    await new Promise((pronto) => requestAnimationFrame(() => requestAnimationFrame(pronto)));
+    (window as unknown as { salto: number }).salto = 0;
+  });
+  const antes = await page.evaluate(() => document.fonts.check('16px "Funnel Sans"'));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
   const salto = await page.evaluate(() => (window as unknown as { salto: number }).salto);
 
-  // A meta de CLS do CONSTRAINTS.md.
+  // A fonte ainda não tinha chegado quando o texto foi montado; a meta de CLS é a do CONSTRAINTS.md.
+  expect(antes).toBe(false);
   expect(salto).toBeLessThanOrEqual(0.05);
 });
