@@ -1,0 +1,470 @@
+// Testes do piso de qualidade (CONSTRAINTS.md, "Piso, sempre").
+// Cada teste monta um repositório Git descartável, com a main e uma branch, e roda o script como o CI roda.
+//
+// Os exemplos de violação são montados em partes, como `junto('@ts', '-ignore')`: escritos inteiros,
+// fariam o próprio piso recusar este arquivo quando ele entra numa branch.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { afterEach, describe, expect, test } from 'vitest';
+
+const PISO = resolve(import.meta.dirname, 'piso.mjs');
+const junto = (...partes: string[]) => partes.join('');
+
+const CONSTRAINTS = `# Metas de qualidade
+
+## Piso, sempre
+
+- Sem comentário que cala uma checagem.
+
+| Assunto | Meta | Por que esse número | Comando | Onde roda |
+|---|---|---|---|---|
+| Cobertura da lógica | 80% das linhas e dos desvios de \`src/\`; 95% em \`src/conversa/\` | a conversa é lógica pura | \`vitest\` | CI |
+| Contraste | 4,5:1, ou 3:1 a partir de 24 px | é o critério do R-10 | \`playwright test\` | CI |
+| Peso do JavaScript | até 30 KB em gzip | o MVP tem 14 KB | \`size-limit\` | CI |
+| Fluidez no celular simulado | 50 quadros por segundo ou mais em cada trecho | o MVP fez 60 | \`npm run fluidez\` | local |
+
+## Exceções
+
+| ID | Meta | Onde | Motivo | Responsável | Vence em |
+|---|---|---|---|---|---|
+| E1 | Dependências | \`ferramentas/vercel/\` | falhas conhecidas | Lead | 2027-03-22 |
+
+Uma exceção dura no máximo 90 dias.
+`;
+
+const repos: string[] = [];
+afterEach(() => {
+  for (const r of repos.splice(0)) rmSync(r, { recursive: true, force: true });
+});
+
+function git(dir: string, ...args: string[]) {
+  execFileSync('git', args, { cwd: dir, stdio: 'pipe' });
+}
+
+function escrever(dir: string, arquivo: string, texto: string) {
+  mkdirSync(dirname(join(dir, arquivo)), { recursive: true });
+  writeFileSync(join(dir, arquivo), texto);
+}
+
+/** Um repositório com a `main` já com estes arquivos e uma branch `tarefa` aberta a partir dela. */
+function novoRepo(arquivos: Record<string, string> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'piso-'));
+  repos.push(dir);
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.name', 'Teste');
+  git(dir, 'config', 'user.email', junto('teste', '@', 'exemplo.invalid'));
+  git(dir, 'config', 'commit.gpgsign', 'false');
+  escrever(dir, 'LEIAME.md', 'base\n');
+  for (const [arquivo, texto] of Object.entries(arquivos)) escrever(dir, arquivo, texto);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'base');
+  git(dir, 'checkout', '-q', '-b', 'tarefa');
+  return dir;
+}
+
+function commitar(dir: string, mensagem: string) {
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', mensagem);
+}
+
+function rodarPiso(dir: string, base = 'main') {
+  const r = spawnSync(process.execPath, [PISO, '--base', base], { cwd: dir, encoding: 'utf8' });
+  return { codigo: r.status, saida: `${r.stdout}${r.stderr}` };
+}
+
+describe('piso: o que passa', () => {
+  test('mudança limpa passa com código 0', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/soma.ts', 'export const soma = (a: number, b: number) => a + b;\n');
+    commitar(dir, 'soma');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(0);
+    expect(r.saida).toContain('limpo');
+  });
+
+  test('o número de teste do SPEC.md é aceito', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/config.test.ts', "const NUMERO = '5500000000000';\n");
+    commitar(dir, 'número de teste');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('violação que já estava na main não conta', () => {
+    const dir = novoRepo({ 'src/velho.ts': `// ${junto('TO', 'DO')}: antigo\n` });
+    escrever(dir, 'src/novo.ts', 'export const novo = 1;\n');
+    commitar(dir, 'novo');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+});
+
+describe('piso: quando não consegue conferir, falha com código 2', () => {
+  test('sem a main no clone', () => {
+    const dir = novoRepo();
+
+    const r = rodarPiso(dir, 'origin/main');
+
+    expect(r.codigo).toBe(2);
+    expect(r.saida).toContain('origin/main');
+  });
+
+  test('fora de um repositório Git', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'piso-sem-git-'));
+    repos.push(dir);
+
+    expect(rodarPiso(dir).codigo).toBe(2);
+  });
+});
+
+describe('piso: comentário que cala uma checagem', () => {
+  test.each([
+    ['ignorar do TypeScript', junto('// @ts', '-ignore')],
+    ['erro esperado do TypeScript', junto('// @ts', '-expect-error')],
+    ['ignorar do Biome', junto('// biome', '-ignore lint/style: motivo')],
+    ['ignorar da cobertura', junto('/* v8', ' ignore next */')],
+    ['liberar do gitleaks', junto("const k = 'x'; // gitleaks", ':allow')],
+  ])('%s é recusado, com arquivo e linha', (_nome, linha) => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', `export const a = 1;\n${linha}\n`);
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[checagem-calada] src/a.ts:2');
+  });
+
+  test('arquivo novo ainda sem commit também é conferido', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/solto.ts', `${junto('// @ts', '-ignore')}\nexport const b = 2;\n`);
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[checagem-calada] src/solto.ts:1');
+  });
+});
+
+describe('piso: código pela metade', () => {
+  test('função de uma linha que só lança erro', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      junto('export function fazer() { ', "throw new Error('não implementado'); }\n"),
+    );
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:1');
+  });
+
+  test('função de várias linhas cujo corpo é só lançar erro', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', "export function fazer(): number {\n  throw new Error('depois');\n}\n");
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:2');
+  });
+
+  test('lançar erro no meio de uma função de verdade é aceito', () => {
+    const dir = novoRepo();
+    escrever(
+      dir,
+      'src/a.ts',
+      "export function dividir(a: number, b: number) {\n  if (b === 0) throw new Error('divisão por zero');\n  return a / b;\n}\n",
+    );
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('catch vazio numa linha', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', junto('try {\n  JSON.parse("x");\n} catch {', '}\n'));
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:3');
+  });
+
+  test('catch vazio em duas linhas', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', 'try {\n  JSON.parse("x");\n} catch (erro) {\n}\n');
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:3');
+  });
+
+  test('marca de tarefa pendente no lugar do código', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', `export const a = 1;\n// ${junto('TO', 'DO')}: terminar\n`);
+    commitar(dir, 'a');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[codigo-pela-metade] src/a.ts:2');
+  });
+});
+
+describe('piso: teste pulado, apagado ou esvaziado', () => {
+  const TESTE =
+    "import { expect, test } from 'vitest';\n\ntest('soma', () => {\n  expect(1 + 1).toBe(2);\n});\n";
+
+  test('teste pulado sem motivo no commit é recusado', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+    commitar(dir, 'pula o teste');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[teste-pulado] src/a.test.ts:3');
+  });
+
+  test('teste pulado com o motivo no commit é aceito', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".skip('soma'")));
+    commitar(dir, 'pula o teste\n\nMotivo-do-teste: o serviço de fora saiu do ar, issue #99');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('rodar um teste só também é recusado, porque pula os outros', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace("test('soma'", junto('test', ".only('soma'")));
+    commitar(dir, 'só este');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[teste-pulado] src/a.test.ts:3');
+  });
+
+  test('arquivo de teste apagado sem motivo é recusado', () => {
+    const dir = novoRepo({ 'e2e/pagina.spec.ts': TESTE });
+    rmSync(join(dir, 'e2e/pagina.spec.ts'));
+    commitar(dir, 'apaga');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[teste-apagado] e2e/pagina.spec.ts');
+  });
+
+  test('asserção tirada de um teste que ficou é recusada', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace('  expect(1 + 1).toBe(2);\n', ''));
+    commitar(dir, 'esvazia');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[assercao-removida] src/a.test.ts:4');
+  });
+
+  test('motivo vazio no commit não vale', () => {
+    const dir = novoRepo({ 'src/a.test.ts': TESTE });
+    escrever(dir, 'src/a.test.ts', TESTE.replace('  expect(1 + 1).toBe(2);\n', ''));
+    commitar(dir, 'esvazia\n\nMotivo-do-teste:');
+
+    expect(rodarPiso(dir).codigo).toBe(1);
+  });
+});
+
+describe('piso: telefone e e-mail', () => {
+  test.each([
+    ['com DDD e hífen', junto('(62) 9', '8765-4321')],
+    ['internacional com espaços', junto('+55 62 9', '8765 4321')],
+    ['internacional só dígitos', junto('55629', '87654321')],
+    ['celular só dígitos', junto('629', '87654321')],
+    ['fixo com DDD', junto('62 3', '321-4321')],
+    ['no link do WhatsApp', junto('https://wa.me/55629', '87654321?text=oi')],
+  ])('telefone %s é recusado', (_nome, telefone) => {
+    const dir = novoRepo();
+    escrever(dir, 'index.html', `<p>Fale com a gente: ${telefone}</p>\n`);
+    commitar(dir, 'contato');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[telefone] index.html:1');
+  });
+
+  test('o relatório não repete o telefone', () => {
+    const dir = novoRepo();
+    const telefone = junto('(62) 9', '8765-4321');
+    escrever(dir, 'index.html', `<p>${telefone}</p>\n`);
+    commitar(dir, 'contato');
+
+    expect(rodarPiso(dir).saida).not.toContain('8765');
+  });
+
+  test('número que não é telefone, como uma data ou um tamanho, é aceito', () => {
+    const dir = novoRepo();
+    escrever(dir, 'src/a.ts', "export const DIA = '2026-12-22';\nexport const LIMITE = 1734870000;\n");
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('e-mail é recusado, sem repetir o endereço', () => {
+    const dir = novoRepo();
+    const email = junto('contato', '@', 'clinica.com.br');
+    escrever(dir, 'docs/contato.md', `Escreva para ${email}.\n`);
+    commitar(dir, 'contato');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[email] docs/contato.md:1');
+    expect(r.saida).not.toContain('clinica.com.br');
+  });
+
+  test('pacote com escopo não é e-mail', () => {
+    const dir = novoRepo();
+    escrever(dir, 'e2e/a.spec.ts', "import AxeBuilder from '@axe-core/playwright';\n");
+    commitar(dir, 'a');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+});
+
+describe('piso: CONSTRAINTS.md', () => {
+  test('meta com teto afrouxada é recusada', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS, 'src/a.ts': 'export const a = 1;\n' });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('até 30 KB', 'até 40 KB'));
+    commitar(dir, 'afrouxa');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:11');
+  });
+
+  test('meta com teto apertada passa', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('até 30 KB', 'até 25 KB'));
+    commitar(dir, 'aperta');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('cobertura baixada é recusada', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('95% em', '90% em'));
+    commitar(dir, 'baixa');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:9');
+  });
+
+  test('cobertura subida passa', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('80% das linhas', '85% das linhas'));
+    commitar(dir, 'sobe');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('contraste com decimal de vírgula baixado é recusado', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('4,5:1', '4:1'));
+    commitar(dir, 'baixa');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:10');
+  });
+
+  test('mínimo escrito como "ou mais" baixado é recusado', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('50 quadros', '40 quadros'));
+    commitar(dir, 'baixa');
+
+    expect(rodarPiso(dir).saida).toContain('[meta-afrouxada] CONSTRAINTS.md:12');
+  });
+
+  test('prazo de exceção alongado no texto corrido é recusado', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace('no máximo 90 dias', 'no máximo 180 dias'));
+    commitar(dir, 'alonga');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-afrouxada] CONSTRAINTS.md:20');
+  });
+
+  test('linha de meta apagada é recusada', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace(/\| Contraste .*\n/, ''));
+    commitar(dir, 'apaga');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[meta-removida] CONSTRAINTS.md:10');
+  });
+
+  test('regra do piso reescrita é recusada', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(
+      dir,
+      'CONSTRAINTS.md',
+      CONSTRAINTS.replace('Sem comentário que cala', 'Evite comentário que cala'),
+    );
+    commitar(dir, 'reescreve');
+
+    expect(rodarPiso(dir).saida).toContain('[meta-removida] CONSTRAINTS.md:5');
+  });
+
+  test('exceção vencida apagada passa', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace(/\| E1 .*\n/, ''));
+    commitar(dir, 'tira a exceção');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+
+  test('exceção nova junto com outra mudança é recusada', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    const nova = '| E2 | Peso | `src/` | teste | Lead | 2027-01-31 |\n';
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace(/(\| E1 .*\n)/, `$1${nova}`));
+    escrever(dir, 'src/grande.ts', 'export const grande = 1;\n');
+    commitar(dir, 'exceção e código');
+
+    const r = rodarPiso(dir);
+
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('[excecao-fora-de-pr-proprio] CONSTRAINTS.md:19');
+  });
+
+  test('exceção nova num PR próprio, só com o CONSTRAINTS.md, passa', () => {
+    const dir = novoRepo({ 'CONSTRAINTS.md': CONSTRAINTS });
+    const nova = '| E2 | Peso | `src/` | teste | Lead | 2027-01-31 |\n';
+    escrever(dir, 'CONSTRAINTS.md', CONSTRAINTS.replace(/(\| E1 .*\n)/, `$1${nova}`));
+    commitar(dir, 'exceção');
+
+    expect(rodarPiso(dir).codigo).toBe(0);
+  });
+});
