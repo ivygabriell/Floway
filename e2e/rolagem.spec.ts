@@ -377,7 +377,7 @@ test.describe('quando o código de movimento falha', () => {
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
 
-    await expect.poll(() => foraDoLugar(page, '.rotina-cartoes, #t-conversa')).toEqual([]);
+    await expect.poll(() => foraDoLugar(page)).toEqual([]);
   });
 
   test('R-10: uma falha no meio do desenho deixa o título pronto, e os cartões seguem chegando', async ({

@@ -176,10 +176,11 @@ function chegada(itens: Item[], de: number, ate: number): Parte {
     },
     soltar() {
       if (solta) return;
-      solta = true;
       feitos = [];
       for (const { el } of itens)
         Object.assign(el.style, { opacity: '', transform: '', transformOrigin: '' });
+      // Só no fim: se algo acima falhar, a segunda tentativa solta o que faltou.
+      solta = true;
     },
   };
 }
