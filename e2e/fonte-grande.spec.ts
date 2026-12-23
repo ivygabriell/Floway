@@ -40,6 +40,17 @@ async function chegarAoResumo(page: Page) {
 
 const larguraAMais = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+/** As caixas que passam de um dos lados da tela. Pega também o que um overflow da seção esconderia. */
+const caixasForaDaTela = (page: Page, caixas: string) =>
+  page.locator(caixas).evaluateAll((els) =>
+    els
+      .map((el) => ({ el, caixa: el.getBoundingClientRect() }))
+      .filter(({ caixa }) => caixa.left < 0 || caixa.right > innerWidth)
+      .map(
+        ({ el, caixa }) => `${Math.round(caixa.right)} px: ${el.textContent?.trim().replace(/\s+/g, ' ')}`,
+      ),
+  );
+
 /** Os textos que passam da borda direita da caixa que deveria contê-los: a coluna, o cartão ou a linha. */
 const textosForaDaCaixa = (page: Page, caixas: string) =>
   page.locator(caixas).evaluateAll((els) =>
@@ -77,6 +88,14 @@ for (const tela of TELAS) {
       ).toEqual([]);
     });
 
+    test('R-13: cada cartão da rotina e dos serviços termina dentro da tela', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+      const cartoes = '.rotina-cartoes > li, .servicos-lista > li, .painel';
+
+      await expect(page.locator(cartoes)).toHaveCount(15);
+      expect(await caixasForaDaTela(page, cartoes)).toEqual([]);
+    });
+
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {
       await abrirComFonteDobrada(page, tela);
       const titulo = '#servicos .site .grande';
@@ -108,6 +127,20 @@ for (const tela of TELAS) {
     });
   });
 }
+
+// Um texto em px caberia em qualquer tela, porque não cresceria: os outros testes ficariam verdes sem provar nada.
+test('R-13: com a fonte do navegador em 32 px, os textos da rotina e dos serviços dobram de tamanho', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, { width: 320, height: 640 });
+
+  await expect(page.locator('.rotina-cartoes h3').first()).toHaveCSS('font-size', '28px');
+  await expect(page.locator('.rotina-cartoes li > p').first()).toHaveCSS('font-size', '36px');
+  await expect(page.locator('.faixa')).toHaveCSS('font-size', '30px');
+  await expect(page.locator('.servicos-lista h3').first()).toHaveCSS('font-size', '64px');
+  await expect(page.locator('.servicos .linha').first()).toHaveCSS('font-size', '28px');
+  await expect(page.locator('.servicos .linha b').first()).toHaveCSS('font-size', '30px');
+});
 
 // Só na tela mais estreita a palavra não cabe inteira, e aí ela quebra com hífen.
 test('R-13: com a fonte do navegador em 32 px, em 1024 px, "Automações" fica inteira numa linha', async ({
