@@ -12,7 +12,7 @@ function bloquear(motivo) {
 // sairia com 1, e a ação seguiria. Na dúvida, o guarda bloqueia.
 process.on('uncaughtException', (e) => bloquear(`o guarda falhou (${e?.message || e}) e, na dúvida, bloqueia. Avise a Lead.`));
 // O registro.mjs carrega depois do tratador: um import estático falharia antes dele, e o guarda sairia com 1.
-const { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPr, conferirSkills, dobrar, lerEntrada, lerRegistro } = await import('./registro.mjs');
+const { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPrPelaMain, conferirSkills, dobrar, lerEntrada, lerRegistro } = await import('./registro.mjs');
 
 const entrada = lerEntrada();
 const ferramenta = String(entrada.tool_name || '');
@@ -117,7 +117,7 @@ function conferirMerge(tokens) {
   if (tokens.includes('--delete-branch') || tokens.includes('-d')) bloquear('a branch integrada fica no GitHub. Tire --delete-branch.');
   if (!sha || sha.length < 7) bloquear('informe o SHA verificado: --match-head-commit <SHA>.');
 
-  const r = avaliarPr(raiz, pr);
+  const r = avaliarPrPelaMain(raiz, pr);
   if (r.falha) bloquear(`não consegui avaliar o PR #${pr}: ${r.falha}`);
   if (r.erros.length) bloquear(`o PR #${pr} não segue a política:\n- ${r.erros.join('\n- ')}`);
   if (!r.sha || !r.sha.startsWith(sha)) bloquear(`o --match-head-commit (${sha}) não é o commit atual do PR #${pr} (${r.sha}). Verifique de novo antes de integrar.`);

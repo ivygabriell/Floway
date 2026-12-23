@@ -1,7 +1,8 @@
 // Onde ficam as aprovações que a pessoa escreveu (decisão 027 do método).
 // O arquivo mora no diretório comum do Git (fora do que é versionado) e é o mesmo para todas as worktrees.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export const NOME_REGISTRO = 'aprovacoes-registradas.json';
@@ -42,8 +43,38 @@ export function gravarRegistro(raiz, aprovacoes) {
   return true;
 }
 
-export function avaliarPr(raiz, numero) {
-  const r = spawnSync(process.execPath, [join(raiz, 'processo', 'scripts', 'politica-de-integracao.mjs'), '--pr', String(numero)], { encoding: 'utf8', env: process.env });
+// Os prazos somados ficam bem abaixo dos 600 s do hook, porque um hook que estoura o prazo deixa a ação seguir sem
+// conferência (https://code.claude.com/docs/en/hooks#timeouts). A variável só encurta, e é para os testes.
+const prazo = (ms) => Math.min(ms, Number(process.env.GUARDA_PRAZO_MS) || ms);
+const passouDoPrazo = (r) => r.error?.code === 'ETIMEDOUT';
+
+// Issue #32: na hora de integrar, a política, a lista protegida e o mapa de skills vêm da origin/main, como no check do
+// GitHub, e não da pasta, que pode estar atrasada ou mudada. O fetch só atualiza a origin/main: não toca na branch, no
+// índice nem nos arquivos. Sem ele, nada é integrado. Os registros continuam lidos da pasta de sempre.
+export function avaliarPrPelaMain(raiz, numero) {
+  const opcoes = { cwd: raiz, encoding: 'utf8', timeout: prazo(20_000), env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } };
+  const busca = spawnSync('git', ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules', '--no-auto-maintenance', '--no-write-fetch-head',
+    'origin', '+refs/heads/main:refs/remotes/origin/main'], opcoes);
+  if (busca.status !== 0) {
+    const causa = passouDoPrazo(busca) ? 'o git fetch passou do prazo' : (busca.stderr || busca.error?.message || 'sem resposta').trim();
+    return { falha: `não consegui trazer a origin/main, de onde vem a política (${causa}). Confira a internet e o endereço da origin (git remote -v), rode git fetch origin main e tente de novo.` };
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'politica-da-main-'));
+  try {
+    const pacote = join(dir, 'processo.tar');
+    const caminhos = ['processo/aprovacoes.json', 'processo/agentes', 'processo/scripts/politica-de-integracao.mjs'];
+    const extraiu = [['git', 'archive', '--format=tar', `--output=${pacote}`, 'refs/remotes/origin/main', ...caminhos], ['tar', '-xf', pacote, '-C', dir]]
+      .every(([programa, ...args]) => spawnSync(programa, args, opcoes).status === 0);
+    if (!extraiu) return { falha: `a origin/main não tem a política, ou não consegui extraí-la. Ela precisa de ${caminhos.join(', ')}. Avise a Lead.` };
+    return avaliarPr(raiz, numero, { politicaEm: dir, limite: prazo(60_000) });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function avaliarPr(raiz, numero, { politicaEm = raiz, limite } = {}) {
+  const r = spawnSync(process.execPath, [join(politicaEm, 'processo', 'scripts', 'politica-de-integracao.mjs'), '--pr', String(numero)], { cwd: raiz, encoding: 'utf8', env: process.env, timeout: limite });
+  if (passouDoPrazo(r)) return { falha: 'a consulta do PR ao GitHub passou do prazo. Confira a internet e tente de novo.' };
   if (!r.stdout) return { falha: (r.stderr || 'sem resposta').trim() };
   try { return JSON.parse(r.stdout); } catch { return { falha: r.stdout.trim() }; }
 }
