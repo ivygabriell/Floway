@@ -258,13 +258,20 @@ test('R-08: ao girar o celular, a mensagem para selecionar continua inteira', as
   expect((await texto.boundingBox())?.height).toBeGreaterThan(deitado);
 });
 
-test('R-13: com cores forçadas, o link e a mensagem para selecionar mantêm um contorno', async ({ page }) => {
+test('R-13: com cores forçadas, o link e a mensagem inteira para selecionar mantêm um contorno', async ({
+  page,
+}) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto('/');
   await ESTADOS['com a cópia recusada'](page);
 
   await expect(cartao(page).getByRole('link')).toHaveCSS('border-top-style', 'solid');
   await expect(cartao(page).getByRole('textbox')).toHaveCSS('border-top-style', 'solid');
+  expect(
+    await cartao(page)
+      .getByRole('textbox')
+      .evaluate((c) => c.scrollHeight - c.clientHeight),
+  ).toBe(0);
 });
 
 test('R-06: o cartão é o vidro da conversa, papel a 80% com 16 px de desfoque', async ({ page }) => {

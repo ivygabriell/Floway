@@ -1,6 +1,7 @@
 // R-06: as quatro perguntas da conversa, por toque e por teclado (issue #9). O que a pessoa escreve aparece só
-// como texto. O fim, com a mensagem e o WhatsApp: conversa-resumo.spec.ts. Sem JavaScript: conversa-sem-codigo.spec.ts. As medidas,
-// o contraste e o axe: conversa-tela.spec.ts. O que não pode sair da página: privacidade.spec.ts.
+// como texto. O fim, com a mensagem e o WhatsApp: conversa-resumo.spec.ts. Sem JavaScript:
+// conversa-sem-codigo.spec.ts. As medidas, o contraste e o axe: conversa-tela.spec.ts. O que não pode sair da
+// página: privacidade.spec.ts.
 import { expect, type Page, test } from '@playwright/test';
 
 test.use({ reducedMotion: 'reduce' });

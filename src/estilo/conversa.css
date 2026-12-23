@@ -1,6 +1,7 @@
 /* A conversa (R-06 e R-08), como nas telas R-06-conversa-* e R-08-conversa-resumo: o cartão de vidro com uma
-   pergunta por vez, as respostas de tocar, o campo de escrever, as respostas dadas e o resumo do fim. O alto da seção e o título ficam no secoes.css, e o
-   botão, o chip e o vidro, no base.css. A rede de luz (#12), o movimento (#11) e o bot (#18) chegam depois. */
+   pergunta por vez, as respostas de tocar, o campo de escrever, as respostas dadas e o resumo do fim. O alto da
+   seção e o título ficam no secoes.css, e o botão, o chip e o vidro, no base.css. A rede de luz (#12), o
+   movimento (#11) e o bot (#18) chegam depois. */
 .conversa {
   background-image: linear-gradient(
     var(--cor-papel),

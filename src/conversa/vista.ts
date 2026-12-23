@@ -351,5 +351,7 @@ function textoParaSelecionar(mensagem: string) {
 function ajustarAltura(campo: HTMLTextAreaElement) {
   const maximo = campo.readOnly ? Number.POSITIVE_INFINITY : ALTURA_DE_CINCO_LINHAS;
   campo.style.height = `${ALTURA_DE_UMA_LINHA}px`;
-  campo.style.height = `${Math.min(maximo, campo.scrollHeight)}px`;
+  // O scrollHeight não conta a borda, que só existe com cores forçadas.
+  const borda = campo.offsetHeight - campo.clientHeight;
+  campo.style.height = `${Math.min(maximo, campo.scrollHeight + borda)}px`;
 }
