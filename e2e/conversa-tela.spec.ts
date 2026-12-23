@@ -79,6 +79,8 @@ async function chegarAoCalendario(page: Page, clinica: string, nome: string) {
   await campo(page).fill(nome);
   await enviar(page).click();
   await expect(pergunta(page)).toHaveText('Que dia fica melhor para a gente conversar?');
+  // A pausa de uma pessoa: perto do toque em "Enviar", o próximo contaria como toque duplo.
+  await page.waitForTimeout(400);
 }
 
 /** Escolhe amanhã, deixa o dia virar e tenta continuar: o calendário volta com o aviso. */

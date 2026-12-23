@@ -35,6 +35,8 @@ async function chegarAoDia(page: Page, momento = TERCA) {
   await campo(page).fill('Ana');
   await enviar(page).click();
   await expect(titulo(page)).toHaveText(PERGUNTA);
+  // A pausa de uma pessoa: perto do toque em "Enviar", o próximo contaria como toque duplo.
+  await page.waitForTimeout(400);
 }
 
 /** A última linha da mensagem que o link leva. */

@@ -32,7 +32,11 @@ const MENSAGEM = [
 ].join('\n');
 
 /** Segue pelo calendário sem escolher um dia (o dia: conversa-dia.spec.ts). */
-const pularODia = (page: Page) => opcao(page, 'Seguir sem escolher').click();
+async function pularODia(page: Page) {
+  // A pausa de uma pessoa: perto do toque em "Enviar", este contaria como toque duplo.
+  await page.waitForTimeout(400);
+  await opcao(page, 'Seguir sem escolher').click();
+}
 
 /** Abre a página e responde a tudo: as duas primeiras por toque, as outras duas escritas, e sem escolher o dia. */
 async function chegarAoResumo(page: Page, clinica = 'Clínica Exemplo', nome = 'Ana') {

@@ -31,6 +31,8 @@ const FIM = 'Confira a sua mensagem';
 /** Segue pelo calendário sem escolher um dia. */
 async function pularODia(page: Page) {
   await expect(pergunta(page)).toHaveText(PERGUNTAS.dia);
+  // A pausa de uma pessoa: perto do toque em "Enviar", este contaria como toque duplo.
+  await page.waitForTimeout(400);
   await opcao(page, 'Seguir sem escolher').click();
 }
 

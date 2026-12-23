@@ -121,9 +121,10 @@ async function tocarEmMudar(page: Page, nome: string) {
   await page.locator('#conversa').getByRole('button', { name: nome }).click();
 }
 
-/** Na última pergunta, escolhe o primeiro dia permitido e "Manhã". */
+/** Na última pergunta, com a pausa de uma pessoa, escolhe o primeiro dia permitido e "Manhã". */
 async function escolherODia(page: Page) {
   const conversa = page.locator('#conversa .chat');
+  await page.waitForTimeout(400);
   await conversa.locator('td[aria-selected="false"]').first().click();
   await conversa.getByText('Manhã', { exact: true }).click();
   await expect(conversa.locator('td[aria-selected="true"]')).toHaveCount(1);
