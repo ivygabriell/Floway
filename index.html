@@ -8,6 +8,7 @@
     <link rel="preload" href="/fontes/funnel-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/estilo/base.css" />
     <link rel="stylesheet" href="/src/estilo/secoes.css" />
+    <link rel="stylesheet" href="/src/estilo/conversa.css" />
   </head>
   <body>
     <header class="cabecalho">
@@ -183,7 +184,23 @@
 
       <section class="conversa" id="conversa" aria-labelledby="t-conversa">
         <div class="miolo">
+          <p class="rotulo">A sua vez</p>
           <h2 id="t-conversa" tabindex="-1">Conte o que a sua clínica precisa.</h2>
+          <p class="apoio">São quatro perguntas rápidas. No fim, o WhatsApp abre com a sua mensagem.</p>
+          <!-- O link direto é o conteúdo inicial: vale sem JavaScript e se o código falhar. O vista.ts monta a
+               conversa fora da página e só troca no fim. O número entra na construção (vite.config.ts). -->
+          <div class="vidro chat">
+            <div class="direto">
+              <p class="rotulo">Floway</p>
+              <h3 tabindex="-1">Fale com a Floway pelo WhatsApp.</h3>
+              <a class="botao" href="https://wa.me/%VITE_WHATSAPP%" target="_blank" rel="noopener noreferrer">
+                Abrir o WhatsApp
+                <svg class="seta" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </a>
+            </div>
+          </div>
         </div>
       </section>
     </main>

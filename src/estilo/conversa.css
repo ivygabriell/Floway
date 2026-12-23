@@ -1,0 +1,220 @@
+/* A conversa (R-06), como nas telas R-06-conversa-*: o cartão de vidro com uma pergunta por vez, as respostas
+   de tocar, o campo de escrever e as respostas dadas. O alto da seção e o título ficam no secoes.css, e o
+   botão, o chip e o vidro, no base.css. A rede de luz (#12), o movimento (#11) e o bot (#18) chegam depois. */
+.conversa {
+  background-image:
+    radial-gradient(55% 34% at 50% 62%, color-mix(in srgb, var(--cor-azul) 10%, transparent), transparent),
+    linear-gradient(
+      var(--cor-papel),
+      var(--pagina-cor-ceu1) 34%,
+      var(--pagina-cor-ceu2) 72%,
+      var(--pagina-cor-ceu1)
+    );
+}
+
+.conversa .rotulo {
+  margin-bottom: var(--espaco-3);
+}
+
+.apoio {
+  margin-top: 14px;
+}
+
+/* Sem JavaScript não há perguntas: a frase que as anuncia sai, e fica o link direto. */
+@media (scripting: none) {
+  .apoio {
+    display: none;
+  }
+}
+
+/* O cartão: papel a 80%, com o espaço de cima guardado para o bot. */
+.chat {
+  max-width: 620px;
+  margin: 78px auto 0;
+  padding: 20px;
+  background-color: var(--pagina-vidro-conversa);
+  text-align: left;
+}
+
+/* Enquanto o código não troca o link direto pela conversa, o cartão já tem a altura da primeira pergunta:
+   a troca não empurra o que vem depois. */
+@media (scripting: enabled) {
+  .chat:not([data-ligada]) {
+    display: grid;
+    align-content: center;
+    min-height: 384px;
+  }
+}
+
+.chat .rotulo {
+  margin-bottom: 0;
+  color: inherit;
+}
+
+.chat h3 {
+  margin-top: 6px;
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+
+.direto .botao {
+  min-height: 48px;
+  margin-top: 18px;
+}
+
+/* As respostas dadas: balões azuis à direita, com "Mudar resposta" embaixo. As quebras de linha da pessoa
+   ficam, e uma palavra sem espaço quebra em vez de passar da tela. */
+.dadas {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 22px;
+  list-style: none;
+}
+
+.dadas li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.dadas .balao {
+  max-width: 85%;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* As opções são botões, porque o toque já responde: o chip do base.css, sem a cara de botão do navegador. */
+.chat .chips {
+  margin-top: var(--espaco-4);
+}
+
+.chat .chip {
+  border: 0;
+  background-color: transparent;
+}
+
+/* Ao mudar uma resposta, a de agora aparece escolhida, com a marca de conferência do base.css. */
+.chat .chip[aria-pressed="true"] {
+  background-color: var(--acao-fundo);
+  color: var(--acao-texto);
+  box-shadow: none;
+}
+
+.chat .chip[aria-pressed="true"]::before {
+  display: block;
+}
+
+.campo {
+  margin-top: 18px;
+}
+
+.campo label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+}
+
+.caixa {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--espaco-2);
+  padding: 6px 6px 6px 17px;
+  border-radius: 18px;
+  background-color: var(--fundo-campo);
+  box-shadow: inset 0 0 0 var(--traco-fino) var(--borda-controle);
+}
+
+.caixa:has([aria-invalid]) {
+  box-shadow: inset 0 0 0 var(--traco-medio) var(--texto-principal);
+}
+
+/* O anel de foco fica na caixa inteira, que é o que a pessoa vê como campo. */
+.caixa:has(textarea:focus-visible) {
+  outline: var(--traco-medio) solid var(--foco-anel);
+  outline-offset: 2px;
+}
+
+/* 16 px, a fonte do corpo: abaixo disso, o celular dá zoom ao tocar no campo. */
+.caixa textarea {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 10px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  line-height: 24px;
+  resize: none;
+}
+
+.enviar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--raio-pilula);
+  background-color: var(--acao-fundo);
+  color: var(--acao-texto);
+  cursor: pointer;
+}
+
+.enviar:hover {
+  background-color: var(--acao-fundo-hover);
+}
+
+.aviso,
+.ajuda {
+  margin-top: 6px;
+  font-size: 0.875rem;
+}
+
+.aviso {
+  font-weight: 600;
+}
+
+.aviso:empty {
+  margin: 0;
+}
+
+/* Cores forçadas: sem fundo nem sombra, o contorno vira borda, como no base.css. */
+@media (forced-colors: active) {
+  .chat .chip,
+  .caixa,
+  .enviar {
+    border: var(--traco-fino) solid currentColor;
+  }
+
+  .caixa:has([aria-invalid]),
+  .chat .chip[aria-pressed="true"] {
+    border-width: var(--traco-medio);
+  }
+}
+
+@media (min-width: 768px) {
+  .chat {
+    padding: 26px;
+  }
+
+  @media (scripting: enabled) {
+    .chat:not([data-ligada]) {
+      min-height: 343px;
+    }
+  }
+}
+
+/* O papel a 80% daqui vem depois do base.css: as duas saídas sem transparência se repetem. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .chat {
+    background-color: var(--cor-papel);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .chat {
+    background-color: var(--cor-papel);
+  }
+}
