@@ -281,8 +281,10 @@
 /* As cenas da rotina: a consulta confirmada, a pergunta que chega e a agenda do dia. */
 .faixa {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  column-gap: var(--espaco-3);
   padding: 11px 14px;
   border-radius: 14px;
   background-color: var(--cor-azul);
@@ -345,8 +347,9 @@
     padding-block: 88px 72px;
   }
 
+  /* Três colunas com a fonte normal. Com a fonte do navegador maior, as que couberem sem estourar. */
   .rotina-cartoes {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
     gap: 20px;
   }
 
@@ -370,9 +373,10 @@
   );
 }
 
+/* A coluna tem pelo menos 290 px. Com a fonte do navegador maior, 12rem: é o que "Automações" pede inteira. */
 .servicos-lista {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(290px, 12rem)), 1fr));
   gap: 36px 24px;
   margin-top: 20px;
 }
@@ -431,9 +435,10 @@
 
 .linha {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: var(--espaco-3);
+  column-gap: var(--espaco-3);
   padding: 11px 14px;
   border-radius: 14px;
   background-color: color-mix(in srgb, var(--cor-papel) 12%, transparent);
@@ -480,7 +485,8 @@
   position: absolute;
   inset: 0;
   background-color: var(--cor-azul);
-  clip-path: polygon(84% 0, 100% 0, 100% 100%, 62% 100%);
+  /* Com a fonte do navegador maior, o pé recua para caber "tempo.", a palavra mais larga do título: perto de 5rem. */
+  clip-path: polygon(84% 0, 100% 0, 100% 100%, max(62%, 5.25rem + var(--espaco-4)) 100%);
 }
 
 .mini {
