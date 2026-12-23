@@ -114,6 +114,13 @@ const RESPOSTAS = {
   nome: `SEGREDO4${'n'.repeat(292)}`,
 };
 
+/** Toca num "Mudar" com a pausa de uma pessoa. Sem ela, o robô pode tocar no mesmo ponto do "Enviar" em menos de
+    350 ms, e a proteção do toque duplo barra o toque, como deve. */
+async function tocarEmMudar(page: Page, nome: string) {
+  await page.waitForTimeout(400);
+  await page.locator('#conversa').getByRole('button', { name: nome }).click();
+}
+
 /** Responde às quatro perguntas, passa do limite uma vez, muda a primeira resposta e volta ao resumo. */
 async function conversarInteiro(page: Page) {
   const conversa = page.locator('#conversa .chat');
@@ -130,7 +137,7 @@ async function conversarInteiro(page: Page) {
   await expect(conversa.getByRole('alert')).toHaveText('São até 300 caracteres. Você escreveu 301.');
   await campo.fill(RESPOSTAS.nome);
   await enviar.click();
-  await conversa.getByRole('button', { name: 'Mudar o que mais toma tempo' }).click();
+  await tocarEmMudar(page, 'Mudar o que mais toma tempo');
   await campo.fill(`${RESPOSTAS.dor} de novo`);
   await enviar.click();
   await expect(conversa.locator('.resumo dd:not(:has(button))')).toHaveText([
@@ -276,7 +283,7 @@ test('R-08: ao mudar uma resposta pelo resumo, o link que levava as respostas sa
   await page.goto('/');
   await conversarInteiro(page);
 
-  await page.locator('#conversa').getByRole('button', { name: 'Mudar seu nome' }).click();
+  await tocarEmMudar(page, 'Mudar seu nome');
 
   expect((await destinosDaPagina(page)).filter((d) => LEVA_RESPOSTA.test(d))).toEqual([]);
 });
@@ -335,7 +342,7 @@ test('R-06: com algo escrito, o campo do nome sai do que o navegador guarda da s
   await expect(campo).toHaveAttribute('autocomplete', 'off');
   await campo.press('Enter');
   await expect(campo).toHaveAttribute('autocomplete', 'given-name');
-  await conversa.getByRole('button', { name: 'Mudar resposta: Clínica' }).click();
+  await tocarEmMudar(page, 'Mudar resposta: Clínica');
 
   await expect(campo).toHaveValue('SEGREDO6');
   await expect(campo).toHaveAttribute('autocomplete', 'off');
@@ -386,7 +393,7 @@ test('R-06: na página que volta do cache, o rascunho de outra pergunta também 
   const conversa = page.locator('#conversa .chat');
   await conversa.getByRole('button', { name: 'Outra coisa' }).click();
   await conversa.getByRole('textbox').fill('SEGREDO7');
-  await conversa.getByRole('button', { name: 'Mudar resposta: O que mais toma tempo' }).click();
+  await tocarEmMudar(page, 'Mudar resposta: O que mais toma tempo');
 
   await voltarDoCache(page, true);
   await conversa.getByRole('button', { name: 'Outra coisa' }).click();
