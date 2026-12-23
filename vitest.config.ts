@@ -5,6 +5,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['src/**/*.test.{ts,js,mts,mjs}', 'scripts/**/*.test.ts'],
+    // Os testes de scripts/ abrem processos (git, node, gh falso) e passavam dos 5 s padrão com a máquina carregada.
+    // Fonte: https://vitest.dev/config/testtimeout
+    testTimeout: 20_000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,js,mts,mjs}'],
