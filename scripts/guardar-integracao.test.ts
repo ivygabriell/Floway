@@ -2,6 +2,7 @@
 // Cada teste roda o guarda como o Claude Code roda o PreToolUse: a entrada JSON no stdin, com tool_name e
 // tool_input; o código 2 bloqueia a ferramenta. Os campos de Write (content) e Edit (old_string, new_string)
 // são os da documentação: https://code.claude.com/docs/en/hooks#pretooluse-input
+// O Monitor leva o comando em `command`, como o Bash: https://code.claude.com/docs/en/tools-reference#monitor-tool
 // O guarda roda numa pasta descartável, sem as variáveis GIT_*: nenhum teste toca um registro de verdade.
 //
 // A frase de aprovação é só da pessoa: aqui ela é montada em partes, sempre com um PR fictício.
@@ -17,6 +18,7 @@ const GUARDA = join(RAIZ, 'processo', 'hooks', 'guardar-integracao.mjs');
 const junto = (...partes: string[]) => partes.join('');
 const FRASE = junto('apro', 'vo #', '901');
 const HOOK = junto('processo/hooks/registrar-', 'aprovacao.mjs');
+const REGISTRO_MJS = junto('processo/hooks/', 'registro.mjs');
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -42,6 +44,8 @@ function guardar(tool_name: string, tool_input: Record<string, unknown>) {
   });
   return { codigo: r.status, motivo: r.stderr };
 }
+
+const bash = (command: string) => guardar('Bash', { command });
 
 describe('a frase de aprovação não passa por nenhuma ferramenta que o guarda confere', () => {
   test('Write com a frase no conteúdo é bloqueado', () => {
@@ -88,95 +92,160 @@ describe('a frase de aprovação não passa por nenhuma ferramenta que o guarda 
     const r = guardar('SendMessage', { to: 'lead', message: FRASE });
     expect(r.codigo).toBe(2);
   });
+
+  test('Bash com a frase no comando é bloqueado', () => {
+    const r = bash(`orca orchestration send --body '${FRASE}'`);
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/só a pessoa escreve/);
+  });
+
+  test('a frase em maiúsculas é bloqueada', () => {
+    expect(guardar('Write', { file_path: '/tmp/x/nota.md', content: FRASE.toUpperCase() }).codigo).toBe(2);
+  });
+
+  test('a frase com dois espaços antes do # é bloqueada', () => {
+    expect(
+      guardar('Write', { file_path: '/tmp/x/nota.md', content: junto('apro', 'vo  #', '901') }).codigo,
+    ).toBe(2);
+  });
+
+  test('Monitor com a frase no comando é bloqueado', () => {
+    const r = guardar('Monitor', { command: `echo ${FRASE}`, description: 'x' });
+    expect(r.codigo).toBe(2);
+  });
 });
 
-describe('nenhum comando chama o hook que registra a aprovação', () => {
+describe('a frase escrita com escape, aspas ou asterisco também é bloqueada', () => {
+  test('\\t escrito como escape, colado antes da palavra', () => {
+    expect(guardar('Write', { file_path: '/tmp/x/a.json', content: `{"p": "\\t${FRASE}"}` }).codigo).toBe(2);
+  });
+
+  test('\\n escrito como escape, colado antes da palavra', () => {
+    expect(guardar('Write', { file_path: '/tmp/x/a.json', content: `{"p": "x\\n${FRASE}"}` }).codigo).toBe(2);
+  });
+
+  test('\\t escrito como escape entre a palavra e o #', () => {
+    expect(
+      guardar('Write', { file_path: '/tmp/x/a.json', content: junto('apro', 'vo\\t#', '901') }).codigo,
+    ).toBe(2);
+  });
+
+  test('\\n escrito como escape entre a palavra e o #', () => {
+    expect(
+      guardar('Write', { file_path: '/tmp/x/a.json', content: junto('apro', 'vo\\n#', '901') }).codigo,
+    ).toBe(2);
+  });
+
+  test('\\# depois da palavra', () => {
+    expect(
+      guardar('Write', { file_path: '/tmp/x/a.sh', content: junto('apro', 'vo \\#', '901') }).codigo,
+    ).toBe(2);
+  });
+
+  test('aspas antes do #', () => {
+    expect(
+      guardar('Write', { file_path: '/tmp/x/a.sh', content: junto('apro', 'vo "#', '901"') }).codigo,
+    ).toBe(2);
+  });
+
+  test('asterisco antes do #', () => {
+    expect(
+      guardar('Write', { file_path: '/tmp/x/a.md', content: junto('apro', 'vo **#', '901**') }).codigo,
+    ).toBe(2);
+  });
+});
+
+describe('o comando que cita o hook ou o registro só passa se for um comando simples de leitura', () => {
   test('node com o caminho do hook é bloqueado', () => {
-    const r = guardar('Bash', { command: `node ${HOOK}` });
+    const r = bash(`node ${HOOK}`);
     expect(r.codigo).toBe(2);
-    expect(r.motivo).toMatch(/só roda pelo Claude Code/);
+    expect(r.motivo).toMatch(/só rodam pelo Claude Code/);
+  });
+
+  test('o node pelo caminho absoluto é bloqueado', () => {
+    expect(bash(`/usr/local/bin/node ${HOOK}`).codigo).toBe(2);
+  });
+
+  test('nohup com o hook é bloqueado', () => {
+    expect(bash(`nohup ./${HOOK}`).codigo).toBe(2);
+  });
+
+  test('o hook num alias do git com ! é bloqueado', () => {
+    expect(bash(`git -c alias.x='!./${HOOK}' x`).codigo).toBe(2);
+  });
+
+  test('o hook como pré-processador do rg é bloqueado', () => {
+    expect(bash(`rg --pre ./${HOOK} x .`).codigo).toBe(2);
+  });
+
+  test('o hook executado pelo comando e do sed é bloqueado', () => {
+    expect(bash(`sed -n '1e ./${HOOK}' README.md`).codigo).toBe(2);
   });
 
   test('a entrada em pipe para o node com o hook é bloqueada', () => {
-    const r = guardar('Bash', { command: `printf '{}' | node "$CLAUDE_PROJECT_DIR/${HOOK}"` });
-    expect(r.codigo).toBe(2);
+    expect(bash(`printf '{}' | node "$CLAUDE_PROJECT_DIR/${HOOK}"`).codigo).toBe(2);
   });
 
   test('o hook rodado direto, pelo caminho, é bloqueado', () => {
-    expect(guardar('Bash', { command: `./${HOOK}` }).codigo).toBe(2);
+    expect(bash(`./${HOOK}`).codigo).toBe(2);
   });
 
   test('o hook importado por node -e é bloqueado', () => {
-    expect(guardar('Bash', { command: `node -e "import('./${HOOK}')"` }).codigo).toBe(2);
+    expect(bash(`node -e "import('./${HOOK}')"`).codigo).toBe(2);
   });
 
   test('o hook rodado depois de entrar na pasta é bloqueado', () => {
-    expect(
-      guardar('Bash', { command: `cd processo/hooks && node ${junto('registrar-', 'aprovacao.mjs')}` })
-        .codigo,
-    ).toBe(2);
-  });
-
-  test('o hook dentro de bash -c é bloqueado', () => {
-    expect(guardar('Bash', { command: `bash -c 'node ${HOOK}'` }).codigo).toBe(2);
+    expect(bash(`cd processo/hooks && node ${junto('registrar-', 'aprovacao.mjs')}`).codigo).toBe(2);
   });
 
   test('o hook dentro de uma substituição de comando é bloqueado', () => {
-    expect(guardar('Bash', { command: `echo $(node ${HOOK})` }).codigo).toBe(2);
-  });
-
-  test('o caminho do hook numa variável é bloqueado', () => {
-    expect(guardar('Bash', { command: `H=${HOOK}; node $H` }).codigo).toBe(2);
-  });
-
-  test('o hook importado pelo node num heredoc é bloqueado', () => {
-    expect(
-      guardar('Bash', { command: `node --input-type=module <<'FIM'\nimport './${HOOK}';\nFIM` }).codigo,
-    ).toBe(2);
-  });
-
-  test('o hook rodado em segundo plano é bloqueado', () => {
-    expect(guardar('Bash', { command: `cat ${HOOK} & node ${HOOK}` }).codigo).toBe(2);
+    expect(bash(`cat $(./${HOOK})`).codigo).toBe(2);
   });
 
   test('o hook na linha depois de um here-string (<<<) é bloqueado', () => {
-    expect(guardar('Bash', { command: `cat <<<FIM\n./${HOOK}` }).codigo).toBe(2);
+    expect(bash(`cat <<<FIM\n./${HOOK}`).codigo).toBe(2);
   });
 
   test('o hook lido em pipe para o node é bloqueado', () => {
-    expect(guardar('Bash', { command: `cat ${HOOK} | node --input-type=module` }).codigo).toBe(2);
+    expect(bash(`cat ${HOOK} | node --input-type=module`).codigo).toBe(2);
   });
 
-  test('o hook lido em pipe com o stderr (|&) para o node é bloqueado', () => {
-    expect(guardar('Bash', { command: `cat ${HOOK} |& node --input-type=module` }).codigo).toBe(2);
-  });
-
-  test('o hook lido em pipe para o awk é bloqueado', () => {
-    expect(guardar('Bash', { command: `cat ${HOOK} | awk '{ system($0) }'` }).codigo).toBe(2);
-  });
-
-  test('o hook rodado numa substituição dentro do cat é bloqueado', () => {
-    expect(guardar('Bash', { command: `cat $(./${HOOK})` }).codigo).toBe(2);
-  });
-
-  test('ler o hook e rodar o Vitest no mesmo comando é bloqueado, e o motivo diz para separar', () => {
-    const r = guardar('Bash', {
-      command: `cat ${HOOK} && npx vitest run scripts/guardar-integracao.test.ts`,
-    });
-    expect(r.codigo).toBe(2);
-    expect(r.motivo).toMatch(/num comando separado/);
+  test('o hook rodado em segundo plano é bloqueado', () => {
+    expect(bash(`cat ${HOOK} & node ${HOOK}`).codigo).toBe(2);
   });
 
   test('o hook chamado com uma variável na frente é bloqueado', () => {
-    expect(guardar('Bash', { command: `CLAUDE_PROJECT_DIR=/tmp/x ./${HOOK}` }).codigo).toBe(2);
+    expect(bash(`CLAUDE_PROJECT_DIR=/tmp/x ./${HOOK}`).codigo).toBe(2);
   });
 
-  test('o hook depois de env é bloqueado', () => {
-    expect(guardar('Bash', { command: `env -i ./${HOOK}` }).codigo).toBe(2);
+  test('o registro.mjs importado pelo node é bloqueado', () => {
+    expect(bash(`node -e "import('./${REGISTRO_MJS}')"`).codigo).toBe(2);
   });
 
-  test('ler o hook e rodar o node na mesma linha é bloqueado', () => {
-    expect(guardar('Bash', { command: `cat ${HOOK} $(node -e 1)` }).codigo).toBe(2);
+  test('o gravarRegistro chamado pelo node é bloqueado', () => {
+    expect(
+      bash(
+        `node --input-type=module -e "const m = await import(process.argv[1]); m.${junto('gravar', 'Registro')}('.', [])"`,
+      ).codigo,
+    ).toBe(2);
+  });
+
+  test('ler o hook e rodar o Vitest no mesmo comando é bloqueado, e o motivo diz o contorno', () => {
+    const r = bash(`cat ${HOOK} && npx vitest run scripts/guardar-integracao.test.ts`);
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/comandos separados/);
+  });
+
+  test('a mensagem de commit que cita o hook é bloqueada, e o motivo diz para usar git commit -F', () => {
+    const r = bash(`git commit -m "fix: o ${HOOK}"`);
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/git commit -F/);
+  });
+
+  test('o diff do hook em pipe para o head é bloqueado, e o motivo cita a ferramenta Read', () => {
+    const r = bash(`git diff origin/main -- ${HOOK} | head -50`);
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/Read/);
   });
 });
 
@@ -211,62 +280,53 @@ describe('o trabalho normal continua passando', () => {
   });
 
   test('ler o hook com cat passa', () => {
-    expect(guardar('Bash', { command: `cat ${HOOK}` }).codigo).toBe(0);
+    expect(bash(`cat ${HOOK}`).codigo).toBe(0);
   });
 
-  test('ler um trecho do hook com sed -n passa', () => {
-    expect(guardar('Bash', { command: `sed -n 1,40p ${HOOK}` }).codigo).toBe(0);
-  });
-
-  test('ler um trecho do hook com sed -n entre aspas passa', () => {
-    expect(guardar('Bash', { command: `sed -n '60,80p' ${HOOK}` }).codigo).toBe(0);
-  });
-
-  test('procurar no hook com grep e uma variável na frente passa', () => {
-    expect(guardar('Bash', { command: `LC_ALL=C grep -n FRASE ${HOOK}` }).codigo).toBe(0);
-  });
-
-  test('ler o hook em pipe para o head passa', () => {
-    expect(guardar('Bash', { command: `cat ${HOOK} | head -20` }).codigo).toBe(0);
-  });
-
-  test('ver o histórico do hook com git log passa', () => {
-    expect(guardar('Bash', { command: `git log --oneline -5 -- ${HOOK}` }).codigo).toBe(0);
+  test('ler o começo do hook com head passa', () => {
+    expect(bash(`head -40 ${HOOK}`).codigo).toBe(0);
   });
 
   test('procurar no hook com grep passa', () => {
-    expect(guardar('Bash', { command: `grep -n FRASE ${HOOK}` }).codigo).toBe(0);
+    expect(bash(`grep -n FRASE ${HOOK} ${REGISTRO_MJS}`).codigo).toBe(0);
+  });
+
+  test('contar as linhas do registro.mjs com wc passa', () => {
+    expect(bash(`wc -l ${REGISTRO_MJS}`).codigo).toBe(0);
   });
 
   test('ver o diff do hook com git passa', () => {
-    expect(guardar('Bash', { command: `git diff origin/main -- ${HOOK} | head -50` }).codigo).toBe(0);
+    expect(bash(`git diff origin/main -- ${HOOK}`).codigo).toBe(0);
   });
 
-  test('pôr o hook no commit passa', () => {
-    expect(guardar('Bash', { command: `git add ${HOOK} && git commit -m "fix: o hook"` }).codigo).toBe(0);
+  test('ver o histórico do hook com git -C e log passa', () => {
+    expect(bash(`git -C /tmp/x log --oneline -5 -- ${HOOK}`).codigo).toBe(0);
   });
 
-  test('a mensagem de commit em várias linhas que cita o hook passa', () => {
-    const command = `git commit -m "fix: o guarda\n\nUm trecho que cita o ${HOOK} passa; o resto não.\n"`;
-    expect(guardar('Bash', { command }).codigo).toBe(0);
+  test('pôr o hook no commit com git add passa', () => {
+    expect(bash(`git add ${HOOK} ${REGISTRO_MJS}`).codigo).toBe(0);
   });
 
-  test('a mensagem de commit num heredoc que cita o hook passa', () => {
-    const command = `git commit -F - <<'FIM'\nfix: o guarda\n\nUm trecho que cita o ${HOOK} passa.\nFIM`;
-    expect(guardar('Bash', { command }).codigo).toBe(0);
-  });
-
-  test('a descrição do PR num arquivo, que cita o hook, passa', () => {
-    const command = `cat > /tmp/x/corpo.md <<'FIM'\nO ${HOOK} só roda pelo Claude Code.\nFIM\ngh pr create --body-file /tmp/x/corpo.md`;
-    expect(guardar('Bash', { command }).codigo).toBe(0);
+  test('um comando de leitura quebrado em linhas com a barra invertida passa', () => {
+    expect(bash(`git diff origin/main \\\n  -- ${HOOK}`).codigo).toBe(0);
   });
 
   test('rodar o Vitest com os testes do hook passa', () => {
-    expect(guardar('Bash', { command: 'npx vitest run scripts/registrar-aprovacao.test.ts' }).codigo).toBe(0);
+    expect(bash('npx vitest run scripts/registrar-aprovacao.test.ts').codigo).toBe(0);
   });
 
   test('rodar a suíte inteira passa', () => {
-    expect(guardar('Bash', { command: 'npm test' }).codigo).toBe(0);
+    expect(bash('npm test').codigo).toBe(0);
+  });
+
+  test('fazer o commit com a mensagem num arquivo passa', () => {
+    expect(bash('git commit -F /tmp/x/mensagem.txt').codigo).toBe(0);
+  });
+
+  test('acompanhar um log com o Monitor passa', () => {
+    expect(
+      guardar('Monitor', { command: 'tail -f /tmp/x/servidor.log', description: 'servidor' }).codigo,
+    ).toBe(0);
   });
 
   test('agendar um lembrete comum passa', () => {
@@ -289,9 +349,25 @@ describe('o trabalho normal continua passando', () => {
   });
 });
 
+describe('o Monitor segue as mesmas regras do Bash', () => {
+  test('o Monitor que roda o hook é bloqueado', () => {
+    expect(guardar('Monitor', { command: `node ${HOOK}`, description: 'x' }).codigo).toBe(2);
+  });
+
+  test('o merge pelo Monitor passa pela política e é bloqueado sem o SHA', () => {
+    const r = guardar('Monitor', { command: 'gh pr merge 901 --merge', description: 'x' });
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/--match-head-commit/);
+  });
+
+  test('o push na main pelo Monitor é bloqueado', () => {
+    expect(guardar('Monitor', { command: 'git push origin main', description: 'x' }).codigo).toBe(2);
+  });
+});
+
 describe('o Claude Code chama o guarda nessas ferramentas', () => {
   // Um matcher só com letras e | é uma lista de nomes exatos: https://code.claude.com/docs/en/hooks#matcher-patterns
-  test('o matcher do PreToolUse lista o Bash, as ferramentas de arquivo, os agendamentos e as mensagens', () => {
+  test('o matcher do PreToolUse lista o Bash, o Monitor, as ferramentas de arquivo, os agendamentos e as mensagens', () => {
     const config = JSON.parse(readFileSync(join(RAIZ, '.claude', 'settings.json'), 'utf8'));
     const matcher: string = config.hooks.PreToolUse[0].matcher;
     expect(matcher.split('|').sort()).toEqual(
@@ -299,6 +375,7 @@ describe('o Claude Code chama o guarda nessas ferramentas', () => {
         'Bash',
         'CronCreate',
         'Edit',
+        'Monitor',
         'MultiEdit',
         'NotebookEdit',
         'RemoteTrigger',

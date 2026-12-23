@@ -7,7 +7,16 @@
 // A frase de aprovação é só da pessoa: aqui ela é montada em partes, sempre com um PR fictício.
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -38,10 +47,10 @@ function ambienteSemGit(extra: Record<string, string> = {}) {
  * Um repositório descartável com a política, os harnesses e um gh falso.
  * O PR fictício mexe no CONSTRAINTS.md, que é regra: precisa da aprovação da pessoa.
  */
-function novoRepo(registro?: string) {
+function novoRepo(registro?: string, { semGit = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'registro-'));
   dirs.push(dir);
-  execFileSync('git', ['init', '-q'], { cwd: dir, env: ambienteSemGit() });
+  if (!semGit) execFileSync('git', ['init', '-q'], { cwd: dir, env: ambienteSemGit() });
   mkdirSync(join(dir, 'processo', 'scripts'), { recursive: true });
   cpSync(
     join(RAIZ, 'processo', 'scripts', 'politica-de-integracao.mjs'),
@@ -77,7 +86,8 @@ function novoRepo(registro?: string) {
       "import { readFileSync } from 'node:fs';",
       'const args = process.argv.slice(2);',
       `const dir = ${JSON.stringify(dir)};`,
-      "if (args[0] === 'pr' && args[1] === 'view') process.stdout.write(readFileSync(dir + '/vista.json', 'utf8'));",
+      // Só os campos pedidos no --json, como o gh de verdade.
+      "if (args[0] === 'pr' && args[1] === 'view') { const v = JSON.parse(readFileSync(dir + '/vista.json', 'utf8')); const campos = args[args.indexOf('--json') + 1].split(','); process.stdout.write(JSON.stringify(Object.fromEntries(campos.filter((c) => c in v).map((c) => [c, v[c]])))); }",
       "else if (args[0] === 'api') process.stdout.write(readFileSync(dir + '/paginas.json', 'utf8'));",
       "else { process.stderr.write('gh falso: chamada inesperada'); process.exitCode = 1; }",
     ].join('\n'),
@@ -87,7 +97,7 @@ function novoRepo(registro?: string) {
 }
 
 /** O registro de skills com tudo o que a política exige do PR fictício, para o guarda chegar à aprovação. */
-function registrarSkills(dir: string, gh: string) {
+function registrarSkills(dir: string, gh: string, linhaExtra?: string) {
   const r = spawnSync(
     process.execPath,
     [join(dir, 'processo', 'scripts', 'politica-de-integracao.mjs'), '--pr', String(PR)],
@@ -114,23 +124,26 @@ function registrarSkills(dir: string, gh: string) {
       prs: [PR],
     })),
   ];
-  writeFileSync(join(dir, '.git', SKILLS), linhas.map((l) => JSON.stringify(l)).join('\n'));
+  // A linha extra vai na frente: o some() para no primeiro item que confere, e uma linha estragada no fim nunca seria lida.
+  const texto = [...(linhaExtra === undefined ? [] : [linhaExtra]), ...linhas.map((l) => JSON.stringify(l))];
+  writeFileSync(join(dir, '.git', SKILLS), texto.join('\n'));
 }
 
-function rodarRegistro(registro?: string) {
-  const repo = novoRepo(registro);
+function rodarRegistro(registro?: string, opcoes: { semGit?: boolean } = {}) {
+  const repo = novoRepo(registro, opcoes);
   const r = spawnSync(process.execPath, [join(HOOKS, 'registrar-aprovacao.mjs')], {
     input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', cwd: repo.dir, prompt: FRASE }),
     encoding: 'utf8',
     env: ambienteSemGit({ CLAUDE_PROJECT_DIR: repo.dir, POLITICA_GH: repo.gh }),
     timeout: 30_000,
   });
-  return { codigo: r.status, saida: r.stdout, depois: readFileSync(repo.caminho, 'utf8') };
+  const depois = existsSync(repo.caminho) ? readFileSync(repo.caminho, 'utf8') : null;
+  return { codigo: r.status, saida: r.stdout, depois };
 }
 
-function rodarMerge(registro?: string) {
+function rodarMerge(registro?: string, linhaExtraDeSkills?: string) {
   const repo = novoRepo(registro);
-  registrarSkills(repo.dir, repo.gh);
+  registrarSkills(repo.dir, repo.gh, linhaExtraDeSkills);
   const r = spawnSync(process.execPath, [join(HOOKS, 'guardar-integracao.mjs')], {
     input: JSON.stringify({
       hook_event_name: 'PreToolUse',
@@ -175,12 +188,12 @@ describe('um registro que não dá para ler nunca é sobrescrito', () => {
 describe('o registro que dá para ler continua recebendo a aprovação', () => {
   test('sem registro, o hook cria um com a aprovação', () => {
     const r = rodarRegistro(undefined);
-    expect(JSON.parse(r.depois).map((a: { pr: number }) => a.pr)).toEqual([PR]);
+    expect(JSON.parse(r.depois ?? '[]').map((a: { pr: number }) => a.pr)).toEqual([PR]);
   });
 
   test('com uma lista vazia, o hook acrescenta a aprovação', () => {
     const r = rodarRegistro('[]');
-    expect(JSON.parse(r.depois).map((a: { pr: number }) => a.pr)).toEqual([PR]);
+    expect(JSON.parse(r.depois ?? '[]').map((a: { pr: number }) => a.pr)).toEqual([PR]);
   });
 });
 
@@ -201,5 +214,48 @@ describe('o guarda do merge e o registro', () => {
     const r = rodarMerge('[]');
     expect(r.codigo).toBe(2);
     expect(r.motivo).toMatch(/precisa da aprovação da pessoa/);
+  });
+});
+
+describe('um item inválido torna o registro ilegível', () => {
+  test('o registro [null] fica como estava e recebe o aviso', () => {
+    const r = rodarRegistro('[null]');
+    expect(r.depois).toBe('[null]');
+    expect(r.saida).toMatch(/não dá para ler/);
+  });
+
+  test('o registro com o número do PR em texto fica como estava e recebe o aviso', () => {
+    const r = rodarRegistro('[{"pr": "5", "sha": "abc"}]');
+    expect(r.depois).toBe('[{"pr": "5", "sha": "abc"}]');
+    expect(r.saida).toMatch(/não dá para ler/);
+  });
+
+  test('o registro com o commit que não é texto fica como estava e recebe o aviso', () => {
+    const r = rodarRegistro('[{"pr": 5, "sha": 7}]');
+    expect(r.depois).toBe('[{"pr": 5, "sha": 7}]');
+    expect(r.saida).toMatch(/não dá para ler/);
+  });
+
+  test('com o registro [null], o merge é bloqueado com o código 2', () => {
+    const r = rodarMerge('[null]');
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/não dá para ler/);
+  });
+});
+
+describe('o guarda sai com 2 em qualquer erro', () => {
+  test('uma linha null no registro de skills faz o guarda falhar, e o merge é bloqueado com o código 2', () => {
+    const r = rodarMerge(JSON.stringify([{ pr: PR, sha: SHA }]), 'null');
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/o guarda falhou/);
+  });
+});
+
+describe('a gravação recusada', () => {
+  test('fora de um repositório Git, o hook diz que não registrou, e não que registrou', () => {
+    const r = rodarRegistro(undefined, { semGit: true });
+    expect(r.depois).toBeNull();
+    expect(r.saida).toMatch(/Não registrei a aprovação do PR #901: não consegui gravar/);
+    expect(r.saida).not.toMatch(/registrada/);
   });
 });

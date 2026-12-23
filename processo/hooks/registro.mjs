@@ -12,14 +12,16 @@ export function caminhoRegistro(raiz) {
   return join(resolve(raiz, r.stdout.trim()), NOME_REGISTRO);
 }
 
-// Sem o arquivo, o registro está vazio. Com o arquivo, ele precisa ser uma lista JSON:
-// se não der para ler, devolve null, e quem chama avisa em vez de tratar como vazio (issue #27).
+// Sem o arquivo, o registro está vazio. Com o arquivo, ele precisa ser uma lista JSON em que cada item tem
+// o número do PR (inteiro) e o commit (texto): se não der para ler, devolve null, e quem chama avisa em vez
+// de tratar como vazio (issue #27).
+const aprovacaoValida = (a) => a !== null && typeof a === 'object' && Number.isInteger(a.pr) && typeof a.sha === 'string';
 export function lerRegistro(raiz) {
   const caminho = caminhoRegistro(raiz);
   if (!caminho || !existsSync(caminho)) return [];
   try {
     const lido = JSON.parse(readFileSync(caminho, 'utf8'));
-    return Array.isArray(lido) ? lido : null;
+    return Array.isArray(lido) && lido.every(aprovacaoValida) ? lido : null;
   } catch {
     return null;
   }

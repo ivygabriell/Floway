@@ -4,21 +4,26 @@
 // Decisão 033: o merge também exige o registro das skills e das personas que a política pede.
 import { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPr, conferirSkills, lerEntrada, lerRegistro } from './registro.mjs';
 
-const entrada = lerEntrada();
-const ferramenta = String(entrada.tool_name || '');
-const dados = entrada.tool_input || {};
-const raiz = process.env.CLAUDE_PROJECT_DIR || entrada.cwd || process.cwd();
-
 function bloquear(motivo) {
   process.stderr.write(`Política de integração: ${motivo}\n`);
   process.exit(2);
 }
 
+// Issue #27: só o código 2 bloqueia (https://code.claude.com/docs/en/hooks#exit-code-2). Um erro solto
+// sairia com 1, e a ação seguiria. Na dúvida, o guarda bloqueia.
+process.on('uncaughtException', (e) => bloquear(`o guarda falhou (${e?.message || e}) e, na dúvida, bloqueia. Avise a Lead.`));
+
+const entrada = lerEntrada();
+const ferramenta = String(entrada.tool_name || '');
+const dados = entrada.tool_input || {};
+const raiz = process.env.CLAUDE_PROJECT_DIR || entrada.cwd || process.cwd();
+
 // Issue #27: a frase não passa por nenhuma ferramenta que este guarda confere. O matcher do PreToolUse
-// em .claude/settings.json diz quais: o Bash, as de arquivo e as que levam texto a uma sessão
+// em .claude/settings.json diz quais: o Bash, o Monitor, as de arquivo e as que levam texto a uma sessão
 // (os agendamentos e as mensagens, que disparam o UserPromptSubmit: https://code.claude.com/docs/en/hooks#userpromptsubmit).
-// Confere todo texto da entrada, menos o old_string, que é o texto que sai do arquivo.
-const FRASE = /\baprovo\s+#\d+/i;
+// Confere todo texto da entrada, menos o old_string, que é o texto que sai do arquivo. Entre a palavra e o #
+// aceita espaços, escapes escritos (\t, \n), aspas, asterisco e barra invertida, com limite de repetição.
+const FRASE = /aprovo(?:\\[tnr]|[\s"'*`\\]){1,20}#\d/i;
 const textos = (v, chave = '') => {
   if (typeof v === 'string') return chave === 'old_string' ? [] : [v];
   if (Array.isArray(v)) return v.flatMap((x) => textos(x));
@@ -33,22 +38,24 @@ if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(ferramenta)) {
   if (alvo.includes(NOME_SKILLS)) bloquear('o registro de skills só é escrito pelo hook, quando a skill é carregada pela ferramenta Skill.');
   process.exit(0);
 }
-if (ferramenta !== 'Bash') process.exit(0);
+// O Monitor roda um comando, como o Bash, e leva no mesmo campo: https://code.claude.com/docs/en/tools-reference#monitor-tool
+if (!['Bash', 'Monitor'].includes(ferramenta)) process.exit(0);
 
 const cmd = String(dados.command || '');
 if (cmd.includes(NOME_REGISTRO)) bloquear('o registro de aprovações só é escrito pelo hook, a partir da mensagem da pessoa.');
 if (cmd.includes(NOME_SKILLS)) bloquear('o registro de skills só é escrito pelo hook. Para ler, use node processo/scripts/skills-carregadas.mjs.');
 
-// Issue #27: o hook que registra a aprovação só roda pelo Claude Code, com a mensagem da pessoa.
-// Uma regra só: o comando que cita o arquivo é recusado quando também cita um interpretador ou quem roda
-// outro programa, ou quando o próprio arquivo é o programa chamado (no começo, depois de ; & | ( ` ou de uma
-// quebra de linha). Ler com cat, grep, sed -n, git diff e git log continua passando. Reduz o risco, mas não o
-// elimina: os limites aceitos estão no PR #29.
-const HOOK_DE_APROVACAO = 'registrar-aprovacao.mjs';
-const INTERPRETADOR = /(^|[\s"'`(=;|&])(node|nodejs|bun|deno|tsx|ts-node|npx|sh|bash|zsh|fish|dash|ksh|python3?|perl|ruby|awk|gawk|nawk|exec|eval|source|env|xargs)(?=$|[\s"'`);|&])/;
-const HOOK_COMO_PROGRAMA = /(^|[;&|\n(`])\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*['"]?[^\s'"]*registrar-aprovacao\.mjs/;
-if (cmd.includes(HOOK_DE_APROVACAO) && (INTERPRETADOR.test(cmd) || HOOK_COMO_PROGRAMA.test(cmd)))
-  bloquear('o hook que registra a aprovação só roda pelo Claude Code, a partir da mensagem da pessoa. Este comando cita o arquivo junto com um interpretador ou como o programa chamado. Para ler o arquivo, use cat, grep, sed -n ou git diff, e rode o resto (o Vitest, por exemplo) num comando separado.');
+// Issue #27: o hook que registra a aprovação e o código que grava o registro só rodam pelo Claude Code.
+// O comando que cita um deles só passa se for, inteiro, um comando simples de leitura: cat, head, tail, grep,
+// ls, wc, ou git (com -C opcional) seguido de diff, log, show, status, blame ou add, sem ; & | < > crase, $(
+// nem quebra de linha (a barra invertida no fim da linha continua o comando). Reduz o risco, mas não o elimina.
+const SENSIVEL = /registrar-aprovacao\.mjs|registro\.mjs|gravarRegistro/i;
+const LEITURA = /^\s*(?:cat|head|tail|grep|ls|wc|git(?:\s+-C\s+[^\s;&|<>`$()'"\\]+)?\s+(?:diff|log|show|status|blame|add))(?:\s+[^;&|<>`\n\r]*)?$/;
+const umaLinha = cmd.replace(/\\\r?\n/g, ' ');
+if (SENSIVEL.test(cmd) && (!LEITURA.test(umaLinha) || umaLinha.includes('$(')))
+  bloquear('o hook que registra a aprovação e o registro.mjs só rodam pelo Claude Code, a partir da mensagem da pessoa. '
+    + 'Um comando que cita um deles só passa se for um comando simples de leitura: cat, head, tail, grep, ls, wc, ou git diff, log, show, status, blame ou add, sem ; & | < > crase nem $(. '
+    + 'Contornos: para ler, use a ferramenta Read; para o commit, git commit -F com a mensagem num arquivo; e rode o resto (o Vitest, por exemplo) em comandos separados.');
 
 for (const trecho of cmd.split(/&&|\|\||;|\n|\|/)) {
   if (!/\bgit\s+push\b/.test(trecho)) continue;

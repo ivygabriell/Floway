@@ -58,7 +58,7 @@ for (const pr of pedidos) {
   avisos.push(`Aprovação da pessoa registrada pelo hook: PR #${pr} no commit ${r.sha.slice(0, 7)}. Copie a aprovação para o PR, com a data.`);
 }
 if (!gravarRegistro(raiz, registro)) {
-  process.stdout.write(`${pedidos.map((pr) => `Não registrei a aprovação do PR #${pr}: ${REGISTRO_ILEGIVEL}`).join('\n')}\n`);
+  process.stdout.write(`${pedidos.map((pr) => `Não registrei a aprovação do PR #${pr}: não consegui gravar o registro de aprovações.`).join('\n')}\n`);
   process.exit(0);
 }
 process.stdout.write(`${avisos.join('\n')}\n`);
