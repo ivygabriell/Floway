@@ -5,9 +5,14 @@
 // O leitor de tela ouve o exemplo: ele é parte do R-03 (um exemplo de clínica em cada serviço), e só os
 // textos dele dizem de que clínica é. Cada exemplo é uma figura com a legenda "Exemplo"; o que imita um botão
 // ("Ver", "Conhecer") fica escondido dele, porque não é um controle.
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
+
+/** Leva o elemento ao meio da tela, sem rolagem suave: rolar o mínimo pode deixá-lo cortado por um subpixel. */
+async function centralizar(alvo: Locator) {
+  await alvo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+}
 
 /** A diferença de cor, no canal que mais muda, logo acima e logo abaixo do começo de uma seção. */
 async function saltoDeCorNoComeco(page: Page, seletor: string) {
@@ -46,12 +51,14 @@ test('R-03: o leitor de tela ouve o rótulo e, em cada serviço, o nome, o exemp
         - listitem:
           - heading "IA" [level=3]
           - figure "Exemplo":
+            - text: Exemplo
             - paragraph: Vocês fazem clareamento?
             - paragraph: Fazemos, sim. Quer marcar?
           - paragraph: Responde as dúvidas de sempre.
         - listitem:
           - heading "Automações" [level=3]
           - figure "Exemplo":
+            - text: Exemplo
             - paragraph: Consulta marcada Segunda
             - paragraph: Lembrete enviado Quarta
             - paragraph: Presença confirmada Quinta
@@ -59,6 +66,7 @@ test('R-03: o leitor de tela ouve o rótulo e, em cada serviço, o nome, o exemp
         - listitem:
           - heading "Sistemas Web" [level=3]
           - figure "Exemplo":
+            - text: Exemplo
             - paragraph: 09:00 Limpeza
             - paragraph: 10:30 Avaliação
             - paragraph: 14:00 Retorno
@@ -66,6 +74,7 @@ test('R-03: o leitor de tela ouve o rótulo e, em cada serviço, o nome, o exemp
         - listitem:
           - heading "Apps mobile" [level=3]
           - figure "Exemplo":
+            - text: Exemplo
             - paragraph: Limpeza de pele
             - paragraph: Próxima sessão Quinta, 14:00
             - paragraph: Cuidados em casa
@@ -73,6 +82,7 @@ test('R-03: o leitor de tela ouve o rótulo e, em cada serviço, o nome, o exemp
         - listitem:
           - heading "SaaS" [level=3]
           - figure "Exemplo":
+            - text: Exemplo
             - paragraph: Recepção Entrou
             - paragraph: Dentista Entrou
             - paragraph: Mesma agenda Em dia
@@ -80,6 +90,7 @@ test('R-03: o leitor de tela ouve o rótulo e, em cada serviço, o nome, o exemp
         - listitem:
           - heading "Sites" [level=3]
           - figure "Exemplo":
+            - text: Exemplo
             - paragraph: Estética
             - paragraph: Sua pele, no seu tempo.
           - paragraph: Quem procura a clínica entende e marca.
@@ -210,17 +221,17 @@ test.describe('sem mouse e sem animação', () => {
     await page.goto('/');
     const servicos = page.locator('#servicos li:has(> h3)');
 
-    await servicos.nth(0).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(0));
     await exigirInteiroNaTela(servicos.nth(0));
-    await servicos.nth(1).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(1));
     await exigirInteiroNaTela(servicos.nth(1));
-    await servicos.nth(2).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(2));
     await exigirInteiroNaTela(servicos.nth(2));
-    await servicos.nth(3).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(3));
     await exigirInteiroNaTela(servicos.nth(3));
-    await servicos.nth(4).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(4));
     await exigirInteiroNaTela(servicos.nth(4));
-    await servicos.nth(5).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(5));
     await exigirInteiroNaTela(servicos.nth(5));
   });
 });
@@ -232,17 +243,17 @@ test.describe('com o JavaScript bloqueado', () => {
     await page.goto('/');
     const servicos = page.locator('#servicos li:has(> h3)');
 
-    await servicos.nth(0).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(0));
     await exigirInteiroNaTela(servicos.nth(0));
-    await servicos.nth(1).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(1));
     await exigirInteiroNaTela(servicos.nth(1));
-    await servicos.nth(2).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(2));
     await exigirInteiroNaTela(servicos.nth(2));
-    await servicos.nth(3).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(3));
     await exigirInteiroNaTela(servicos.nth(3));
-    await servicos.nth(4).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(4));
     await exigirInteiroNaTela(servicos.nth(4));
-    await servicos.nth(5).scrollIntoViewIfNeeded();
+    await centralizar(servicos.nth(5));
     await exigirInteiroNaTela(servicos.nth(5));
   });
 });
@@ -256,7 +267,7 @@ const TEXTOS: [string, string, number][] = [
   ['a frase do serviço', '#servicos li:nth-child(2) .painel > p', 4.5],
   ['o balão claro', '#servicos .balao.claro', 4.5],
   ['o balão translúcido', '#servicos .balao.fraco', 4.5],
-  ['a linha translúcida', '#servicos li:nth-child(2) .linha:not(.cheia) b', 4.5],
+  ['a linha translúcida', '#servicos li:nth-child(2) .linha:first-child b', 4.5],
   ['a linha cheia', '#servicos li:nth-child(2) .linha.cheia', 4.5],
   ['o título do app', '#servicos li:nth-child(4) .grande', 3],
   ['a clínica do site', '#servicos .site > p:first-child', 4.5],

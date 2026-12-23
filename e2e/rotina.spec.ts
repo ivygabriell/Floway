@@ -1,9 +1,14 @@
 // R-02: a rotina da clínica, parada (issue #8). Rótulo, título e os três cartões de vidro, como em
 // R-02-rotina-padrao. Cada cartão tem uma cena pequena, desenhada em HTML e CSS, que é enfeite: o leitor de
 // tela ouve só a tarefa e o que muda no dia. A subida dos cartões com a rolagem chega na issue #11.
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
+
+/** Leva o elemento ao meio da tela, sem rolagem suave: rolar o mínimo pode deixá-lo cortado por um subpixel. */
+async function centralizar(alvo: Locator) {
+  await alvo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+}
 
 /** A diferença de cor, no canal que mais muda, logo acima e logo abaixo do começo de uma seção. */
 async function saltoDeCorNoComeco(page: Page, seletor: string) {
@@ -146,11 +151,11 @@ test.describe('com o JavaScript bloqueado', () => {
     await page.goto('/');
     const cartoes = page.locator('#rotina li');
 
-    await cartoes.nth(0).scrollIntoViewIfNeeded();
+    await centralizar(cartoes.nth(0));
     await exigirInteiroNaTela(cartoes.nth(0));
-    await cartoes.nth(1).scrollIntoViewIfNeeded();
+    await centralizar(cartoes.nth(1));
     await exigirInteiroNaTela(cartoes.nth(1));
-    await cartoes.nth(2).scrollIntoViewIfNeeded();
+    await centralizar(cartoes.nth(2));
     await exigirInteiroNaTela(cartoes.nth(2));
   });
 });

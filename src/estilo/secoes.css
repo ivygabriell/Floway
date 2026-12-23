@@ -469,6 +469,12 @@
   clip-path: polygon(84% 0, 100% 0, 100% 100%, 62% 100%);
 }
 
+/* O texto não passa de 58% da largura, à esquerda da lâmina, que começa em 62% no pé: na tela estreita, o
+   título quebra em vez de cair sobre o azul. */
+.cena.site > * {
+  max-width: 58%;
+}
+
 .mini {
   padding: 5px var(--espaco-3);
   border-radius: var(--raio-pilula);
