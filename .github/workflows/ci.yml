@@ -49,12 +49,43 @@ jobs:
       # -m lê o diff de cada merge contra cada pai: um segredo posto na resolução de um merge não escapa.
       - name: Nenhum segredo em nenhum commit
         run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--full-history --all -m"'
+      # O WebKit pede 140 MB de pacotes do Ubuntu, e o servidor deles às vezes leva mais de dez minutos. Os .deb ficam
+      # guardados de uma execução para outra. Sem eles, ou com eles estragados, o apt baixa tudo, como antes.
+      # Fonte: https://github.com/actions/cache
+      - name: Nome do cache dos pacotes
+        id: pacotes
+        run: echo "nome=pacotes-ubuntu-$(lsb_release -rs)-playwright-$(npx playwright --version | cut -d' ' -f2)-" >> "$GITHUB_OUTPUT"
+      - name: Pacotes do Ubuntu guardados
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ~/pacotes-do-ubuntu/*.deb
+          key: ${{ steps.pacotes.outputs.nome }}${{ env.ImageVersion }}
+          restore-keys: ${{ steps.pacotes.outputs.nome }}
+      # O apt só olha o tamanho de um pacote que já está na pasta dele (pkgAcqArchive, em apt-pkg/acquire-item.cc).
+      # Aqui entra só o que tem o nome e o SHA-256 da lista assinada do Ubuntu.
+      - name: Aproveitar os pacotes guardados que estão íntegros
+        continue-on-error: true
+        run: |
+          mkdir -p ~/pacotes-do-ubuntu && cd ~/pacotes-do-ubuntu
+          sudo apt-get update -qq
+          apt-cache dumpavail | awk '/^Filename: /{n=$2; sub(/.*\//, "", n)} /^SHA256: /{h=$2} /^$/{print h, n}' > "$RUNNER_TEMP/esperados"
+          for pacote in *.deb; do
+            [ -f "$pacote" ] || continue
+            if grep -qxF -- "$(sha256sum < "$pacote" | cut -d' ' -f1) $(sed 's/_[0-9]*%3a/_/' <<< "$pacote")" "$RUNNER_TEMP/esperados"
+            then sudo cp -- "$pacote" /var/cache/apt/archives/
+            else echo "descartado: $pacote"
+            fi
+          done
+          echo "aproveitados: $(find /var/cache/apt/archives -maxdepth 1 -name '*.deb' | wc -l) de $(find . -name '*.deb' | wc -l)"
       - name: Instalar os navegadores do Playwright
         run: npx playwright install --with-deps chromium webkit firefox
+      - name: Guardar os pacotes para a próxima execução
+        continue-on-error: true
+        run: rm -f ~/pacotes-do-ubuntu/*.deb && cp /var/cache/apt/archives/*.deb ~/pacotes-do-ubuntu/
       # Se o arquivo do caminho principal mudar de nome ou ficar vazio, o Playwright não acusa nada no test:build:
       # um projeto sem teste passa. Aqui ele falha, com "No tests found".
       - name: WebKit e Firefox têm o caminho principal
         run: npx playwright test --list --project=webkit-celular --project=webkit-computador --project=firefox-celular --project=firefox-computador
-      - run: npm test
-      - run: npm run check
-      - run: npm run test:build
+      # PROVA DA #38: só o caminho principal, para medir a instalação com e sem os pacotes guardados.
+      - run: npx vite build && npx playwright test caminho-principal
