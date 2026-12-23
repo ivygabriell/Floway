@@ -54,14 +54,16 @@ jobs:
       # Fonte: https://github.com/actions/cache
       - name: Nome do cache dos pacotes
         id: pacotes
-        run: echo "nome=pacotes-ubuntu-$(lsb_release -rs)-playwright-$(npx playwright --version | cut -d' ' -f2)-" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "versoes=pacotes-ubuntu-$(lsb_release -rs)-playwright-$(npx playwright --version | cut -d' ' -f2)-" >> "$GITHUB_OUTPUT"
+          echo "imagem=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Pacotes do Ubuntu guardados
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: ~/pacotes-do-ubuntu/*.deb
-          key: ${{ steps.pacotes.outputs.nome }}${{ env.ImageVersion }}
-          restore-keys: ${{ steps.pacotes.outputs.nome }}
+          key: ${{ steps.pacotes.outputs.versoes }}${{ steps.pacotes.outputs.imagem }}
+          restore-keys: ${{ steps.pacotes.outputs.versoes }}
       # O apt só olha o tamanho de um pacote que já está na pasta dele (pkgAcqArchive, em apt-pkg/acquire-item.cc).
       # Aqui entra só o que tem o nome e o SHA-256 da lista assinada do Ubuntu.
       - name: Aproveitar os pacotes guardados que estão íntegros
