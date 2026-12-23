@@ -49,8 +49,12 @@ jobs:
       # -m lê o diff de cada merge contra cada pai: um segredo posto na resolução de um merge não escapa.
       - name: Nenhum segredo em nenhum commit
         run: '"$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="--full-history --all -m"'
-      - name: Instalar o Chromium do Playwright
-        run: npx playwright install --with-deps chromium
+      - name: Instalar os navegadores do Playwright
+        run: npx playwright install --with-deps chromium webkit firefox
+      # Se o arquivo do caminho principal mudar de nome ou ficar vazio, o Playwright não acusa nada no test:build:
+      # um projeto sem teste passa. Aqui ele falha, com "No tests found".
+      - name: WebKit e Firefox têm o caminho principal
+        run: npx playwright test --list --project=webkit-celular --project=webkit-computador --project=firefox-celular --project=firefox-computador
       - run: npm test
       - run: npm run check
       - run: npm run test:build
