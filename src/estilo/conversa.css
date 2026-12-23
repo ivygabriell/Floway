@@ -1,6 +1,7 @@
-/* A conversa (R-06), como nas telas R-06-conversa-*: o cartão de vidro com uma pergunta por vez, as respostas
-   de tocar, o campo de escrever e as respostas dadas. O alto da seção e o título ficam no secoes.css, e o
-   botão, o chip e o vidro, no base.css. A rede de luz (#12), o movimento (#11) e o bot (#18) chegam depois. */
+/* A conversa (R-06 e R-08), como nas telas R-06-conversa-* e R-08-conversa-resumo: o cartão de vidro com uma
+   pergunta por vez, as respostas de tocar, o campo de escrever, as respostas dadas e o resumo do fim. O alto da
+   seção e o título ficam no secoes.css, e o botão, o chip e o vidro, no base.css. A rede de luz (#12), o
+   movimento (#11) e o bot (#18) chegam depois. */
 .conversa {
   background-image: linear-gradient(
     var(--cor-papel),
@@ -243,10 +244,87 @@
   margin: 0;
 }
 
+/* O resumo: uma linha por resposta, com o rótulo em cima, a resposta em negrito e "Mudar" à direita. */
+.resumo dl {
+  margin-top: var(--espaco-3);
+}
+
+.resumo dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 9px 0;
+  border-top: var(--traco-fino) solid color-mix(in srgb, var(--cor-grafite) 14%, transparent);
+}
+
+.resumo dt {
+  font-size: 0.875rem;
+}
+
+.resumo dd {
+  grid-column: 1;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  /* Os espaços aparecem como vão na mensagem. */
+  white-space: pre-wrap;
+}
+
+.resumo dd:last-child {
+  grid-area: 1 / 2 / span 2;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2) var(--espaco-4);
+  margin-top: 18px;
+}
+
+/* Prevenção: a prévia do toque longo, no Safari do iPhone, talvez carregue o endereço, que leva as respostas, sem
+   o toque da pessoa. Falta conferir num aparelho. */
+.resumo a {
+  -webkit-touch-callout: none;
+}
+
+.acoes .botao:not(.texto) {
+  min-height: 48px;
+}
+
+/* O recado da cópia e, se ela falhar, a mensagem inteira. Ao rolar até eles, não encostam no fim da tela. */
+.copia {
+  scroll-margin-bottom: var(--espaco-4);
+}
+
+/* O vão é do recado, e não uma margem: assim, a altura guardada enquanto ele fica vazio inclui o vão. */
+.copia .ajuda {
+  margin: 0;
+  padding-top: 6px;
+}
+
+.copia .ajuda:empty {
+  padding: 0;
+}
+
+.copia textarea {
+  display: block;
+  width: 100%;
+  margin-top: var(--espaco-2);
+  padding: 10px var(--espaco-4);
+  border: 0;
+  border-radius: 18px;
+  background-color: var(--fundo-campo);
+  box-shadow: inset 0 0 0 var(--traco-fino) var(--borda-controle);
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
 /* Cores forçadas: sem fundo nem sombra, o contorno vira borda, como no base.css. */
 @media (forced-colors: active) {
   .chat .chip,
   .caixa,
+  .copia textarea,
   .enviar {
     border: var(--traco-fino) solid currentColor;
   }

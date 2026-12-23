@@ -1,7 +1,16 @@
 // O número do WhatsApp entra na versão construída pela variável VITE_WHATSAPP (SPEC.md, "Variáveis de
 // construção"). Cada teste constrói o site de verdade numa pasta temporária, com a variável de um jeito.
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -60,6 +69,18 @@ test('com a variável válida, a construção usa o número dela, sem o aviso', 
   expect(codigo).toBe(0);
   expect(enderecosDoWhatsapp()).toEqual(['https://wa.me/550000000000']);
   expect(terminal).not.toContain('número de teste');
+});
+
+// O link do resumo é montado pelo código (R-08), e o link direto está no HTML: os dois saem da mesma variável.
+test('o código leva o mesmo número do HTML, e não o de teste', () => {
+  construir('550000000000');
+
+  const codigo = readdirSync(join(saida, 'assets'))
+    .filter((a) => a.endsWith('.js'))
+    .map((a) => readFileSync(join(saida, 'assets', a), 'utf8'))
+    .join('\n');
+  expect(codigo).toContain('https://wa.me/');
+  expect(codigo.match(/\b55\d{10,11}\b/g)).toEqual(['550000000000']);
 });
 
 // O .env.local mora na raiz do site, e a construção pode ser chamada de outra pasta. O site é copiado, para o

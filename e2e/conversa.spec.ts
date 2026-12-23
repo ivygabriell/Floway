@@ -1,6 +1,7 @@
 // R-06: as quatro perguntas da conversa, por toque e por teclado (issue #9). O que a pessoa escreve aparece só
-// como texto. O link do WhatsApp nunca é aberto aqui. Sem JavaScript: conversa-sem-codigo.spec.ts. As medidas,
-// o contraste e o axe: conversa-tela.spec.ts. O que não pode sair da página: privacidade.spec.ts.
+// como texto. O fim, com a mensagem e o WhatsApp: conversa-resumo.spec.ts. Sem JavaScript:
+// conversa-sem-codigo.spec.ts. As medidas, o contraste e o axe: conversa-tela.spec.ts. O que não pode sair da
+// página: privacidade.spec.ts.
 import { expect, type Page, test } from '@playwright/test';
 
 test.use({ reducedMotion: 'reduce' });
@@ -15,6 +16,8 @@ const mudar = (page: Page, nome: string) =>
 const aviso = (page: Page) => cartao(page).getByRole('alert');
 /** Os textos das respostas dadas, como estão na página, com as quebras de linha. */
 const dadas = (page: Page) => cartao(page).locator('.dadas .balao');
+/** Os textos das quatro respostas no resumo do fim. */
+const resumidas = (page: Page) => cartao(page).locator('.resumo dd:not(:has(button))');
 
 const PERGUNTAS = {
   dor: 'O que mais toma tempo da recepção hoje?',
@@ -22,7 +25,7 @@ const PERGUNTAS = {
   clinica: 'Qual é o nome da clínica?',
   nome: 'Como você se chama?',
 };
-const FIM = 'Fale com a Floway pelo WhatsApp.';
+const FIM = 'Confira a sua mensagem';
 
 /** Responde às quatro perguntas: duas opções e dois textos. */
 async function responderTudo(page: Page) {
@@ -87,7 +90,7 @@ test.describe('R-06: o caminho inteiro', () => {
     await page.keyboard.press('Enter');
 
     await expect(pergunta(page)).toHaveText(FIM);
-    await expect(dadas(page)).toHaveText(['Confirmar consultas', 'Estética', 'Clínica Exemplo', 'Ana']);
+    await expect(resumidas(page)).toHaveText(['Confirmar consultas', 'Estética', 'Clínica Exemplo', 'Ana']);
   });
 
   test('a primeira pergunta também pode ser respondida escrevendo', async ({ page }) => {
@@ -108,19 +111,6 @@ test.describe('R-06: o caminho inteiro', () => {
     await expect(cartao(page).getByRole('heading', { name: PERGUNTAS.tipo, level: 3 })).toBeFocused();
   });
 
-  test('no fim, as respostas e o link direto, sem nenhuma resposta no endereço', async ({ page }) => {
-    await page.goto('/');
-
-    await responderTudo(page);
-
-    const link = cartao(page).getByRole('link', { name: 'Abrir o WhatsApp' });
-    await expect(link).toHaveAttribute('href', 'https://wa.me/5500000000000');
-    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    await expect(link).toHaveAttribute('target', '_blank');
-    await expect(dadas(page)).toHaveText(['Confirmar consultas', 'Odontologia', 'Clínica Exemplo', 'Ana']);
-    await expect(pergunta(page)).toBeFocused();
-  });
-
   test('recarregar a página apaga as respostas', async ({ page }) => {
     await page.goto('/');
     await responderTudo(page);
@@ -129,6 +119,7 @@ test.describe('R-06: o caminho inteiro', () => {
 
     await expect(pergunta(page)).toHaveText(PERGUNTAS.dor);
     await expect(dadas(page)).toHaveCount(0);
+    await expect(resumidas(page)).toHaveCount(0);
   });
 
   test('nenhum texto da conversa sugere IA ou alguém respondendo ao vivo', async ({ page }) => {
@@ -148,19 +139,22 @@ test.describe('R-06: mudar uma resposta', () => {
     await page.goto('/');
     await responderTudo(page);
 
-    await mudar(page, 'O que mais toma tempo').click();
+    await opcao(page, 'Mudar o que mais toma tempo').click();
     await expect(pergunta(page)).toHaveText(PERGUNTAS.dor);
     await expect(pergunta(page)).toBeFocused();
     await expect(dadas(page)).toHaveText(['Odontologia', 'Clínica Exemplo', 'Ana']);
     await opcao(page, 'Organizar a agenda').click();
 
     await expect(pergunta(page)).toHaveText(FIM);
-    await expect(dadas(page)).toHaveText(['Organizar a agenda', 'Odontologia', 'Clínica Exemplo', 'Ana']);
+    await expect(resumidas(page)).toHaveText(['Organizar a agenda', 'Odontologia', 'Clínica Exemplo', 'Ana']);
   });
 
-  test('cada resposta tem o seu botão, com o nome do que muda', async ({ page }) => {
+  test('cada resposta dada tem o seu botão, com o nome do que muda', async ({ page }) => {
     await page.goto('/');
-    await responderTudo(page);
+    await opcao(page, 'Confirmar consultas').click();
+    await opcao(page, 'Odontologia').click();
+    await campo(page).fill('Clínica Exemplo');
+    await enviar(page).click();
 
     await expect(cartao(page).getByRole('list', { name: 'As suas respostas' })).toMatchAriaSnapshot(`
       - list "As suas respostas":
@@ -173,9 +167,6 @@ test.describe('R-06: mudar uma resposta', () => {
         - listitem:
           - text: Clínica Exemplo
           - 'button "Mudar resposta: Clínica"'
-        - listitem:
-          - text: Ana
-          - 'button "Mudar resposta: Seu nome"'
     `);
   });
 
@@ -198,7 +189,10 @@ test.describe('R-06: mudar uma resposta', () => {
 
   test('ao mudar uma resposta escrita, o campo traz o que a pessoa escreveu', async ({ page }) => {
     await page.goto('/');
-    await responderTudo(page);
+    await opcao(page, 'Confirmar consultas').click();
+    await opcao(page, 'Odontologia').click();
+    await campo(page).fill('Clínica Exemplo');
+    await enviar(page).click();
 
     await mudar(page, 'Clínica').click();
 
@@ -411,10 +405,11 @@ test.describe('caso de abuso 1: o que se escreve é só texto', () => {
     await enviar(page).click();
     await campo(page).fill(`3 ${ATAQUE}`);
     await enviar(page).click();
+    await expect(dadas(page)).toHaveText([`1 ${ATAQUE}`, `2 ${ATAQUE}`, `3 ${ATAQUE}`]);
     await campo(page).fill(`4 ${ATAQUE}`);
     await enviar(page).click();
 
-    await expect(dadas(page)).toHaveText([`1 ${ATAQUE}`, `2 ${ATAQUE}`, `3 ${ATAQUE}`, `4 ${ATAQUE}`]);
+    await expect(resumidas(page)).toHaveText([`1 ${ATAQUE}`, `2 ${ATAQUE}`, `3 ${ATAQUE}`, `4 ${ATAQUE}`]);
     await expect(cartao(page).locator('img, script')).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as { invadido?: number }).invadido)).toBeUndefined();
     expect(erros).toEqual([]);
@@ -592,7 +587,7 @@ test.describe('num celular, com toque', () => {
     await enviar(page).tap();
 
     await expect(pergunta(page)).toHaveText(FIM);
-    await expect(dadas(page)).toHaveText(['Responder mensagens', 'As duas', 'Clínica Exemplo', 'Ana']);
+    await expect(resumidas(page)).toHaveText(['Responder mensagens', 'As duas', 'Clínica Exemplo', 'Ana']);
   });
 
   test('R-06: o Enter quebra a linha, e a ajuda do teclado não aparece', async ({ page }) => {
