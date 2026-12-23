@@ -1,0 +1,350 @@
+#!/usr/bin/env node
+// O único caminho para publicar o site (SPEC.md, "Estrutura"):
+//
+//   npm run publicar                       o site final, com os dados reais
+//   npm run publicar -- --demonstracao     a demonstração, com o número de teste e noindex
+//
+// O que vai para o ar é o commit, e não a pasta de quem publica: o comando baixa a main do GitHub numa pasta
+// temporária, instala e constrói ali. Um dist antigo, um .env.local, uma origin trocada ou um arquivo que o Git
+// foi mandado ignorar não têm como entrar. A Vercel só é chamada depois de tudo conferido, uma vez.
+//
+// Fontes, para a Vercel CLI 69.7:
+// https://vercel.com/docs/build-output-api                 a pasta .vercel/output pode ser montada sem `vercel build`
+// https://vercel.com/docs/build-output-api/configuration   os cabeçalhos no config.json
+// https://vercel.com/docs/cli/deploy#prebuilt              --prebuilt envia só essa pasta, e não o código
+// https://vercel.com/docs/cli/global-options               --non-interactive, sem perguntas
+// https://developers.google.com/search/docs/crawling-indexing/block-indexing   o cabeçalho X-Robots-Tag
+import { spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
+import { lerWhatsapp, WHATSAPP_DE_TESTE } from '../src/config.ts';
+
+const REPOSITORIO = 'https://github.com/ivygabriell/Floway.git';
+const RAIZ = resolve(import.meta.dirname, '..');
+const SITE_DE_TESTE = 'https://exemplo.invalid';
+const CLI = 'ferramentas/vercel/node_modules/vercel/dist/vc.js';
+
+/** Um motivo para parar, já escrito para quem publica. */
+class Parada extends Error {}
+const parar = (mensagem) => {
+  throw new Parada(mensagem);
+};
+
+// --- Os dados do site ---
+
+/** As variáveis do terminal e, para as que não estão nele, as do .env.local, como o Vite faz. */
+function lerVariaveis() {
+  const arquivo = join(RAIZ, '.env.local');
+  const doArquivo = existsSync(arquivo) ? parseEnv(readFileSync(arquivo, 'utf8')) : {};
+  return { ...doArquivo, ...process.env };
+}
+
+/** O endereço sem a barra do fim, ou null se tiver qualquer coisa além de https e do nome. */
+function lerEndereco(valor) {
+  if (!URL.canParse(valor)) return null;
+  const { origin, protocol, hostname, port } = new URL(valor);
+  const escrito = valor.toLowerCase().replace(/\/$/, '');
+  return protocol === 'https:' && port === '' && hostname.includes('.') && escrito === origin ? origin : null;
+}
+
+function dadosDoSiteFinal(variaveis) {
+  const { VITE_WHATSAPP: numero = '', VITE_SITE: site = '', VITE_EMAIL: email = '' } = variaveis;
+  const onde = 'Escreva o valor no arquivo .env.local, na pasta do projeto, e rode de novo.';
+  if (numero.trim() === '') parar(`Falta o número do WhatsApp (VITE_WHATSAPP). ${onde}`);
+  try {
+    lerWhatsapp(numero);
+  } catch (e) {
+    parar(`${e.message} ${onde}`);
+  }
+  // O DDD 00 não existe: é o número de teste, inteiro ou com um dígito a menos.
+  if (!/^55[1-9]{2}[1-9]/.test(numero))
+    parar(`O número em VITE_WHATSAPP é o de teste, ou tem um DDD que não existe. ${onde}`);
+
+  if (site.trim() === '') parar(`Falta o endereço do site (VITE_SITE). ${onde}`);
+  const endereco = lerEndereco(site);
+  if (!endereco) parar(`O endereço em VITE_SITE precisa ser só https:// e o nome do site. ${onde}`);
+  // Nomes que nunca existem na internet: https://www.rfc-editor.org/rfc/rfc2606#section-2
+  if (/\.(invalid|test|example|localhost)\.?$/.test(endereco))
+    parar(`O endereço em VITE_SITE é o de teste. ${onde}`);
+
+  if (email !== '' && !/^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(email))
+    parar(`O e-mail em VITE_EMAIL não parece um e-mail. Corrija, ou apague a linha: ele é opcional. ${onde}`);
+  return { VITE_WHATSAPP: numero, VITE_SITE: endereco, ...(email && { VITE_EMAIL: email }) };
+}
+
+/** Nunca lê os dados reais. O endereço só existe depois da primeira publicação: até lá, vale o de teste. */
+function dadosDaDemonstracao({ SITE_DEMONSTRACAO: site }) {
+  const endereco = site === undefined ? SITE_DE_TESTE : lerEndereco(site);
+  if (site !== undefined && !endereco?.endsWith('.vercel.app'))
+    parar(
+      'O endereço em SITE_DEMONSTRACAO precisa ser só https:// e um nome terminado em .vercel.app. Corrija, ou apague a variável: ela é opcional.',
+    );
+  return { VITE_WHATSAPP: WHATSAPP_DE_TESTE, VITE_SITE: endereco };
+}
+
+/** O projeto da Vercel, que a pessoa liga uma vez. O comando nunca cria um. */
+function lerLigacao() {
+  const arquivo = join(RAIZ, '.vercel/project.json');
+  if (!existsSync(arquivo))
+    parar(`Esta pasta ainda não está ligada ao projeto na Vercel. Uma vez só, na pasta do projeto, rode:
+  npm ci --prefix ferramentas/vercel
+  node ${CLI} login
+  node ${CLI} link
+Escolha o projeto da Floway. Se ela oferecer ligar o repositório do GitHub ou baixar variáveis, responda que não.
+Se ela mudar o .gitignore, desfaça com: git restore .gitignore`);
+  let ligacao = {};
+  try {
+    ligacao = JSON.parse(readFileSync(arquivo, 'utf8'));
+  } catch {
+    ligacao = {};
+  }
+  const { projectId, orgId } = ligacao;
+  if (![projectId, orgId].every((id) => typeof id === 'string' && /^[\w-]+$/.test(id)))
+    parar(
+      'O arquivo .vercel/project.json está estragado. Apague a pasta .vercel e rode este comando de novo.',
+    );
+  return { projectId, orgId };
+}
+
+// --- Os programas que o comando chama ---
+
+// Só o que eles precisam. Ficam de fora os dados reais, as chaves e tudo o que muda o destino ou o comportamento,
+// como VERCEL_PROJECT_ID, GIT_DIR e NODE_OPTIONS.
+const AMBIENTE = Object.fromEntries(
+  ['PATH', 'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'LANG', 'LC_ALL']
+    .filter((nome) => process.env[nome] !== undefined)
+    .map((nome) => [nome, process.env[nome]]),
+);
+
+/** Roda sem shell e guarda a saída, para nada ir ao terminal sem passar por `esconder`. */
+function rodar(programa, argumentos, cwd, env = {}) {
+  const r = spawnSync(programa, argumentos, {
+    cwd,
+    env: { ...AMBIENTE, ...env },
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const erro = r.error ? `Não consegui rodar o ${programa}: ${r.error.message}` : `${r.stdout}\n${r.stderr}`;
+  return { ok: r.status === 0, codigo: r.status, stdout: r.stdout ?? '', erro: erro.trim() };
+}
+
+// Sem a configuração do computador, que pode trocar um endereço por outro (url.<base>.insteadOf), e sem pedir senha.
+const git = (cwd, ...argumentos) =>
+  rodar('git', ['-c', 'core.fsmonitor=false', ...argumentos], cwd, {
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_TERMINAL_PROMPT: '0',
+  });
+
+/** Instala o que está no lock, sem rodar o código dos pacotes, qualquer que seja o .npmrc de quem publica. */
+function instalar(pasta, oQue) {
+  const opcoes = ['--ignore-scripts', '--include=dev', '--include=optional', '--no-audit', '--no-fund'];
+  const r = rodar('npm', ['ci', ...opcoes], pasta);
+  if (!r.ok) parar(`Não consegui instalar ${oQue}. Confira a internet e rode de novo.\n${r.erro}`);
+}
+
+// --- Os passos ---
+
+/** O commit em que a pasta está, se não houver nada solto. */
+function commitDaPasta() {
+  const commit = git(RAIZ, 'rev-parse', '--verify', 'HEAD^{commit}');
+  const soltos = git(RAIZ, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
+  if (!commit.ok || !soltos.ok)
+    parar(`Não consegui ler o Git nesta pasta.\n${commit.ok ? soltos.erro : commit.erro}`);
+  const lista = soltos.stdout.split('\n').filter(Boolean);
+  if (lista.length > 0)
+    parar(
+      `Há mudança sem commit. Integre por um PR, ou desfaça, e rode de novo:\n${lista.slice(0, 10).join('\n')}${lista.length > 10 ? `\ne mais ${lista.length - 10}` : ''}`,
+    );
+  return commit.stdout.trim();
+}
+
+/** Baixa a main direto do GitHub, sem usar a origin da pasta, e deixa `destino` no commit, se ele estiver nela. */
+function baixarDoGitHub(repositorio, commit, destino) {
+  mkdirSync(destino);
+  const inicio = git(destino, 'init', '-q', '--template=');
+  if (!inicio.ok) parar(`O Git não conseguiu criar a cópia temporária.\n${inicio.erro}`);
+  const busca = git(destino, 'fetch', '-q', '--no-tags', repositorio, 'refs/heads/main');
+  if (!busca.ok)
+    parar(`Não consegui conferir a main no GitHub. Confira a internet e rode de novo.\n${busca.erro}`);
+  if (!git(destino, 'merge-base', '--is-ancestor', commit, 'FETCH_HEAD').ok)
+    parar(
+      'Este commit não está na main do GitHub. Integre o PR, rode "git switch main" e "git pull", e tente de novo.',
+    );
+  const copia = git(destino, 'checkout', '-q', '--detach', commit);
+  if (!copia.ok) parar(`O Git não conseguiu copiar o commit.\n${copia.erro}`);
+  return Number(git(destino, 'rev-list', '--count', `${commit}..FETCH_HEAD`).stdout);
+}
+
+function construir(site, dados) {
+  rmSync(join(site, 'dist'), { recursive: true, force: true });
+  const r = rodar('npm', ['run', 'build'], site, dados);
+  if (!r.ok) parar(`A construção do site falhou. Avise a Lead, com esta mensagem:\n${r.erro}`);
+  if (!existsSync(join(site, 'dist/index.html')))
+    parar('A construção terminou sem gerar a página. Avise a Lead.');
+}
+
+/** Os cabeçalhos do vercel.json, no formato do config.json. O que não souber levar, recusa: nada some calado. */
+function rotas(vercel) {
+  const soTem = (objeto, ...campos) => Object.keys(objeto).every((c) => campos.includes(c));
+  const blocos = vercel.headers ?? [];
+  const conhecido =
+    soTem(vercel, '$schema', 'git', 'headers') &&
+    blocos.length > 0 &&
+    blocos.every((b) => soTem(b, 'source', 'headers') && b.source === '/(.*)' && b.headers.length > 0) &&
+    blocos.every((b) => b.headers.every((c) => soTem(c, 'key', 'value')));
+  if (!conhecido)
+    parar(
+      'O vercel.json tem algo que este comando não sabe levar para a Vercel. Avise a Lead: o comando precisa mudar.',
+    );
+  return blocos.map((b) => ({
+    src: '^/(.*)$',
+    headers: Object.fromEntries(b.headers.map((c) => [c.key, c.value])),
+    continue: true,
+  }));
+}
+
+/** Monta a pasta que vai para a Vercel, fora de qualquer repositório: dentro de um, a CLI manda junto o nome e o e-mail do autor do commit. */
+function montarPacote(site, pacote, ligacao, demonstracao) {
+  const saida = join(pacote, '.vercel/output');
+  mkdirSync(saida, { recursive: true });
+  cpSync(join(site, 'dist'), join(saida, 'static'), { recursive: true });
+  const routes = rotas(JSON.parse(readFileSync(join(site, 'vercel.json'), 'utf8')));
+  if (demonstracao) routes.push({ src: '^/(.*)$', headers: { 'X-Robots-Tag': 'noindex' }, continue: true });
+  writeFileSync(join(saida, 'config.json'), JSON.stringify({ version: 3, routes }, null, 2));
+  writeFileSync(join(pacote, '.vercel/project.json'), JSON.stringify(ligacao));
+}
+
+const DO_SITE = ['.html', '.css', '.js', '.svg', '.png', '.jpg', '.webp', '.ico', '.woff2', '.txt', '.xml'];
+
+/** A última conferência, sobre os arquivos que serão enviados. */
+function conferirPacote(pacote, dados, demonstracao) {
+  const estatica = join(pacote, '.vercel/output/static');
+  const arquivos = readdirSync(pacote, { recursive: true, withFileTypes: true })
+    .filter((a) => !a.isDirectory())
+    .map((a) => ({ caminho: join(a.parentPath, a.name), nome: a.name, comum: a.isFile() }));
+  const esperados = [join(pacote, '.vercel/project.json'), join(pacote, '.vercel/output/config.json')];
+  const estranho = arquivos.find(
+    ({ caminho, nome, comum }) =>
+      !comum ||
+      (!esperados.includes(caminho) &&
+        !(caminho.startsWith(`${estatica}/`) && !nome.startsWith('.') && DO_SITE.includes(extname(nome)))),
+  );
+  if (estranho)
+    parar(`Há um arquivo que não é do site entre os construídos: ${estranho.nome}. Avise a Lead.`);
+
+  const texto = arquivos
+    .filter(({ nome }) => /\.(html|js|json|txt|xml)$/.test(nome))
+    .map(({ caminho }) => readFileSync(caminho, 'utf8'))
+    .join('\n');
+  const numeros = new Set(texto.match(/(?<!\d)55\d{10,11}(?!\d)/g));
+  if (numeros.size !== 1 || !numeros.has(dados.VITE_WHATSAPP))
+    parar('A página construída não tem o número de WhatsApp certo, ou tem mais de um. Avise a Lead.');
+  if (!demonstracao && /noindex|x-robots-tag/i.test(texto))
+    parar('O site final tem um noindex, que o esconderia do Google. Avise a Lead.');
+  if (!demonstracao && texto.includes(SITE_DE_TESTE))
+    parar('O site final tem o endereço de teste. Avise a Lead.');
+}
+
+// --- O comando ---
+
+/** Publica, ou para com o motivo escrito. Devolve o código de saída. Só os testes trocam o repositório. */
+export function principal(argumentos, { repositorio = REPOSITORIO } = {}) {
+  let escondidos = [];
+  const esconder = (texto) =>
+    escondidos
+      .reduce((t, valor) => t.replaceAll(valor, '[oculto]'), texto)
+      .replace(/\bvc[a-z]_\w+/g, '[oculto]');
+  const dizer = (texto) => console.log(esconder(texto));
+  let temporaria;
+  let chamouAVercel = false;
+  try {
+    // `npm run publicar --demonstracao`, sem o -- do meio: o npm fica com a opção, e sairia o site final.
+    if (process.env.npm_config_demonstracao !== undefined && argumentos.length === 0)
+      parar('Faltou o -- no meio. Para a demonstração, rode: npm run publicar -- --demonstracao');
+    const demonstracao = argumentos.length === 1 && argumentos[0] === '--demonstracao';
+    if (argumentos.length > 0 && !demonstracao)
+      parar(`Opção que não conheço: ${argumentos.join(' ')}. Só existe a --demonstracao.`);
+    const modo = demonstracao ? 'demonstração' : 'site final';
+
+    const variaveis = lerVariaveis();
+    escondidos = [variaveis.VITE_WHATSAPP, variaveis.VITE_SITE, variaveis.VITE_EMAIL]
+      .flatMap((v) => [
+        v,
+        v
+          ?.trim()
+          .replace(/^https?:\/\//, '')
+          .replace(/\/$/, ''),
+      ])
+      .filter((v) => v?.trim().length > 3)
+      .sort((a, b) => b.length - a.length);
+    const dados = demonstracao ? dadosDaDemonstracao(variaveis) : dadosDoSiteFinal(variaveis);
+    const ligacao = lerLigacao();
+    const commit = commitDaPasta();
+
+    temporaria = mkdtempSync(join(tmpdir(), 'floway-publicar-'));
+    const site = join(temporaria, 'site');
+    const pacote = join(temporaria, 'pacote');
+    dizer(`Publicar: ${modo}, commit ${commit.slice(0, 7)}.`);
+    dizer('1 de 5: conferindo o commit na main do GitHub.');
+    const maisNovos = baixarDoGitHub(repositorio, commit, site);
+    if (maisNovos > 0)
+      dizer(
+        `Atenção: a main tem ${maisNovos} ${maisNovos === 1 ? 'commit mais novo' : 'commits mais novos'} que este.`,
+      );
+    dizer('2 de 5: instalando as dependências.');
+    instalar(site, 'as dependências do site');
+    dizer('3 de 5: construindo o site do zero.');
+    construir(site, dados);
+    dizer('4 de 5: preparando e conferindo o que será enviado.');
+    instalar(join(site, 'ferramentas/vercel'), 'a Vercel CLI');
+    montarPacote(site, pacote, ligacao, demonstracao);
+    conferirPacote(pacote, dados, demonstracao);
+
+    dizer('5 de 5: enviando para a Vercel.');
+    chamouAVercel = true;
+    const anotacoes = [
+      '--meta',
+      `commit=${commit}`,
+      '--meta',
+      `modo=${demonstracao ? 'demonstracao' : 'site-final'}`,
+    ];
+    const envio = rodar(
+      process.execPath,
+      [join(site, CLI), 'deploy', '--prebuilt', '--prod', '--non-interactive', ...anotacoes],
+      pacote,
+      { VERCEL_TELEMETRY_DISABLED: '1' },
+    );
+    if (!envio.ok) parar(`A Vercel recusou, ou parou no meio:\n${envio.erro}`);
+    const endereco =
+      envio.stdout.match(/https:\/\/[\w.-]+\.vercel\.app\b/)?.[0] ?? 'veja no painel da Vercel';
+    dizer(`Publicado: ${modo}, commit ${commit.slice(0, 7)}.\nEndereço desta publicação: ${endereco}`);
+    dizer('Agora abra o endereço principal do site e confira a página, o WhatsApp e os cabeçalhos.');
+    dizer('Para voltar à versão anterior: https://vercel.com/docs/instant-rollback');
+    return 0;
+  } catch (e) {
+    const motivo = e instanceof Parada ? e.message : `Erro inesperado: ${e.message}. Avise a Lead.`;
+    const estado = chamouAVercel
+      ? 'Não sei se a publicação entrou. Confira no painel da Vercel antes de tentar de novo.'
+      : 'Nada foi enviado para a Vercel.';
+    console.error(esconder(`\nParei. ${motivo}\n\n${estado}`));
+    return 1;
+  } finally {
+    if (temporaria) rmSync(temporaria, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename)
+  process.exitCode = principal(process.argv.slice(2));
