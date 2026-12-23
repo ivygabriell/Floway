@@ -56,6 +56,17 @@ async function foraDoCartao(page: Page) {
   );
 }
 
+/** Os cartões que passam da tela. O scrollWidth não os vê se a seção esconder o que transborda. */
+async function cartoesForaDaTela(page: Page) {
+  const cartoes = page.locator(':is(#clinicas, #como, #perguntas) .vidro');
+  await expect(cartoes).toHaveCount(6);
+  return cartoes.evaluateAll((els) =>
+    els
+      .filter((el) => el.getBoundingClientRect().left < 0 || el.getBoundingClientRect().right > innerWidth)
+      .map((el) => el.textContent?.trim().replace(/\s+/g, ' ')),
+  );
+}
+
 test('R-13: com as perguntas fechadas, as três seções não têm violação crítica nem séria', async ({
   page,
 }) => {
@@ -76,22 +87,26 @@ test('R-13: com as perguntas abertas, as três seções não têm violação cr�
 
 test('R-13: em 320 px, a página não rola de lado e nada passa dos cartões', async ({ page }) => {
   expect(await larguraQueSobra(page, 320, 640)).toBe(0);
+  expect(await cartoesForaDaTela(page)).toEqual([]);
   expect(await foraDoCartao(page)).toEqual([]);
 });
 
 test('R-13: em 768 px, a página não rola de lado e nada passa dos cartões', async ({ page }) => {
   expect(await larguraQueSobra(page, 768, 1024)).toBe(0);
+  expect(await cartoesForaDaTela(page)).toEqual([]);
   expect(await foraDoCartao(page)).toEqual([]);
 });
 
 test('R-13: em 1024 px, a página não rola de lado e nada passa dos cartões', async ({ page }) => {
   expect(await larguraQueSobra(page, 1024, 768)).toBe(0);
+  expect(await cartoesForaDaTela(page)).toEqual([]);
   expect(await foraDoCartao(page)).toEqual([]);
 });
 
 // Zoom de 200% numa tela de 1440 × 900: a página passa a ter metade da largura e da altura em CSS.
 test('R-13: com zoom de 200%, a página não rola de lado e nada passa dos cartões', async ({ page }) => {
   expect(await larguraQueSobra(page, 720, 450)).toBe(0);
+  expect(await cartoesForaDaTela(page)).toEqual([]);
   expect(await foraDoCartao(page)).toEqual([]);
 });
 
@@ -102,6 +117,7 @@ test('R-13: com a letra do navegador em 24 px, em 768 px, nada passa dos cartõe
 
   await larguraQueSobra(page, 768, 1024);
 
+  expect(await cartoesForaDaTela(page)).toEqual([]);
   expect(await foraDoCartao(page)).toEqual([]);
 });
 

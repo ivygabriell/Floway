@@ -75,6 +75,23 @@ test('R-15: no celular, Odontologia fica em cima e Estética embaixo, do mesmo t
   expect(odontologia?.width).toBe(350);
 });
 
+// Em 390 e 1440 px as duas frases ocupam as mesmas linhas, e as alturas coincidem sozinhas. Em 500 px, não: a de
+// Odontologia ocupa uma linha a mais.
+test('R-15: em 500 px, com frases de alturas diferentes, os dois cartões têm a mesma altura', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 500, height: 844 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const alturas = (seletor: string) =>
+    page
+      .locator(seletor)
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+
+  expect(await alturas('#clinicas .vidro > p')).toEqual([48, 24]);
+  expect(await alturas('#clinicas .vidro')).toEqual([303, 303]);
+});
+
 test.describe('com o JavaScript bloqueado', () => {
   test.use({ javaScriptEnabled: false });
 

@@ -95,6 +95,32 @@ test('R-17: o Tab passa pelas três perguntas, na ordem, com o anel de foco', as
   await expect(perguntas.nth(2)).toBeFocused();
 });
 
+// O outline calculado não diz se o anel foi cortado: aqui cada lado é medido na tela, até 5 px fora da pergunta.
+test('R-17: na última pergunta, o anel de foco aparece inteiro, nos quatro lados', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const ultima = page.locator('#perguntas summary').last();
+  await page.locator('#perguntas summary').nth(1).focus();
+  await page.keyboard.press('Tab');
+  await expect(ultima).toBeFocused();
+  await centralizar(ultima);
+  const caixa = await ultima.boundingBox();
+  if (!caixa) throw new Error('a última pergunta não está na página');
+  const { x, y, width, height } = caixa;
+  // Entre o texto e o sinal, dentro da pergunta, só há fundo.
+  const fundo = { x: x + width - 24, y: y + height / 2 };
+
+  const emCima = await contrasteDoDesenho(page, { x: x + 40, y: y - 5, width: 4, height: 5 }, fundo);
+  const embaixo = await contrasteDoDesenho(page, { x: x + 40, y: y + height, width: 4, height: 5 }, fundo);
+  const aEsquerda = await contrasteDoDesenho(page, { x: x - 5, y: y + 20, width: 5, height: 4 }, fundo);
+  const aDireita = await contrasteDoDesenho(page, { x: x + width, y: y + 20, width: 5, height: 4 }, fundo);
+
+  expect(emCima).toBeGreaterThanOrEqual(3);
+  expect(embaixo).toBeGreaterThanOrEqual(3);
+  expect(aEsquerda).toBeGreaterThanOrEqual(3);
+  expect(aDireita).toBeGreaterThanOrEqual(3);
+});
+
 // O anel tem 2 px e fica a 2 px da pergunta: a resposta aberta começa depois dele.
 test('R-17: com a pergunta aberta, o anel de foco não cobre a resposta', async ({ page }) => {
   await page.goto('/');
@@ -169,8 +195,8 @@ test('R-17: no computador, o cartão tem 680 px, no meio da tela', async ({ page
   expect([caixa?.x, caixa?.width]).toEqual([380, 680]);
 });
 
-// O sinal é "+" fechada e "−" aberta: o traço em pé, no alto do sinal, só existe na fechada.
-async function contrasteDoTracoEmPe(page: Page, texto: string) {
+// O sinal é "+" fechada e "−" aberta: o traço deitado existe nas duas, e o traço em pé, só na fechada.
+async function contrasteDosTracos(page: Page, texto: string) {
   await centralizar(pergunta(page, texto));
   const { direita, meio } = await pergunta(page, texto).evaluate((el) => {
     const letras = document.createRange();
@@ -178,26 +204,41 @@ async function contrasteDoTracoEmPe(page: Page, texto: string) {
     const r = letras.getBoundingClientRect();
     return { direita: el.getBoundingClientRect().right, meio: r.top + r.height / 2 };
   });
-  const alto = { x: direita - 9, y: meio - 7, width: 2, height: 4 };
-  return contrasteDoDesenho(page, alto, { x: direita - 14, y: meio - 6 });
+  // Cada área pega um traço só: a ponta esquerda do deitado e o alto do que fica em pé.
+  const fundo = { x: direita - 14, y: meio - 6 };
+  return {
+    deitado: await contrasteDoDesenho(page, { x: direita - 15, y: meio - 2, width: 4, height: 4 }, fundo),
+    emPe: await contrasteDoDesenho(page, { x: direita - 9, y: meio - 7, width: 2, height: 4 }, fundo),
+  };
 }
 
-test('R-17: o sinal da pergunta é "+" quando fechada e vira "−" quando aberta', async ({ page }) => {
+test('R-17: fechada, a pergunta mostra "+": o traço deitado e o traço em pé', async ({ page }) => {
   await page.goto('/');
 
-  const fechada = await contrasteDoTracoEmPe(page, GUARDA);
-  await pergunta(page, GUARDA).click();
-  const aberta = await contrasteDoTracoEmPe(page, GUARDA);
+  const { deitado, emPe } = await contrasteDosTracos(page, GUARDA);
 
-  expect(fechada).toBeGreaterThanOrEqual(3);
-  expect(aberta).toBeLessThan(1.1);
+  expect(deitado).toBeGreaterThanOrEqual(3);
+  expect(emPe).toBeGreaterThanOrEqual(3);
+});
+
+test('R-17: aberta, a pergunta mostra "−": só o traço deitado', async ({ page }) => {
+  await page.goto('/');
+  await pergunta(page, GUARDA).click();
+
+  const { deitado, emPe } = await contrasteDosTracos(page, GUARDA);
+
+  expect(deitado).toBeGreaterThanOrEqual(3);
+  expect(emPe).toBeLessThan(1.1);
 });
 
 test('R-13: com cores forçadas, o sinal da pergunta continua à vista', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto('/');
 
-  expect(await contrasteDoTracoEmPe(page, GUARDA)).toBeGreaterThanOrEqual(3);
+  const { deitado, emPe } = await contrasteDosTracos(page, GUARDA);
+
+  expect(deitado).toBeGreaterThanOrEqual(3);
+  expect(emPe).toBeGreaterThanOrEqual(3);
 });
 
 // O axe não decide o contraste sobre o vidro. A conta é pixel a pixel, com o fundo real e as três abertas.

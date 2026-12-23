@@ -144,7 +144,8 @@
   font-size: 0.9375rem;
 }
 
-@media (min-width: 768px) {
+/* 48em são 768 px com a fonte normal. Com a fonte do navegador maior, as colunas só chegam quando cabem. */
+@media (min-width: 48em) {
   .clinicas,
   .como,
   .perguntas {
