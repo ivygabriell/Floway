@@ -8,7 +8,15 @@
 // A frase de aprovação é só da pessoa: aqui ela é montada em partes, sempre com um PR fictício.
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -19,6 +27,8 @@ const junto = (...partes: string[]) => partes.join('');
 const FRASE = junto('apro', 'vo #', '901');
 const HOOK = junto('processo/hooks/registrar-', 'aprovacao.mjs');
 const REGISTRO_MJS = junto('processo/hooks/', 'registro.mjs');
+// Pelo caminho montado, porque o módulo não tem tipos.
+const { dobrar } = await import(join(RAIZ, REGISTRO_MJS));
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -493,5 +503,56 @@ describe('segunda passada da revisão: o s longo nos nomes que o Bash só lê', 
 
   test('node no registro.mjs, escrito com o s longo (U+017F), é bloqueado', () => {
     expect(bash(`node -e "import('./processo/hooks/${junto('regi\u017Ftro', '.mjs')}')"`).codigo).toBe(2);
+  });
+});
+
+describe('issue #32: cada sinal proibido, sozinho, recusa a leitura que cita o hook', () => {
+  test('o ponto e vírgula', () => {
+    expect(bash(`cat ${HOOK}; ls`).codigo).toBe(2);
+  });
+
+  test('a crase', () => {
+    expect(bash(`cat ${HOOK} \`id\``).codigo).toBe(2);
+  });
+
+  test('o sinal de maior, que grava por cima de um arquivo', () => {
+    expect(bash(`cat ${REGISTRO_MJS} > /tmp/x/copia`).codigo).toBe(2);
+  });
+
+  test('git -c, que pode apontar o hook como programa', () => {
+    expect(bash(`git -c core.pager=./${HOOK} log`).codigo).toBe(2);
+  });
+});
+
+// No macOS, estes nomes abrem o mesmo arquivo: a ligadura \uFB06 é "st", o \u00DF e o \u1E9E são "ss" e o \u212A é "k".
+describe('issue #32: os nomes que o macOS trata como o mesmo arquivo', () => {
+  test('node no hook que registra, escrito com a ligadura st, é bloqueado', () => {
+    expect(bash(`node processo/hooks/${junto('regi\uFB06rar-aprovacao', '.mjs')}`).codigo).toBe(2);
+  });
+
+  test('Write no registro de aprovações com a ligadura st é bloqueado', () => {
+    const file_path = `/tmp/x/.git/${junto('aprovacoes-', 'regi\uFB06radas.json')}`;
+    expect(guardar('Write', { file_path, content: '[]' }).codigo).toBe(2);
+  });
+
+  test('o Bash que escreve no registro de skills com o sinal de kelvin é bloqueado', () => {
+    expect(bash(`echo '{}' >> .git/${junto('registro-de-', 's\u212Aills.jsonl')}`).codigo).toBe(2);
+  });
+
+  // Arquivos de verdade: todo caractere que abre, neste disco, o arquivo de outro nome precisa dobrar para o mesmo texto.
+  // No Linux do CI nenhum abre, e o teste só prova algo no macOS.
+  test('todo caractere que abre outro arquivo neste disco dobra para o nome dele', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nomes-'));
+    dirs.push(dir);
+    const nomes = [...'abcdefghijklmnopqrstuvwxyz0123456789;`-_', 'ss', 'st', 'ff', 'fi', 'fl', 'ffi', 'ffl'];
+    for (const nome of nomes) writeFileSync(join(dir, nome), nome);
+    const escapam: string[] = [];
+    for (let ponto = 0x41; ponto <= 0xffff; ponto++) {
+      const c = String.fromCharCode(ponto);
+      if (/[/\p{Cn}\p{Co}\p{Cs}\p{Script=Han}\p{Script=Hangul}]/u.test(c) || !existsSync(join(dir, c)))
+        continue;
+      if (dobrar(c) !== dobrar(readFileSync(join(dir, c), 'utf8'))) escapam.push(ponto.toString(16));
+    }
+    expect(escapam).toEqual([]);
   });
 });

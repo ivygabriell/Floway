@@ -6,6 +6,11 @@ import { join, resolve } from 'node:path';
 
 export const NOME_REGISTRO = 'aprovacoes-registradas.json';
 
+// Issue #32: o macOS abre o mesmo arquivo com outra caixa e com caracteres equivalentes: a ligadura U+FB06 é "st",
+// o U+00DF e o U+1E9E são "ss", o U+212A é "k". A ida e volta da caixa desfaz as ligaduras, que as flags i e u não
+// desfazem. A política tem a mesma conta, porque roda sozinha.
+export const dobrar = (texto) => String(texto).normalize('NFD').toLowerCase().toUpperCase().toLowerCase();
+
 export function caminhoRegistro(raiz) {
   const r = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: raiz, encoding: 'utf8' });
   if (r.status !== 0) return null;
