@@ -1,5 +1,7 @@
 // Liga as partes da página. Marca que o JavaScript rodou: só então os estados que dependem da rolagem
 // existem, e sem ele tudo aparece pronto. As seções que se animam entram nas próximas tarefas do plano.
+import { ligarConversa } from './conversa/vista';
+
 document.documentElement.dataset.js = 'ligado';
 
 const cabecalho = document.querySelector<HTMLElement>('.cabecalho');
@@ -45,3 +47,8 @@ if (tituloDaConversa) {
       setTimeout(() => tituloDaConversa.focus({ preventScroll: true }));
     });
 }
+
+// R-06: a conversa entra no lugar do link direto. Fica por último: se a montagem falhar, o resto da página já
+// está ligado, e o link direto continua lá.
+const cartaoDaConversa = document.querySelector<HTMLElement>('#conversa .chat');
+if (cartaoDaConversa) ligarConversa(cartaoDaConversa);

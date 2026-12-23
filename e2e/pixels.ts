@@ -10,7 +10,7 @@ type Cor = [number, number, number];
 
 /**
  * Captura um retângulo da tela e devolve, para cada pixel, o contraste com a cor dada, como no WCAG 2.2:
- * o menor, e a cor do primeiro pixel. Com alfa abaixo de 1, a cor é composta sobre cada pixel antes da conta,
+ * o menor, o maior e a cor do primeiro pixel. Com alfa abaixo de 1, a cor é composta sobre cada pixel antes da conta,
  * como o navegador faz com o texto translúcido.
  */
 async function medirPixels(page: Page, caixa: Caixa, cor: Cor, alfa = 1) {
@@ -21,7 +21,7 @@ async function medirPixels(page: Page, caixa: Caixa, cor: Cor, alfa = 1) {
       const imagem = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
       const tela = new OffscreenCanvas(imagem.width, imagem.height);
       const contexto = tela.getContext('2d');
-      if (!contexto) return { piorContraste: 0, primeiro: [0, 0, 0] };
+      if (!contexto) return { piorContraste: 0, maiorContraste: 0, primeiro: [0, 0, 0] };
       contexto.drawImage(imagem, 0, 0);
       const dados = contexto.getImageData(0, 0, imagem.width, imagem.height).data;
       const linear = (c: number) =>
@@ -30,13 +30,16 @@ async function medirPixels(page: Page, caixa: Caixa, cor: Cor, alfa = 1) {
         0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
       const sobre = (c: number, fundo: number) => alfa * c + (1 - alfa) * fundo;
       let piorContraste = Number.POSITIVE_INFINITY;
+      let maiorContraste = 0;
       for (let i = 0; i < dados.length; i += 4) {
         const [r, g, b] = [dados[i], dados[i + 1], dados[i + 2]];
         const daCor = luz(sobre(cor[0], r), sobre(cor[1], g), sobre(cor[2], b));
         const [claro, escuro] = [luz(r, g, b), daCor].sort((a, b) => b - a);
-        piorContraste = Math.min(piorContraste, (claro + 0.05) / (escuro + 0.05));
+        const contraste = (claro + 0.05) / (escuro + 0.05);
+        piorContraste = Math.min(piorContraste, contraste);
+        maiorContraste = Math.max(maiorContraste, contraste);
       }
-      return { piorContraste, primeiro: [dados[0], dados[1], dados[2]] };
+      return { piorContraste, maiorContraste, primeiro: [dados[0], dados[1], dados[2]] };
     },
     { base64: png.toString('base64'), cor, alfa },
   );
@@ -46,6 +49,16 @@ async function medirPixels(page: Page, caixa: Caixa, cor: Cor, alfa = 1) {
 export async function corNoPonto(page: Page, x: number, y: number) {
   const { primeiro } = await medirPixels(page, { x, y, width: 1, height: 1 }, [0, 0, 0]);
   return `rgb(${primeiro.join(', ')})`;
+}
+
+/**
+ * O contraste de um desenho (um ícone, um contorno) com o fundo ao lado dele: o do pixel da área que mais se
+ * distingue da cor do ponto dado. Se o desenho não aparece, dá perto de 1.
+ */
+export async function contrasteDoDesenho(page: Page, area: Caixa, fundo: { x: number; y: number }) {
+  const { primeiro } = await medirPixels(page, { ...fundo, width: 1, height: 1 }, [0, 0, 0]);
+  const { maiorContraste } = await medirPixels(page, area, primeiro as Cor);
+  return maiorContraste;
 }
 
 /**
