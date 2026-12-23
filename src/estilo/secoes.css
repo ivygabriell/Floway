@@ -30,6 +30,13 @@
   padding-inline: var(--lado);
 }
 
+/* ---------- A chegada com a rolagem (R-10): o rolagem.ts envolve cada palavra dos títulos marcados com
+   data-chega, e uma caixa em linha não aceita transform. O estado de espera nunca mora aqui: quem o escreve é o
+   código, no próprio elemento. */
+.palavra {
+  display: inline-block;
+}
+
 /* A seta dos chamados: 18 px, traço de 2 px com pontas redondas, na cor do texto. */
 .seta {
   flex: none;

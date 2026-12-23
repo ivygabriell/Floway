@@ -9,8 +9,12 @@ describe('R-10: o trecho da rolagem em que um elemento chega', () => {
     expect(trecho(3000, 0.9, 0.5, TELA, 9000)).toEqual({ inicio: 2100, fim: 2500 });
   });
 
-  test('perto do fim da página, termina antes de a rolagem acabar, com o mesmo comprimento', () => {
-    expect(trecho(3000, 0.9, 0.5, TELA, 2302)).toEqual({ inicio: 1900, fim: 2300 });
+  test('perto do fim da página, termina antes de a rolagem acabar, e começa ainda ao entrar na tela', () => {
+    expect(trecho(3000, 0.9, 0.5, TELA, 2402)).toEqual({ inicio: 2100, fim: 2400 });
+  });
+
+  test('sem rolagem que chegue, começa antes, para a chegada nunca ficar com menos da metade do trecho', () => {
+    expect(trecho(3000, 0.9, 0.5, TELA, 2202)).toEqual({ inicio: 2000, fim: 2200 });
   });
 
   test('numa página que nem rola, o elemento já está pronto', () => {

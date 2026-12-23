@@ -17,12 +17,12 @@ const entre = (minimo: number, maximo: number, valor: number) => Math.min(maximo
 const curto = (valor: number) => String(Math.round(valor * 1000) / 1000);
 
 /**
- * O trecho em que o topo do elemento vai de uma fração da altura da tela a outra. Quem está perto do fim da
- * página chega antes, para nada ficar pela metade quando a rolagem acaba.
+ * O trecho em que o topo do elemento vai de uma fração da altura da tela a outra. Perto do fim da página, ele
+ * encolhe até a metade, para nada ficar por chegar quando a rolagem acaba.
  */
 export function trecho(topo: number, de: number, ate: number, tela: number, ultima: number): Trecho {
-  const sobra = Math.max(0, topo - ate * tela - (ultima - FOLGA_NO_FIM));
-  return { inicio: topo - de * tela - sobra, fim: topo - ate * tela - sobra };
+  const fim = Math.min(topo - ate * tela, ultima - FOLGA_NO_FIM);
+  return { inicio: Math.min(topo - de * tela, fim - ((de - ate) * tela) / 2), fim };
 }
 
 /** De 0, antes do trecho, a 1, depois dele, com começo e fim suaves. */
