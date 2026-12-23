@@ -4,7 +4,7 @@
 // Os exemplos de violação são montados em partes, como `junto('@ts', '-ignore')`: escritos inteiros,
 // fariam o próprio piso recusar este arquivo quando ele entra numa branch.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -39,8 +39,19 @@ afterEach(() => {
   for (const r of repos.splice(0)) rmSync(r, { recursive: true, force: true });
 });
 
+/**
+ * O ambiente de quem roda o teste, sem as variáveis GIT_*: num teste rodado por um hook do Git, o GIT_DIR
+ * exportado faria o Git e o piso usarem o repositório de quem chamou, e não o descartável.
+ */
+function ambienteSemGit() {
+  const env: Record<string, string> = {};
+  for (const [nome, valor] of Object.entries(process.env))
+    if (!nome.startsWith('GIT_') && valor) env[nome] = valor;
+  return env;
+}
+
 function git(dir: string, ...args: string[]) {
-  execFileSync('git', args, { cwd: dir, stdio: 'pipe' });
+  execFileSync('git', args, { cwd: dir, stdio: 'pipe', env: ambienteSemGit() });
 }
 
 function escrever(dir: string, arquivo: string, texto: string) {
@@ -70,9 +81,40 @@ function commitar(dir: string, mensagem: string) {
 }
 
 function rodarPiso(dir: string, base = 'main') {
-  const r = spawnSync(process.execPath, [PISO, '--base', base], { cwd: dir, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [PISO, '--base', base], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: ambienteSemGit(),
+  });
   return { codigo: r.status, saida: `${r.stdout}${r.stderr}` };
 }
+
+/** Tudo o que há no .git de um repositório, com o conteúdo: qualquer gravação nele aparece aqui. */
+function retrato(dir: string) {
+  return readdirSync(join(dir, '.git'), { recursive: true, withFileTypes: true })
+    .filter((a) => a.isFile())
+    .map((a) => join(a.parentPath, a.name))
+    .sort()
+    .map((a) => `${a}: ${readFileSync(a).toString('base64')}`);
+}
+
+test('com GIT_DIR exportado, os testes do piso usam o repositório descartável, e não o apontado', () => {
+  const isca = novoRepo();
+  const antes = process.env.GIT_DIR;
+  const intacto = retrato(isca);
+  process.env.GIT_DIR = join(isca, '.git');
+  try {
+    const dir = novoRepo();
+    escrever(dir, 'src/ruim.ts', `// ${junto('TO', 'DO')}: depois\n`);
+    commitar(dir, 'violação');
+
+    expect(rodarPiso(dir).codigo).toBe(1);
+  } finally {
+    if (antes === undefined) delete process.env.GIT_DIR;
+    else process.env.GIT_DIR = antes;
+  }
+  expect(retrato(isca)).toEqual(intacto);
+});
 
 describe('piso: o que passa', () => {
   test('mudança limpa passa com código 0', () => {
@@ -116,7 +158,11 @@ describe('piso: quando não consegue conferir, falha com código 2', () => {
   test('sem --base, a comparação é com a origin/main', () => {
     const dir = novoRepo();
 
-    const r = spawnSync(process.execPath, [PISO], { cwd: dir, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [PISO], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: ambienteSemGit(),
+    });
 
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('origin/main');
