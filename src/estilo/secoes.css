@@ -469,10 +469,10 @@
   clip-path: polygon(84% 0, 100% 0, 100% 100%, 62% 100%);
 }
 
-/* O texto não passa de 58% da largura, à esquerda da lâmina, que começa em 62% no pé: na tela estreita, o
-   título quebra em vez de cair sobre o azul. */
+/* O texto não passa de 62% da largura de dentro: a borda direita dele fica sempre à esquerda da lâmina, que
+   começa em 62% da largura inteira, no pé. Na tela estreita, o título quebra em vez de cair sobre o azul. */
 .cena.site > * {
-  max-width: 58%;
+  max-width: 62%;
 }
 
 .mini {
