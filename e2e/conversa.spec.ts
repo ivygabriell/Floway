@@ -16,7 +16,7 @@ const mudar = (page: Page, nome: string) =>
 const aviso = (page: Page) => cartao(page).getByRole('alert');
 /** Os textos das respostas dadas, como estão na página, com as quebras de linha. */
 const dadas = (page: Page) => cartao(page).locator('.dadas .balao');
-/** Os textos das quatro respostas no resumo do fim. */
+/** Os textos das respostas no resumo do fim. A última é a do calendário (conversa-dia.spec.ts). */
 const resumidas = (page: Page) => cartao(page).locator('.resumo dd:not(:has(button))');
 
 const PERGUNTAS = {
@@ -24,10 +24,19 @@ const PERGUNTAS = {
   tipo: 'A sua clínica é de quê?',
   clinica: 'Qual é o nome da clínica?',
   nome: 'Como você se chama?',
+  dia: 'Que dia fica melhor para a gente conversar?',
 };
 const FIM = 'Confira a sua mensagem';
 
-/** Responde às quatro perguntas: duas opções e dois textos. */
+/** Segue pelo calendário sem escolher um dia. */
+async function pularODia(page: Page) {
+  await expect(pergunta(page)).toHaveText(PERGUNTAS.dia);
+  await opcao(page, 'Seguir sem escolher').click();
+}
+
+const SEM_DIA = 'Sem preferência de dia';
+
+/** Responde às quatro perguntas, duas opções e dois textos, e segue sem escolher o dia. */
 async function responderTudo(page: Page) {
   await opcao(page, 'Confirmar consultas').click();
   await opcao(page, 'Odontologia').click();
@@ -35,6 +44,7 @@ async function responderTudo(page: Page) {
   await enviar(page).click();
   await campo(page).fill('Ana');
   await enviar(page).click();
+  await pularODia(page);
   await expect(pergunta(page)).toHaveText(FIM);
 }
 
@@ -89,8 +99,8 @@ test.describe('R-06: o caminho inteiro', () => {
     await expect(enviar(page)).toBeFocused();
     await page.keyboard.press('Enter');
 
-    await expect(pergunta(page)).toHaveText(FIM);
-    await expect(resumidas(page)).toHaveText(['Confirmar consultas', 'Estética', 'Clínica Exemplo', 'Ana']);
+    await expect(pergunta(page)).toHaveText(PERGUNTAS.dia);
+    await expect(dadas(page)).toHaveText(['Confirmar consultas', 'Estética', 'Clínica Exemplo', 'Ana']);
   });
 
   test('a primeira pergunta também pode ser respondida escrevendo', async ({ page }) => {
@@ -142,11 +152,17 @@ test.describe('R-06: mudar uma resposta', () => {
     await opcao(page, 'Mudar o que mais toma tempo').click();
     await expect(pergunta(page)).toHaveText(PERGUNTAS.dor);
     await expect(pergunta(page)).toBeFocused();
-    await expect(dadas(page)).toHaveText(['Odontologia', 'Clínica Exemplo', 'Ana']);
+    await expect(dadas(page)).toHaveText(['Odontologia', 'Clínica Exemplo', 'Ana', SEM_DIA]);
     await opcao(page, 'Organizar a agenda').click();
 
     await expect(pergunta(page)).toHaveText(FIM);
-    await expect(resumidas(page)).toHaveText(['Organizar a agenda', 'Odontologia', 'Clínica Exemplo', 'Ana']);
+    await expect(resumidas(page)).toHaveText([
+      'Organizar a agenda',
+      'Odontologia',
+      'Clínica Exemplo',
+      'Ana',
+      SEM_DIA,
+    ]);
   });
 
   test('cada resposta dada tem o seu botão, com o nome do que muda', async ({ page }) => {
@@ -408,8 +424,15 @@ test.describe('caso de abuso 1: o que se escreve é só texto', () => {
     await expect(dadas(page)).toHaveText([`1 ${ATAQUE}`, `2 ${ATAQUE}`, `3 ${ATAQUE}`]);
     await campo(page).fill(`4 ${ATAQUE}`);
     await enviar(page).click();
+    await pularODia(page);
 
-    await expect(resumidas(page)).toHaveText([`1 ${ATAQUE}`, `2 ${ATAQUE}`, `3 ${ATAQUE}`, `4 ${ATAQUE}`]);
+    await expect(resumidas(page)).toHaveText([
+      `1 ${ATAQUE}`,
+      `2 ${ATAQUE}`,
+      `3 ${ATAQUE}`,
+      `4 ${ATAQUE}`,
+      SEM_DIA,
+    ]);
     await expect(cartao(page).locator('img, script')).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as { invadido?: number }).invadido)).toBeUndefined();
     expect(erros).toEqual([]);
@@ -586,8 +609,8 @@ test.describe('num celular, com toque', () => {
     await campo(page).fill('Ana');
     await enviar(page).tap();
 
-    await expect(pergunta(page)).toHaveText(FIM);
-    await expect(resumidas(page)).toHaveText(['Responder mensagens', 'As duas', 'Clínica Exemplo', 'Ana']);
+    await expect(pergunta(page)).toHaveText(PERGUNTAS.dia);
+    await expect(dadas(page)).toHaveText(['Responder mensagens', 'As duas', 'Clínica Exemplo', 'Ana']);
   });
 
   test('R-06: o Enter quebra a linha, e a ajuda do teclado não aparece', async ({ page }) => {

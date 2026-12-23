@@ -161,9 +161,10 @@ test.describe('R-07: os dias que podem', () => {
   test('um dia riscado não pode ser escolhido pelo toque', async ({ page }) => {
     await chegarAoDia(page);
 
-    await dia(page, 'sábado, 26 de dezembro de 2026').click();
-    await dia(page, 'terça-feira, 22 de dezembro de 2026').click();
-    await dia(page, 'segunda-feira, 21 de dezembro de 2026').click();
+    // O force toca mesmo assim: o Playwright esperaria o dia ficar disponível.
+    await dia(page, 'sábado, 26 de dezembro de 2026').click({ force: true });
+    await dia(page, 'terça-feira, 22 de dezembro de 2026').click({ force: true });
+    await dia(page, 'segunda-feira, 21 de dezembro de 2026').click({ force: true });
 
     await expect(escolhidos(page)).toHaveCount(0);
     await expect(aviso(page)).toBeEmpty();
@@ -436,6 +437,16 @@ test.describe('R-07: o leitor de tela', () => {
   });
 });
 
+test('R-07: o navegador não guarda o período com a sessão', async ({ page }) => {
+  await chegarAoDia(page);
+
+  expect(
+    await cartao(page)
+      .getByRole('radio')
+      .evaluateAll((radios) => radios.map((r) => r.getAttribute('autocomplete'))),
+  ).toEqual(['off', 'off', 'off']);
+});
+
 test.describe('R-07: o toque duplo', () => {
   test('num dia, escolhe uma vez, sem desfazer', async ({ page }) => {
     await chegarAoDia(page);
@@ -489,11 +500,15 @@ test.describe('R-07: o toque duplo', () => {
 
     await page.evaluate(() => {
       const tocar = (seletor: string) =>
-        document
-          .querySelector(seletor)
-          ?.dispatchEvent(
-            new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 200, clientY: 300 }),
-          );
+        document.querySelector(seletor)?.dispatchEvent(
+          new MouseEvent('click', {
+            bubbles: true,
+            cancelable: true,
+            detail: 1,
+            clientX: 200,
+            clientY: 300,
+          }),
+        );
       tocar('#conversa [aria-label="Mudar preferência para conversar"]');
       tocar('#conversa [aria-label="Próximo mês"]');
     });
@@ -623,7 +638,9 @@ test.describe('R-07: a página aberta de um dia para o outro', () => {
     await expect(aviso(page)).toBeEmpty();
     await botao(page, 'Continuar').click();
 
-    expect(await naMensagem(page)).toBe('Preferência para conversar: segunda-feira, 28 de dezembro, de manhã');
+    expect(await naMensagem(page)).toBe(
+      'Preferência para conversar: segunda-feira, 28 de dezembro, de manhã',
+    );
   });
 
   test('com um dia que ainda vale, a virada não muda nada, e o link abre', async ({ page, context }) => {
