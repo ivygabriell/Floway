@@ -143,7 +143,8 @@ test('R-09: o chamado do cabeçalho rolado é sólido, azul, com texto papel', a
   await expect(chamadoDoCabecalho(page)).toHaveCSS('color', 'rgb(247, 247, 245)');
 });
 
-test('R-09: no celular, o logo é só o símbolo, com 32 px de altura', async ({ page }) => {
+// A medida da captura aprovada, R-01-abertura-inicio-celular: a página inicial vale sobre a base.
+test('R-09: no celular, o logo é só o símbolo, com 24 px de altura', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   const logo = cabecalho(page).locator('img');
@@ -152,7 +153,7 @@ test('R-09: no celular, o logo é só o símbolo, com 32 px de altura', async ({
   expect(await logo.evaluate((img: HTMLImageElement) => new URL(img.currentSrc).pathname)).toBe(
     '/marca/floway-simbolo-fundo-claro.svg',
   );
-  await expect(logo).toHaveCSS('height', '32px');
+  await expect(logo).toHaveCSS('height', '24px');
 });
 
 test('R-09: no computador, o logo é a assinatura, com 24 px de altura', async ({ page }) => {

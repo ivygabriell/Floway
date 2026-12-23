@@ -113,7 +113,8 @@
   visibility: hidden;
 }
 
-/* O logo: a assinatura com 24 px de altura; no celular, só o símbolo, com 32 px. O link tem 44 px de alvo. */
+/* O logo, com 24 px de altura: a assinatura no computador e, no celular, só o símbolo, como na captura
+   aprovada R-01-abertura-inicio-celular. O link tem 44 px de alvo. */
 .cabecalho-logo {
   display: flex;
   align-items: center;
@@ -125,12 +126,6 @@
   display: block;
   width: auto;
   height: 24px;
-}
-
-@media (max-width: 599px) {
-  .cabecalho-logo img {
-    height: 32px;
-  }
 }
 
 /* "Pular para o conteúdo": fora da tela até receber o foco. */
