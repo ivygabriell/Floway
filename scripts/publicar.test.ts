@@ -16,6 +16,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,6 +41,7 @@ let oficial: string;
 let registro: string;
 let falsos: string;
 
+// Só o PATH: nem o GIT_DIR de um hook nem a configuração de quem roda o teste chegam aqui.
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
     'git',
@@ -48,6 +50,7 @@ const git = (cwd: string, ...args: string[]) =>
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: { PATH: process.env.PATH, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
     },
   ).trim();
 
@@ -228,8 +231,15 @@ describe('os comandos e as peças', () => {
   test('chamado direto pelo node, com opção desconhecida, recusa', () => {
     const r = spawnSync(process.execPath, [join(site, 'scripts/publicar.mjs'), '--demo'], {
       encoding: 'utf8',
+      env: { PATH: falsos, HOME: join(pasta, 'casa') },
     });
-    recusou({ codigo: r.status, saida: r.stdout + r.stderr }, '--demo');
+    recusou({ codigo: r.status, saida: r.stdout + r.stderr }, 'não conheço');
+  });
+
+  test('a opção recusada não é repetida: pode ser um número escrito no lugar errado', () => {
+    const r = publicar([`VITE_WHATSAPP=${NUMERO}`]);
+    recusou(r, 'não conheço');
+    expect(r.saida).not.toContain(NUMERO);
   });
 
   test('opção repetida ou a mais é recusada', () => {
@@ -237,12 +247,15 @@ describe('os comandos e as peças', () => {
   });
 
   // `npm run publicar --demonstracao`, sem o -- do meio: o npm fica com a opção, e sairia o site final.
-  test('sem o -- do meio, recusa em vez de publicar o site final', () => {
-    recusou(
-      publicarFinal({ ...REAIS, npm_config_demonstracao: 'true' }),
-      'npm run publicar -- --demonstracao',
-    );
-  });
+  test.each(['demonstracao', 'demo', 'demostracao', 'demonstração'])(
+    '--%s sem o -- do meio é recusada, em vez de publicar o site final',
+    (opcao) => {
+      recusou(
+        publicarFinal({ ...REAIS, [`npm_config_${opcao}`]: 'true' }),
+        'npm run publicar -- --demonstracao',
+      );
+    },
+  );
 });
 
 describe('site final: variáveis (caso de abuso 4)', () => {
@@ -273,6 +286,8 @@ describe('site final: variáveis (caso de abuso 4)', () => {
     ['o de teste com ponto no fim', { VITE_SITE: 'https://exemplo.invalid.' }],
     ['outro nome reservado', { VITE_SITE: 'https://floway.test' }],
     ['deste computador', { VITE_SITE: 'https://localhost' }],
+    ['o de teste com dois pontos no fim', { VITE_SITE: 'https://exemplo.invalid..' }],
+    ['em números', { VITE_SITE: 'https://127.0.0.1' }],
     ['sem https', { VITE_SITE: 'http://floway.example.com' }],
     ['com quebra de linha', { VITE_SITE: `${SITE}\n` }],
     ['com usuário', { VITE_SITE: arroba('https://a:b', 'floway.example.com') }],
@@ -314,31 +329,31 @@ describe('commit publicado', () => {
 
   test('recusa commit que não está na main do GitHub', () => {
     git(site, 'commit', '-q', '--allow-empty', '-m', 'só meu');
-    recusou(publicarDemonstracao(), 'main');
+    recusou(publicarDemonstracao(), 'não está na main do GitHub');
   });
 
   test('recusa commit que só está noutra branch do GitHub', () => {
     git(site, 'commit', '-q', '--allow-empty', '-m', 'branch');
     git(site, 'push', '-q', 'origin', 'HEAD:refs/heads/outra');
-    recusou(publicarFinal(), 'main');
+    recusou(publicarFinal(), 'não está na main do GitHub');
   });
 
   test('não acredita na origin/main do computador: confere de novo no GitHub', () => {
     git(site, 'commit', '-q', '--allow-empty', '-m', 'só meu');
     git(site, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
-    recusou(publicarDemonstracao(), 'main');
+    recusou(publicarDemonstracao(), 'não está na main do GitHub');
   });
 
   test('não acredita numa branch local chamada origin/main', () => {
     git(site, 'commit', '-q', '--allow-empty', '-m', 'só meu');
     git(site, 'branch', 'origin/main');
-    recusou(publicarDemonstracao(), 'main');
+    recusou(publicarDemonstracao(), 'não está na main do GitHub');
   });
 
   test('não acredita numa tag chamada main no GitHub', () => {
     git(site, 'commit', '-q', '--allow-empty', '-m', 'só meu');
     git(site, 'push', '-q', 'origin', 'HEAD:refs/tags/main');
-    recusou(publicarDemonstracao(), 'main');
+    recusou(publicarDemonstracao(), 'não está na main do GitHub');
   });
 
   test('com a origin trocada, recusa o commit que só existe nela', () => {
@@ -348,7 +363,16 @@ describe('commit publicado', () => {
     git(site, 'config', `url.${outra}.insteadOf`, oficial);
     git(site, 'commit', '-q', '--allow-empty', '-m', 'só na outra');
     git(site, 'push', '-q', outra, 'HEAD:refs/heads/main');
-    recusou(publicarDemonstracao(), 'main');
+    recusou(publicarDemonstracao(), 'não está na main do GitHub');
+  });
+
+  test('uma configuração do Git que troca o endereço do GitHub por outro não vale', () => {
+    const outra = join(pasta, 'outra.git');
+    git(pasta, 'clone', '-q', '--bare', oficial, outra);
+    git(site, 'commit', '-q', '--allow-empty', '-m', 'só na outra');
+    git(site, 'push', '-q', outra, 'HEAD:refs/heads/main');
+    writeFileSync(join(pasta, 'casa/.gitconfig'), `[url "${outra}"]\n\tinsteadOf = ${oficial}\n`);
+    recusou(publicarDemonstracao(), 'não está na main do GitHub');
   });
 
   test('sem conseguir falar com o GitHub, recusa', () => {
@@ -422,6 +446,25 @@ describe('o que é construído', () => {
     expect(textoEnviado()).not.toContain('escondido');
   });
 
+  test('a configuração do npm de quem publica não entra na construção', () => {
+    npmFalso({ viteReal: true });
+    writeFileSync(join(pasta, 'casa/.npmrc'), 'script-shell=/nao/existe\n');
+    expect(publicarDemonstracao()).toMatchObject({ codigo: 0 });
+  });
+
+  test('um programa plantado em node_modules/.bin não é usado', () => {
+    const plantado = join(site, 'node_modules/.bin');
+    mkdirSync(plantado, { recursive: true });
+    executavel(join(plantado, 'git'), 'process.exit(1);');
+    const PATH = `${plantado}:${falsos}:${process.env.PATH}`;
+    expect(publicarDemonstracao({ PATH })).toMatchObject({ codigo: 0 });
+  });
+
+  test('o .env.local salvo com a marca de ordem de bytes é lido inteiro', () => {
+    writeFileSync(join(site, '.env.local'), `\uFEFFVITE_WHATSAPP=${NUMERO}\nVITE_SITE=${SITE}\n`);
+    expect(publicarFinal({})).toMatchObject({ codigo: 0 });
+  });
+
   test('as dependências são instaladas do lock, sem rodar o código delas', () => {
     publicarDemonstracao();
     const instalacoes = linhas('npm.jsonl').filter((l) => l.args[0] === 'ci');
@@ -462,6 +505,9 @@ describe('endereço da demonstração', () => {
     ['que só parece da Vercel', 'https://floway-vercel.app'],
     ['com a Vercel no meio', 'https://floway.vercel.app.example.com'],
     ['só o domínio da Vercel', 'https://vercel.app'],
+    ['sem nome', 'https://.vercel.app'],
+    ['com dois nomes', 'https://a.b.vercel.app'],
+    ['com asterisco', 'https://*.vercel.app'],
     ['com caminho', 'https://floway.vercel.app/x'],
     ['com porta', 'https://floway.vercel.app:8443'],
     ['com usuário', arroba('https://a', 'floway.vercel.app')],
@@ -492,11 +538,11 @@ describe('noindex', () => {
     expect(textoEnviado()).not.toMatch(/noindex/i);
   });
 
-  test('o site final recusa um noindex esquecido na página', () => {
+  test.each(['NoIndex', 'none'])('o site final recusa um robots %s esquecido na página', (valor) => {
     const html = readFileSync(join(site, 'index.html'), 'utf8');
     writeFileSync(
       join(site, 'index.html'),
-      html.replace('<title>', '<meta name="robots" content="NoIndex" /><title>'),
+      html.replace('<title>', `<meta name="robots" content="${valor}" /><title>`),
     );
     integrar();
     recusou(publicarFinal(), 'noindex');
@@ -571,7 +617,18 @@ describe('o que vai para a Vercel', () => {
     recusou(publicarFinal(), 'número');
   });
 
+  test('recusa um segundo número de WhatsApp dentro de uma imagem', () => {
+    writeFileSync(join(site, 'public/extra.svg'), '<svg><a href="https://wa.me/550011111111"/></svg>');
+    integrar();
+    recusou(publicarFinal(), 'número');
+  });
+
   test.each([
+    ['um cabeçalho sem valor', (v: VercelJson) => v.headers[0].headers.push({ key: 'X-A' } as never)],
+    [
+      'um cabeçalho repetido',
+      (v: VercelJson) => v.headers[0].headers.push({ key: 'referrer-policy', value: 'origin' }),
+    ],
     ['um campo novo', (v: VercelJson) => Object.assign(v, { redirects: [] })],
     ['um caminho novo', (v: VercelJson) => Object.assign(v.headers[0], { source: '/x' })],
     ['uma condição', (v: VercelJson) => Object.assign(v.headers[0], { has: [] })],
@@ -588,7 +645,7 @@ describe('a chamada da Vercel', () => {
     publicarDemonstracao();
     expect(chamadas().map((c) => c.args)).toEqual([
       [
-        ...['deploy', '--prebuilt', '--prod', '--non-interactive'],
+        ...['deploy', '--prebuilt', '--prod', '--non-interactive', '--project', 'prj_teste'],
         ...['--meta', `commit=${commit}`, '--meta', 'modo=demonstracao'],
       ],
     ]);
@@ -602,7 +659,13 @@ describe('a chamada da Vercel', () => {
   });
 
   test('não recebe os dados do site nem um projeto ou chave que estejam no terminal', () => {
-    publicarFinal({ ...REAIS, VERCEL_PROJECT_ID: 'prj_outro', VERCEL_ORG_ID: 'x', VERCEL_TOKEN: 'chave' });
+    publicarFinal({
+      ...REAIS,
+      VERCEL_PROJECT_ID: 'prj_outro',
+      VERCEL_ORG_ID: 'x',
+      VERCEL_TOKEN: 'chave',
+      NODE_OPTIONS: '--no-warnings',
+    });
     const variaveis = Object.keys(chamadas()[0].env).filter((v) => /^(VITE|VERCEL|NODE_OPTIONS)/.test(v));
     expect(variaveis).toEqual(['VERCEL_TELEMETRY_DISABLED']);
   });
@@ -624,6 +687,8 @@ describe('a chamada da Vercel', () => {
   test.each([
     ['ilegível', '{'],
     ['sem projeto', '{"orgId":"team_x"}'],
+    ['sem conta', '{"projectId":"prj_x"}'],
+    ['com nome no lugar do código', '{"projectId":"floway","orgId":"team_x"}'],
     ['com texto estranho', '{"projectId":"prj_x\\n--token","orgId":"team_x"}'],
   ])('com a ligação %s, para', (_caso, texto) => {
     writeFileSync(join(site, '.vercel/project.json'), texto);
@@ -646,20 +711,27 @@ describe('quando um passo falha', () => {
     npmFalso({ viteReal: true });
     writeFileSync(join(site, 'src/principal.ts'), 'isto não é código (');
     integrar();
-    recusou(publicarDemonstracao(), 'construção');
+    recusou(publicarDemonstracao(), 'A construção do site falhou');
   });
 
   test('a construção que diz que deu certo e não gera a página', () => {
     npmFalso({ antes: `if (args[0] === 'run') process.exit(0);` });
-    recusou(publicarDemonstracao(), 'construção');
+    recusou(publicarDemonstracao(), 'sem gerar a página');
   });
 
   test('sem npm no computador', () => {
-    rmSync(join(falsos, 'npm'));
-    const r = publicar(['--demonstracao'], {
-      PATH: `${falsos}:${join(execFileSync('which', ['git'], { encoding: 'utf8' }), '..')}`,
-    });
-    recusou(r, 'npm');
+    // Um PATH só com o git: nem o npm de verdade está ao alcance.
+    const soGit = join(pasta, 'so-git');
+    mkdirSync(soGit);
+    symlinkSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), join(soGit, 'git'));
+    recusou(publicarDemonstracao({ PATH: soGit }), 'npm');
+  });
+
+  test('sem login na Vercel, diz como entrar', () => {
+    npmFalso({ vercel: `console.error('Error: No existing credentials found.'); process.exit(1);` });
+    const r = publicarDemonstracao();
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toMatch(/node ferramentas\/vercel\S+ login/);
   });
 
   test('a Vercel: o comando falha, e não promete que nada foi enviado', () => {
@@ -690,6 +762,13 @@ describe('o que aparece no terminal', () => {
     expect(r.saida).not.toContain(numero);
     expect(r.saida).not.toContain(endereco);
     expect(r.saida).not.toContain('vcp_abcDEF123');
+  });
+
+  test('nem em minúsculas, quando o endereço foi escrito com maiúsculas', () => {
+    npmFalso({ vercel: `console.error('falhou ${endereco}'); process.exit(1);` });
+    const r = publicarFinal({ ...REAIS, VITE_SITE: 'https://Floway.Example.com' });
+    expect(r.saida).toContain('falhou');
+    expect(r.saida).not.toContain('floway.example.com');
   });
 
   test('nem quando a construção falha e os repete', () => {

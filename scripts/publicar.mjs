@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { delimiter, extname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { lerWhatsapp, WHATSAPP_DE_TESTE } from '../src/config.ts';
 
@@ -34,6 +34,7 @@ const REPOSITORIO = 'https://github.com/ivygabriell/Floway.git';
 const RAIZ = resolve(import.meta.dirname, '..');
 const SITE_DE_TESTE = 'https://exemplo.invalid';
 const CLI = 'ferramentas/vercel/node_modules/vercel/dist/vc.js';
+const ENTRAR = `node ${CLI} login`;
 
 /** Um motivo para parar, já escrito para quem publica. */
 class Parada extends Error {}
@@ -43,16 +44,15 @@ class Parada extends Error {}
 /** As variáveis do terminal e, para as que não estão nele, as do .env.local, como o Vite faz. */
 function lerVariaveis() {
   const arquivo = join(RAIZ, '.env.local');
-  const doArquivo = existsSync(arquivo) ? parseEnv(readFileSync(arquivo, 'utf8')) : {};
+  // Sem a marca de ordem de bytes, que alguns editores põem no começo e que esconderia a primeira variável.
+  const doArquivo = existsSync(arquivo) ? parseEnv(readFileSync(arquivo, 'utf8').replace(/^\uFEFF/, '')) : {};
   return { ...doArquivo, ...process.env };
 }
 
-/** O endereço sem a barra do fim, ou null se tiver qualquer coisa além de https e do nome. */
+/** O endereço sem a barra do fim, ou null se tiver qualquer coisa além de https e de um nome de site. */
 function lerEndereco(valor) {
-  if (!URL.canParse(valor)) return null;
-  const { origin, protocol, hostname, port } = new URL(valor);
-  const escrito = valor.toLowerCase().replace(/\/$/, '');
-  return protocol === 'https:' && port === '' && hostname.includes('.') && escrito === origin ? origin : null;
+  const endereco = valor.toLowerCase().replace(/\/$/, '');
+  return /^https:\/\/([a-z0-9-]+\.)+[a-z][a-z0-9-]*$/.test(endereco) ? endereco : null;
 }
 
 function dadosDoSiteFinal(variaveis) {
@@ -73,7 +73,7 @@ function dadosDoSiteFinal(variaveis) {
   if (!endereco)
     throw new Parada(`O endereço em VITE_SITE precisa ser só https:// e o nome do site. ${onde}`);
   // Nomes que nunca existem na internet: https://www.rfc-editor.org/rfc/rfc2606#section-2
-  if (/\.(invalid|test|example|localhost)\.?$/.test(endereco))
+  if (/\.(invalid|test|example|localhost)$/.test(endereco))
     throw new Parada(`O endereço em VITE_SITE é o de teste. ${onde}`);
 
   if (email !== '' && !/^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]+$/.test(email))
@@ -86,7 +86,7 @@ function dadosDoSiteFinal(variaveis) {
 /** Nunca lê os dados reais. O endereço só existe depois da primeira publicação: até lá, vale o de teste. */
 function dadosDaDemonstracao({ SITE_DEMONSTRACAO: site }) {
   const endereco = site === undefined ? SITE_DE_TESTE : lerEndereco(site);
-  if (site !== undefined && !endereco?.endsWith('.vercel.app'))
+  if (site !== undefined && !/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(endereco ?? ''))
     throw new Parada(
       'O endereço em SITE_DEMONSTRACAO precisa ser só https:// e um nome terminado em .vercel.app. Corrija, ou apague a variável: ela é opcional.',
     );
@@ -99,7 +99,7 @@ function lerLigacao() {
   if (!existsSync(arquivo))
     throw new Parada(`Esta pasta ainda não está ligada ao projeto na Vercel. Uma vez só, na pasta do projeto, rode:
   npm ci --prefix ferramentas/vercel
-  node ${CLI} login
+  ${ENTRAR}
   node ${CLI} link
 Escolha o projeto da Floway. Se ela oferecer ligar o repositório do GitHub ou baixar variáveis, responda que não.
 Se ela mudar o .gitignore, desfaça com: git restore .gitignore`);
@@ -110,7 +110,7 @@ Se ela mudar o .gitignore, desfaça com: git restore .gitignore`);
     ligacao = {};
   }
   const { projectId, orgId } = ligacao;
-  if (![projectId, orgId].every((id) => typeof id === 'string' && /^[\w-]+$/.test(id)))
+  if (!/^prj_\w+$/.test(projectId ?? '') || !/^\w+$/.test(orgId ?? ''))
     throw new Parada(
       'O arquivo .vercel/project.json está estragado. Apague a pasta .vercel e rode este comando de novo.',
     );
@@ -126,6 +126,10 @@ const AMBIENTE = Object.fromEntries(
     .filter((nome) => process.env[nome] !== undefined)
     .map((nome) => [nome, process.env[nome]]),
 );
+// O `npm run` põe a node_modules/.bin da pasta na frente: um pacote poderia pôr ali um git ou um npm falso.
+AMBIENTE.PATH = AMBIENTE.PATH?.split(delimiter)
+  .filter((pasta) => !pasta.includes('node_modules'))
+  .join(delimiter);
 
 /** Roda sem shell e guarda a saída, para nada ir ao terminal sem passar por `esconder`. */
 function rodar(programa, argumentos, cwd, env = {}) {
@@ -135,9 +139,10 @@ function rodar(programa, argumentos, cwd, env = {}) {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 64 * 1024 * 1024,
+    timeout: 10 * 60 * 1000,
   });
   const erro = r.error ? `Não consegui rodar o ${programa}: ${r.error.message}` : `${r.stdout}\n${r.stderr}`;
-  return { ok: r.status === 0, codigo: r.status, stdout: r.stdout ?? '', erro: erro.trim() };
+  return { ok: r.status === 0, stdout: r.stdout ?? '', erro: erro.trim() };
 }
 
 // Sem a configuração do computador, que pode trocar um endereço por outro (url.<base>.insteadOf), e sem pedir senha.
@@ -148,10 +153,18 @@ const git = (cwd, ...argumentos) =>
     GIT_TERMINAL_PROMPT: '0',
   });
 
-/** Instala o que está no lock, sem rodar o código dos pacotes, qualquer que seja o .npmrc de quem publica. */
+// Sem o .npmrc de quem publica, que pode trocar o shell da construção ou pôr código nela. O npm recusa o mesmo
+// arquivo nos dois lugares, e aceita um que não existe.
+const npm = (cwd, argumentos, env = {}) =>
+  rodar('npm', argumentos, cwd, {
+    ...env,
+    NPM_CONFIG_USERCONFIG: join(cwd, '.npmrc-sem-usuario'),
+    NPM_CONFIG_GLOBALCONFIG: join(cwd, '.npmrc-sem-global'),
+  });
+
+/** Instala o que está no lock, sem rodar o código dos pacotes. */
 function instalar(pasta, oQue) {
-  const opcoes = ['--ignore-scripts', '--include=dev', '--include=optional', '--no-audit', '--no-fund'];
-  const r = rodar('npm', ['ci', ...opcoes], pasta);
+  const r = npm(pasta, ['ci', '--ignore-scripts', '--no-audit', '--no-fund']);
   if (!r.ok) throw new Parada(`Não consegui instalar ${oQue}. Confira a internet e rode de novo.\n${r.erro}`);
 }
 
@@ -192,7 +205,7 @@ function baixarDoGitHub(repositorio, commit, destino) {
 
 function construir(site, dados) {
   rmSync(join(site, 'dist'), { recursive: true, force: true });
-  const r = rodar('npm', ['run', 'build'], site, dados);
+  const r = npm(site, ['run', 'build'], dados);
   if (!r.ok) throw new Parada(`A construção do site falhou. Avise a Lead, com esta mensagem:\n${r.erro}`);
   if (!existsSync(join(site, 'dist/index.html')))
     throw new Parada('A construção terminou sem gerar a página. Avise a Lead.');
@@ -206,7 +219,8 @@ function rotas(vercel) {
     soTem(vercel, '$schema', 'git', 'headers') &&
     blocos.length > 0 &&
     blocos.every((b) => soTem(b, 'source', 'headers') && b.source === '/(.*)' && b.headers.length > 0) &&
-    blocos.every((b) => b.headers.every((c) => soTem(c, 'key', 'value')));
+    blocos.every((b) => b.headers.every((c) => soTem(c, 'key', 'value') && c.key && c.value)) &&
+    blocos.every((b) => new Set(b.headers.map((c) => c.key.toLowerCase())).size === b.headers.length);
   if (!conhecido)
     throw new Parada(
       'O vercel.json tem algo que este comando não sabe levar para a Vercel. Avise a Lead: o comando precisa mudar.',
@@ -248,7 +262,7 @@ function conferirPacote(pacote, dados, demonstracao) {
     throw new Parada(`Há um arquivo que não é do site entre os construídos: ${estranho.nome}. Avise a Lead.`);
 
   const texto = arquivos
-    .filter(({ nome }) => /\.(html|js|json|txt|xml)$/.test(nome))
+    .filter(({ nome }) => /\.(html|css|js|svg|json|txt|xml)$/.test(nome))
     .map(({ caminho }) => readFileSync(caminho, 'utf8'))
     .join('\n');
   const numeros = new Set(texto.match(/(?<!\d)55\d{10,11}(?!\d)/g));
@@ -256,7 +270,8 @@ function conferirPacote(pacote, dados, demonstracao) {
     throw new Parada(
       'A página construída não tem o número de WhatsApp certo, ou tem mais de um. Avise a Lead.',
     );
-  if (!demonstracao && /noindex|x-robots-tag/i.test(texto))
+  // `none` vale o mesmo que noindex: https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag
+  if (!demonstracao && /noindex|x-robots-tag|<meta(?=[^>]*robots)[^>]*\bnone\b/i.test(texto))
     throw new Parada('O site final tem um noindex, que o esconderia do Google. Avise a Lead.');
   if (!demonstracao && texto.includes(SITE_DE_TESTE))
     throw new Parada('O site final tem o endereço de teste. Avise a Lead.');
@@ -269,18 +284,21 @@ export function principal(argumentos, { repositorio = REPOSITORIO } = {}) {
   let escondidos = [];
   const esconder = (texto) =>
     escondidos
-      .reduce((t, valor) => t.replaceAll(valor, '[oculto]'), texto)
+      .reduce((t, valor) => t.replaceAll(new RegExp(RegExp.escape(valor), 'gi'), '[oculto]'), texto)
       .replace(/\bvc[a-z]_\w+/g, '[oculto]');
   const dizer = (texto) => console.log(esconder(texto));
   let temporaria;
   let chamouAVercel = false;
   try {
-    // `npm run publicar --demonstracao`, sem o -- do meio: o npm fica com a opção, e sairia o site final.
-    if (process.env.npm_config_demonstracao !== undefined && argumentos.length === 0)
+    // `npm run publicar --demonstracao`, sem o -- do meio: o npm fica com a opção, e sairia o site final. Vale
+    // também para a opção escrita errado.
+    if (argumentos.length === 0 && Object.keys(process.env).some((nome) => /^npm_config_.*demo/i.test(nome)))
       throw new Parada('Faltou o -- no meio. Para a demonstração, rode: npm run publicar -- --demonstracao');
     const demonstracao = argumentos.length === 1 && argumentos[0] === '--demonstracao';
     if (argumentos.length > 0 && !demonstracao)
-      throw new Parada(`Opção que não conheço: ${argumentos.join(' ')}. Só existe a --demonstracao.`);
+      throw new Parada(
+        'Opção que não conheço. Para a demonstração: npm run publicar -- --demonstracao. Para o site final: npm run publicar',
+      );
     const modo = demonstracao ? 'demonstração' : 'site final';
 
     const variaveis = lerVariaveis();
@@ -317,7 +335,7 @@ export function principal(argumentos, { repositorio = REPOSITORIO } = {}) {
     montarPacote(site, pacote, ligacao, demonstracao);
     conferirPacote(pacote, dados, demonstracao);
 
-    dizer('5 de 5: enviando para a Vercel.');
+    dizer('5 de 5: enviando para a Vercel. Não feche nem interrompa até terminar.');
     chamouAVercel = true;
     const anotacoes = [
       '--meta',
@@ -325,13 +343,26 @@ export function principal(argumentos, { repositorio = REPOSITORIO } = {}) {
       '--meta',
       `modo=${demonstracao ? 'demonstracao' : 'site-final'}`,
     ];
+    // Com --project e o código do projeto, a CLI para se ele não existir. Só com a ligação, ela criaria outro.
     const envio = rodar(
       process.execPath,
-      [join(site, CLI), 'deploy', '--prebuilt', '--prod', '--non-interactive', ...anotacoes],
+      [
+        join(site, CLI),
+        'deploy',
+        '--prebuilt',
+        '--prod',
+        '--non-interactive',
+        '--project',
+        ligacao.projectId,
+        ...anotacoes,
+      ],
       pacote,
       { VERCEL_TELEMETRY_DISABLED: '1' },
     );
-    if (!envio.ok) throw new Parada(`A Vercel recusou, ou parou no meio:\n${envio.erro}`);
+    if (!envio.ok)
+      throw new Parada(
+        `A Vercel recusou, ou parou no meio. Se faltou entrar na conta, rode: ${ENTRAR}\nNão siga outra sugestão dela para publicar. O que ela disse:\n${envio.erro}`,
+      );
     const endereco =
       envio.stdout.match(/https:\/\/[\w.-]+\.vercel\.app\b/)?.[0] ?? 'veja no painel da Vercel';
     dizer(`Publicado: ${modo}, commit ${commit.slice(0, 7)}.\nEndereço desta publicação: ${endereco}`);
