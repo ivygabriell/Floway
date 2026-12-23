@@ -58,10 +58,9 @@ test('ao abrir, rolar e sair, nenhuma requisição ou navegação sai do site', 
   expect(paraFora).toEqual([]);
 });
 
-test('a página não pede conexão antecipada com outro site', async ({ page, baseURL }) => {
-  await abrirERolar(page);
-
-  const antecipadas = await page.evaluate(
+/** Os <link> da página que pedem conexão antecipada com outro site. */
+const conexoesAntecipadas = (page: Page, baseURL = '') =>
+  page.evaluate(
     (origem) =>
       [...document.querySelectorAll<HTMLLinkElement>('link[rel]')]
         .filter((l) =>
@@ -69,10 +68,13 @@ test('a página não pede conexão antecipada com outro site', async ({ page, ba
         )
         .filter((l) => new URL(l.href, location.href).origin !== origem)
         .map((l) => `${l.rel} ${l.href}`),
-    new URL(baseURL ?? '').origin,
+    new URL(baseURL).origin,
   );
 
-  expect(antecipadas).toEqual([]);
+test('a página não pede conexão antecipada com outro site', async ({ page, baseURL }) => {
+  await abrirERolar(page);
+
+  expect(await conexoesAntecipadas(page, baseURL)).toEqual([]);
 });
 
 test('ao abrir, rolar e sair, nada fica gravado no navegador', async ({ page, context }) => {
@@ -161,6 +163,7 @@ test('R-06: a conversa inteira não faz requisição, navegação, janela nem mu
       return false;
     };
   });
+  await page.clock.install();
   await page.goto('/');
   await page.waitForLoadState('load');
   await page.evaluate(() => document.fonts.ready);
@@ -170,19 +173,38 @@ test('R-06: a conversa inteira não faz requisição, navegação, janela nem mu
   page.on('framenavigated', (f) => saidas.push(`navegação: ${f.url()}`));
   page.on('websocket', (w) => saidas.push(`websocket: ${w.url()}`));
   page.on('console', (m) => saidas.push(`console: ${m.text()}`));
-  const antes = await page.evaluate(() => ({
-    url: location.href,
-    historico: history.length,
-    nome: window.name,
-  }));
+  // O título também vai para o histórico do navegador.
+  const marcas = () =>
+    page.evaluate(() => ({
+      url: location.href,
+      historico: history.length,
+      nome: window.name,
+      titulo: document.title,
+    }));
+  const antes = await marcas();
 
   await conversarInteiro(page);
-  await page.waitForTimeout(1_000);
+  // Um relógio pode mandar a resposta bem depois dela: adianta um minuto. O que ele disparar ainda leva um
+  // instante de verdade para sair.
+  await page.clock.runFor(60_000);
+  await page.waitForTimeout(500);
 
   expect(saidas).toEqual([]);
-  expect(
-    await page.evaluate(() => ({ url: location.href, historico: history.length, nome: window.name })),
-  ).toEqual(antes);
+  expect(await marcas()).toEqual(antes);
+});
+
+// Uma conexão antecipada levaria a resposta no nome do site, sem virar requisição.
+test('R-06: depois da conversa, a página continua sem pedir conexão antecipada com outro site', async ({
+  page,
+  baseURL,
+}) => {
+  await page.clock.install();
+  await page.goto('/');
+
+  await conversarInteiro(page);
+  await page.clock.runFor(60_000);
+
+  expect(await conexoesAntecipadas(page, baseURL)).toEqual([]);
 });
 
 test('R-06: nenhum link nem formulário da página leva uma resposta', async ({ page }) => {
