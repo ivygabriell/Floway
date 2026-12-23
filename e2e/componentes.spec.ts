@@ -6,6 +6,7 @@
 // Fonte da emulação de mídia: https://playwright.dev/docs/api/class-page#page-emulate-media
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { corNoPonto } from './pixels';
 
 type Tema = 'papel' | 'grafite' | 'azul';
 
@@ -125,7 +126,9 @@ function botoesAbaixoDe45(page: Page, estado: 'repouso' | 'hover') {
       .map((b) => {
         let fundo = fundoDeTras(b);
         const lamina = getComputedStyle(b, '::before');
-        if (estado === 'hover' && lamina.content !== 'none')
+        // A lâmina só conta quando cobre o botão inteiro: encolhida (scaleX(0)), ela existe mas não aparece.
+        const estendida = lamina.transform === 'none' || lamina.transform === 'matrix(1, 0, 0, 1, 0, 0)';
+        if (estado === 'hover' && lamina.content !== 'none' && estendida)
           fundo = sobre(canais(lamina.backgroundColor), fundo);
         const [claro, escuro] = [luz(fundo), luz(canais(getComputedStyle(b).color))].sort((x, y) => y - x);
         return { nome: b.dataset.amostra, razao: (claro + 0.05) / (escuro + 0.05) };
@@ -253,6 +256,42 @@ test('o botão secundário fica cheio de grafite no hover, com texto papel', asy
   expect(await botao.evaluate((b) => getComputedStyle(b, '::before').backgroundColor)).toBe(
     'rgb(18, 18, 18)',
   );
+});
+
+// A cor do ::before não basta: sem a regra que estende a lâmina no hover, ela continua grafite e encolhida,
+// e o texto papel fica sobre o papel. A tela é que diz se a lâmina apareceu, nas duas pontas do botão.
+test('o botão secundário fica grafite na tela, de ponta a ponta, no hover', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await abrirAmostra(page, 'papel');
+  const botao = amostra(page, 'secundario');
+  await botao.hover();
+  const caixa = await botao.boundingBox();
+  if (!caixa) throw new Error('o botão secundário não está na tela');
+
+  const meio = caixa.y + caixa.height / 2;
+  const pontas = [
+    await corNoPonto(page, caixa.x + 8, meio),
+    await corNoPonto(page, caixa.x + caixa.width - 9, meio),
+  ];
+
+  expect(pontas).toEqual(['rgb(18, 18, 18)', 'rgb(18, 18, 18)']);
+});
+
+test('o botão primário fica grafite na tela, de ponta a ponta, no hover', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await abrirAmostra(page, 'papel');
+  const botao = amostra(page, 'primario');
+  await botao.hover();
+  const caixa = await botao.boundingBox();
+  if (!caixa) throw new Error('o botão primário não está na tela');
+
+  const meio = caixa.y + caixa.height / 2;
+  const pontas = [
+    await corNoPonto(page, caixa.x + 8, meio),
+    await corNoPonto(page, caixa.x + caixa.width - 9, meio),
+  ];
+
+  expect(pontas).toEqual(['rgb(18, 18, 18)', 'rgb(18, 18, 18)']);
 });
 
 // "Mudar resposta" e "Copiar mensagem" (R-06-conversa-pergunta e R-08-conversa-resumo).
