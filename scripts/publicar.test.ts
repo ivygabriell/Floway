@@ -27,7 +27,8 @@ const RAIZ = resolve(import.meta.dirname, '..');
 const TESTE = '5500000000000';
 // Montado aqui para o piso não ver um telefone no arquivo. O começo 90000 não é usado em celular no Brasil.
 const NUMERO = ['55', '62', '900000001'].join('');
-const SITE = 'https://floway.example.com';
+// Um nome que não existe na internet e não é dos reservados, que o site final recusa.
+const SITE = 'https://floway.teste';
 type VercelJson = { headers: { source: string; headers: { key: string; value: string }[] }[] };
 // Endereços fictícios, montados aqui pelo mesmo motivo.
 const arroba = (nome: string, dominio: string) => [nome, dominio].join('@');
@@ -80,15 +81,17 @@ const npmFalso = ({ vercel = RESPOSTA_BOA, antes = '', viteReal = false } = {}) 
     `
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(join(registro, 'npm.jsonl'))}, JSON.stringify({ args }) + '\\n');
+fs.appendFileSync(${JSON.stringify(join(registro, 'npm.jsonl'))}, JSON.stringify({ args,
+  vite: Object.fromEntries(Object.entries(process.env).filter(([nome]) => nome.startsWith('VITE_'))) }) + '\\n');
 ${antes}
 if (args[0] !== 'ci' && ${viteReal}) {
-  const r = require('node:child_process').spawnSync(${JSON.stringify(real)}, args, { stdio: 'inherit' });
+  const r = require('node:child_process').spawnSync(${JSON.stringify(real)}, args,
+    { stdio: 'inherit', env: { ...process.env, NPM_CONFIG_UPDATE_NOTIFIER: 'false' } });
   process.exit(r.status ?? 1);
 } else if (args[0] !== 'ci') {
   fs.cpSync('public', 'dist', { recursive: true });
   const html = fs.readFileSync('index.html', 'utf8');
-  fs.writeFileSync('dist/index.html', html.replace(/%(VITE_\\w+)%/g, (_, nome) => process.env[nome]));
+  fs.writeFileSync('dist/index.html', html.replace(/%(VITE_\\w+)%/g, (tudo, nome) => process.env[nome] ?? tudo));
 } else if (process.cwd().endsWith('vercel')) {
   fs.mkdirSync('node_modules/vercel/dist', { recursive: true });
   fs.writeFileSync('node_modules/vercel/package.json', '{}');
@@ -102,7 +105,7 @@ if (args[0] !== 'ci' && ${viteReal}) {
 const publicar = (argumentos: string[], variaveis: Record<string, string> = {}, cwd = site) => {
   const comando = `
     import { principal } from ${JSON.stringify(join(site, 'scripts/publicar.mjs'))};
-    process.exitCode = principal(${JSON.stringify(argumentos)}, { repositorio: ${JSON.stringify(oficial)} });`;
+    process.exitCode = await principal(${JSON.stringify(argumentos)}, { repositorio: ${JSON.stringify(oficial)} });`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', comando], {
     cwd,
     env: {
@@ -116,7 +119,13 @@ const publicar = (argumentos: string[], variaveis: Record<string, string> = {}, 
   return { codigo: r.status, saida: r.stdout + r.stderr };
 };
 const publicarDemonstracao = (variaveis = {}) => publicar(['--demonstracao'], variaveis);
-const publicarFinal = (variaveis: Record<string, string> = REAIS) => publicar([], variaveis);
+const publicarFinal = (variaveis: Record<string, string> = REAIS) => publicar(['--site-final'], variaveis);
+const ligacao = (modo: string) => join(site, '.vercel', modo, '.vercel/project.json');
+/** Põe um trecho no fim da página e integra, como um PR que passou. */
+const porNaPagina = (trecho: string) => {
+  appendFileSync(join(site, 'index.html'), `<p>${trecho}</p>\n`);
+  integrar();
+};
 
 const linhas = (arquivo: string) =>
   existsSync(join(registro, arquivo))
@@ -188,11 +197,13 @@ beforeEach(() => {
   for (const p of [registro, falsos, join(pasta, 'casa'), join(pasta, 'tmp')]) mkdirSync(p);
   cpSync(join(base, 'oficial.git'), oficial, { recursive: true });
   cpSync(join(base, 'site'), site, { recursive: true });
-  mkdirSync(join(site, '.vercel'));
-  writeFileSync(
-    join(site, '.vercel/project.json'),
-    JSON.stringify({ projectId: 'prj_teste', orgId: 'team_teste', projectName: 'floway' }),
-  );
+  for (const [modo, projectId] of [
+    ['demonstracao', 'prj_demo'],
+    ['site-final', 'prj_final'],
+  ]) {
+    mkdirSync(join(site, '.vercel', modo, '.vercel'), { recursive: true });
+    writeFileSync(ligacao(modo), JSON.stringify({ projectId, orgId: 'team_teste', projectName: 'floway' }));
+  }
   npmFalso();
   for (const nome of ['vercel', 'vc', 'npx'])
     executavel(
@@ -233,23 +244,7 @@ describe('os comandos e as peças', () => {
       encoding: 'utf8',
       env: { PATH: falsos, HOME: join(pasta, 'casa') },
     });
-    recusou({ codigo: r.status, saida: r.stdout + r.stderr }, 'não conheço');
-  });
-
-  test('o que o npm põe sozinho, e os ajustes de quem publica, não são confundidos com uma opção', () => {
-    writeFileSync(join(pasta, 'casa/.npmrc'), '; meus ajustes\nfund = false\nsave-prefix=~\n');
-    const doNpm = {
-      npm_config_userconfig: join(pasta, 'casa/.npmrc'),
-      npm_config_globalconfig: '/nao/existe',
-      npm_config_ignore_scripts: 'true',
-      npm_config_save_exact: 'true',
-      npm_config_allow_scripts: '',
-      npm_config_loglevel: 'silent',
-      npm_config_user_agent: 'npm',
-      npm_config_fund: '',
-      npm_config_save_prefix: '~',
-    };
-    expect(publicarFinal({ ...REAIS, ...doNpm })).toMatchObject({ codigo: 0 });
+    recusou({ codigo: r.status, saida: r.stdout + r.stderr }, 'Diga o que publicar');
   });
 
   test('chamado por um atalho da pasta, também roda, em vez de sair calado', () => {
@@ -258,29 +253,27 @@ describe('os comandos e as peças', () => {
       encoding: 'utf8',
       env: { PATH: falsos, HOME: join(pasta, 'casa') },
     });
-    recusou({ codigo: r.status, saida: r.stdout + r.stderr }, 'não conheço');
+    recusou({ codigo: r.status, saida: r.stdout + r.stderr }, 'Diga o que publicar');
   });
 
   test('a opção recusada não é repetida: pode ser um número escrito no lugar errado', () => {
     const r = publicar([`VITE_WHATSAPP=${NUMERO}`]);
-    recusou(r, 'não conheço');
+    recusou(r, 'Diga o que publicar');
     expect(r.saida).not.toContain(NUMERO);
   });
 
-  test('opção repetida ou a mais é recusada', () => {
-    recusou(publicar(['--demonstracao', '--prod']), 'não conheço');
+  // `npm run publicar -d` e `npm run publicar --demonstracao`, sem o -- do meio, chegam aqui sem opção nenhuma.
+  test.each([
+    ['sem opção', []],
+    ['com outra', ['--prod']],
+    ['com as duas', ['--demonstracao', '--site-final']],
+    ['com a mesma duas vezes', ['--site-final', '--site-final']],
+    ['com um valor', ['--site-final=sim']],
+  ])('%s, recusa e mostra os dois comandos', (_caso, argumentos) => {
+    const r = publicar(argumentos, REAIS);
+    recusou(r, 'npm run publicar -- --demonstracao');
+    expect(r.saida).toContain('npm run publicar -- --site-final');
   });
-
-  // `npm run publicar --demonstracao`, sem o -- do meio: o npm fica com a opção, e sairia o site final.
-  test.each(['demonstracao', 'demo', 'demostracao', 'demonstração', 'dmonstracao', 'teste', 'dry_run'])(
-    '--%s sem o -- do meio é recusada, em vez de publicar o site final',
-    (opcao) => {
-      recusou(
-        publicarFinal({ ...REAIS, [`npm_config_${opcao}`]: 'true' }),
-        'npm run publicar -- --demonstracao',
-      );
-    },
-  );
 });
 
 describe('site final: variáveis (caso de abuso 4)', () => {
@@ -312,6 +305,10 @@ describe('site final: variáveis (caso de abuso 4)', () => {
     ['outro nome reservado', { VITE_SITE: 'https://floway.test' }],
     ['deste computador', { VITE_SITE: 'https://localhost' }],
     ['o de teste com dois pontos no fim', { VITE_SITE: 'https://exemplo.invalid..' }],
+    ['provisório da Vercel', { VITE_SITE: 'https://floway.vercel.app' }],
+    ['de exemplo, .com', { VITE_SITE: 'https://example.com' }],
+    ['de exemplo, .net', { VITE_SITE: 'https://www.example.net' }],
+    ['de exemplo, .org', { VITE_SITE: 'https://example.org/' }],
     ['em números', { VITE_SITE: 'https://127.0.0.1' }],
     ['sem https', { VITE_SITE: 'http://floway.example.com' }],
     ['com quebra de linha', { VITE_SITE: `${SITE}\n` }],
@@ -320,6 +317,10 @@ describe('site final: variáveis (caso de abuso 4)', () => {
     ['que não é endereço', { VITE_SITE: 'floway' }],
   ])('recusa o endereço %s, e diz qual variável', (_caso, endereco) => {
     recusou(publicarFinal({ VITE_WHATSAPP: NUMERO, ...endereco }), 'VITE_SITE');
+  });
+
+  test('aceita um endereço que só parece de exemplo', () => {
+    expect(publicarFinal({ ...REAIS, VITE_SITE: 'https://clinicaexample.com' })).toMatchObject({ codigo: 0 });
   });
 
   test('recusa e-mail malformado', () => {
@@ -400,6 +401,22 @@ describe('commit publicado', () => {
     recusou(publicarDemonstracao(), 'não está na main do GitHub');
   });
 
+  test.each(['scripts/publicar.mjs', 'src/config.ts'])(
+    'recusa o próprio comando mudado, mesmo com o Git mandado ignorar: %s',
+    (arquivo) => {
+      git(site, 'update-index', '--assume-unchanged', arquivo);
+      appendFileSync(join(site, arquivo), '// mudado\n');
+      recusou(publicarDemonstracao(), `${arquivo} desta pasta é diferente`);
+    },
+  );
+
+  test('todo arquivo que o comando importa entra nessa comparação', () => {
+    const importados = (arquivo: string) =>
+      [...readFileSync(join(RAIZ, arquivo), 'utf8').matchAll(/from '(\.[^']+)'/g)].map((m) => m[1]);
+    expect(importados('scripts/publicar.mjs')).toEqual(['../src/config.ts']);
+    expect(importados('src/config.ts')).toEqual([]);
+  });
+
   test('sem conseguir falar com o GitHub, recusa', () => {
     rmSync(oficial, { recursive: true });
     recusou(publicarDemonstracao(), 'GitHub');
@@ -448,11 +465,36 @@ describe('o que é construído', () => {
     npmFalso({ viteReal: true });
     writeFileSync(join(site, '.env.local'), `VITE_WHATSAPP=${NUMERO}\nVITE_SITE=${SITE}\n`);
     writeFileSync(join(site, '.env.production.local'), `VITE_WHATSAPP=${NUMERO}\n`);
-    expect(publicarDemonstracao({ ...REAIS, VITE_EMAIL: arroba('oi', 'floway.example.com') })).toMatchObject({
+    expect(publicarDemonstracao({ ...REAIS, VITE_EMAIL: arroba('oi', 'floway.teste') })).toMatchObject({
       codigo: 0,
     });
     expect(numerosEnviados()).toEqual([TESTE]);
-    expect(textoEnviado()).not.toContain('floway.example.com');
+    expect(textoEnviado()).not.toContain('floway.teste');
+  });
+
+  test('o e-mail real não chega à construção da demonstração', () => {
+    porNaPagina('%VITE_EMAIL%');
+    const r = publicarDemonstracao({ ...REAIS, VITE_EMAIL: arroba('oi', 'floway.teste') });
+    recusou(r, 'variável sem valor');
+    const construcao = linhas('npm.jsonl').find((l) => l.args[0] === 'run');
+    expect(construcao.vite).toEqual({ VITE_WHATSAPP: TESTE, VITE_SITE: 'https://exemplo.invalid' });
+  });
+
+  test('o e-mail chega à página do site final', () => {
+    porNaPagina('%VITE_EMAIL%');
+    const email = arroba('oi', 'floway.teste');
+    expect(publicarFinal({ ...REAIS, VITE_EMAIL: email })).toMatchObject({ codigo: 0 });
+    expect(textoEnviado()).toContain(`<p>${email}</p>`);
+  });
+
+  test('o site final recusa uma variável sem valor na página', () => {
+    porNaPagina('%VITE_EMAIL%');
+    recusou(publicarFinal(), 'variável sem valor');
+  });
+
+  test('o site final recusa o endereço de teste escrito na página', () => {
+    porNaPagina('https://exemplo.invalid');
+    recusou(publicarFinal(), 'endereço de teste');
   });
 
   test('constrói do commit, e não do dist nem das dependências que já estavam na pasta', () => {
@@ -496,6 +538,52 @@ describe('o que é construído', () => {
     expect(instalacoes).toHaveLength(2);
     expect(instalacoes[0].args).toContain('--ignore-scripts');
     expect(instalacoes[1].args).toContain('--ignore-scripts');
+  });
+});
+
+describe('dado real na demonstração', () => {
+  // Montados aqui para o piso não os ver no arquivo.
+  const local = NUMERO.slice(2);
+  const [ddd, comeco, fim] = [local.slice(0, 2), local.slice(2, 7), local.slice(7)];
+  const cnpj = ['12', '345', '678'];
+
+  test.each([
+    ['um e-mail', 'e-mail', arroba('contato', 'clinica.com.br')],
+    ['um CNPJ', 'CNPJ', `${cnpj.join('.')}/0001-90`],
+    ['um CNPJ só com dígitos', 'CNPJ', `${cnpj.join('')}000190`],
+    ['um CNPJ com letras', 'CNPJ', '12.ABC.345/01DE-35'],
+    ['um celular', 'telefone', `(${ddd}) ${comeco}-${fim}`],
+    ['um celular com o 55', 'telefone', `+55 ${ddd} ${comeco} ${fim}`],
+    ['um celular com pontos', 'telefone', [ddd, comeco, fim].join('.')],
+    ['um celular sem o DDD', 'telefone', `${comeco}-${fim}`],
+    ['um fixo', 'telefone', `(${ddd}) 3000-${fim}`],
+    ['um 0800', 'telefone', '0800 000 0000'],
+    ['um link do WhatsApp sem o 55', 'telefone', `https://wa.me/${local}`],
+    ['um link do WhatsApp de outro país', 'telefone', 'https://wa.me/351900000000'],
+  ])('recusa %s', (_caso, motivo, trecho) => {
+    porNaPagina(trecho);
+    recusou(publicarDemonstracao(), motivo);
+  });
+
+  test.each([
+    ['o endereço', SITE.replace('https://', '')],
+    ['o número, separado de outro jeito', [...local].join(' ')],
+    ['outra variável', 'Clínica da Pessoa'],
+  ])('recusa %s que está no .env.local, sem mostrar qual', (_caso, trecho) => {
+    writeFileSync(
+      join(site, '.env.local'),
+      `VITE_WHATSAPP=${NUMERO}\nVITE_SITE=${SITE}\nVITE_EMPRESA="Clínica da Pessoa"\n`,
+    );
+    porNaPagina(trecho);
+    // O terminal com outro valor não esconde o do arquivo.
+    const r = publicarDemonstracao({ VITE_WHATSAPP: TESTE, VITE_SITE: 'https://exemplo.invalid/' });
+    recusou(r, 'dado real deste computador');
+    expect(r.saida).not.toContain(trecho);
+  });
+
+  test('aceita o número de teste escrito para leitura, anos e nomes de imagem', () => {
+    porNaPagina('+55 (00) 00000-0000, 2025-2026, logo@2x.png, 33.33333333%');
+    expect(publicarDemonstracao({ VITE_WHATSAPP: `+${TESTE}` })).toMatchObject({ codigo: 0 });
   });
 });
 
@@ -577,6 +665,21 @@ describe('noindex', () => {
     recusou(publicarFinal(), 'noindex');
   });
 
+  test.each(['Disallow: /', 'disallow:/ # tudo', 'Disallow: /*'])(
+    'o site final recusa um robots.txt com "%s"',
+    (linha) => {
+      writeFileSync(join(site, 'public/robots.txt'), `User-agent: *\r\n${linha}\r\n`);
+      integrar();
+      recusou(publicarFinal(), 'robots.txt');
+    },
+  );
+
+  test('o site final aceita um robots.txt que não fecha o site', () => {
+    writeFileSync(join(site, 'public/robots.txt'), 'User-agent: *\nDisallow:\nDisallow: /rascunho\n');
+    integrar();
+    expect(publicarFinal()).toMatchObject({ codigo: 0 });
+  });
+
   test('o site final recusa um noindex esquecido no vercel.json', () => {
     mudarVercelJson((v) => {
       v.headers.push({
@@ -625,7 +728,7 @@ describe('o que vai para a Vercel', () => {
   test('a ligação leva só o projeto e a conta', () => {
     publicarDemonstracao();
     const ligacao = JSON.parse(readFileSync(join(registro, 'enviado/.vercel/project.json'), 'utf8'));
-    expect(ligacao).toEqual({ projectId: 'prj_teste', orgId: 'team_teste' });
+    expect(ligacao).toEqual({ projectId: 'prj_demo', orgId: 'team_teste' });
   });
 
   test.each([
@@ -674,17 +777,21 @@ describe('a chamada da Vercel', () => {
     publicarDemonstracao();
     expect(chamadas().map((c) => c.args)).toEqual([
       [
-        ...['deploy', '--prebuilt', '--prod', '--non-interactive', '--project', 'prj_teste'],
+        ...['deploy', '--prebuilt', '--prod', '--non-interactive', '--project', 'prj_demo'],
         ...['--meta', `commit=${commit}`, '--meta', 'modo=demonstracao'],
       ],
     ]);
   });
 
-  test('o site final usa os mesmos argumentos, com o modo dele', () => {
+  test('o site final usa os mesmos argumentos, com o modo e o projeto dele', () => {
+    const commit = git(site, 'rev-parse', 'HEAD');
     publicarFinal();
-    expect(chamadas()).toHaveLength(1);
-    expect(chamadas()[0].args).toContain('--prod');
-    expect(chamadas()[0].args).toContain('modo=site-final');
+    expect(chamadas().map((c) => c.args)).toEqual([
+      [
+        ...['deploy', '--prebuilt', '--prod', '--non-interactive', '--project', 'prj_final'],
+        ...['--meta', `commit=${commit}`, '--meta', 'modo=site-final'],
+      ],
+    ]);
   });
 
   test('não recebe os dados do site nem um projeto ou chave que estejam no terminal', () => {
@@ -707,10 +814,32 @@ describe('a chamada da Vercel', () => {
     expect(r.saida).toContain('demonstração');
   });
 
-  test('sem a ligação com o projeto, para e diz o que fazer, sem criar nada', () => {
-    rmSync(join(site, '.vercel'), { recursive: true });
-    recusou(publicarDemonstracao(), 'link');
-    expect(existsSync(join(site, '.vercel'))).toBe(false);
+  test.each([
+    ['demonstracao', publicarDemonstracao],
+    ['site-final', publicarFinal],
+  ])('sem o projeto de %s, para e ensina o passo dele, sem usar o do outro', (modo, publicarNoModo) => {
+    rmSync(join(site, '.vercel', modo), { recursive: true });
+    recusou(publicarNoModo(), `link --cwd .vercel/${modo}`);
+    expect(existsSync(join(site, '.vercel', modo))).toBe(false);
+  });
+
+  test('a demonstração sai antes de o site final ter projeto', () => {
+    rmSync(join(site, '.vercel/site-final'), { recursive: true });
+    expect(publicarDemonstracao()).toMatchObject({ codigo: 0 });
+  });
+
+  test('a ligação antiga, na raiz da pasta .vercel, não serve para nenhum modo', () => {
+    cpSync(ligacao('demonstracao'), join(site, '.vercel/project.json'));
+    rmSync(join(site, '.vercel/demonstracao'), { recursive: true });
+    recusou(publicarDemonstracao(), 'link --cwd .vercel/demonstracao');
+  });
+
+  test.each([
+    ['a demonstração', publicarDemonstracao],
+    ['o site final', publicarFinal],
+  ])('com o mesmo projeto nos dois modos, %s para', (_modo, publicarNoModo) => {
+    cpSync(ligacao('demonstracao'), ligacao('site-final'));
+    recusou(publicarNoModo(), 'mesmo projeto');
   });
 
   test.each([
@@ -721,8 +850,8 @@ describe('a chamada da Vercel', () => {
     ['com nome no lugar do código', '{"projectId":"floway","orgId":"team_x"}'],
     ['com texto estranho', '{"projectId":"prj_x\\n--token","orgId":"team_x"}'],
   ])('com a ligação %s, para', (_caso, texto) => {
-    writeFileSync(join(site, '.vercel/project.json'), texto);
-    recusou(publicarDemonstracao(), 'project.json');
+    writeFileSync(ligacao('demonstracao'), texto);
+    recusou(publicarDemonstracao(), '.vercel/demonstracao está estragada');
   });
 });
 
@@ -774,6 +903,32 @@ describe('quando um passo falha', () => {
   });
 });
 
+describe('interrupção', () => {
+  // O afterEach confere que a pasta temporária, com o número real, não ficou para trás.
+  test.each(['SIGINT', 'SIGTERM', 'SIGHUP'])('%s no meio da construção: para, limpa e não envia', (sinal) => {
+    npmFalso({ antes: `if (args[0] === 'run') process.kill(process.ppid, '${sinal}');` });
+    recusou(publicarFinal(), 'interrompido');
+  });
+
+  test('Ctrl-C, que também derruba o npm, não vira erro de internet', () => {
+    npmFalso({
+      antes: `for (const p of [process.ppid, process.pid]) process.kill(p, 'SIGINT');
+        setTimeout(() => {}, 5000); return;`,
+    });
+    const r = publicarFinal();
+    recusou(r, 'interrompido');
+    expect(r.saida).not.toContain('internet');
+  });
+
+  test('Ctrl-C durante o envio não promete que nada foi enviado', () => {
+    npmFalso({ vercel: `process.kill(process.ppid, 'SIGINT'); process.exit(1);` });
+    const r = publicarFinal();
+    expect(r.codigo).toBe(1);
+    expect(r.saida).toContain('painel da Vercel');
+    expect(r.saida).not.toContain('Nada foi enviado');
+  });
+});
+
 describe('o que aparece no terminal', () => {
   const { VITE_WHATSAPP: numero, VITE_SITE: endereco } = REAIS;
 
@@ -794,11 +949,19 @@ describe('o que aparece no terminal', () => {
     expect(r.saida).not.toContain('vcp_abcDEF123');
   });
 
+  test('nem o e-mail', () => {
+    const email = arroba('pessoa', 'floway.teste');
+    npmFalso({ vercel: `console.error('falhou ${email}'); process.exit(1);` });
+    const r = publicarFinal({ ...REAIS, VITE_EMAIL: email });
+    expect(r.saida).toContain('falhou');
+    expect(r.saida).not.toContain('pessoa');
+  });
+
   test('nem em minúsculas, quando o endereço foi escrito com maiúsculas', () => {
     npmFalso({ vercel: `console.error('falhou ${endereco}'); process.exit(1);` });
-    const r = publicarFinal({ ...REAIS, VITE_SITE: 'https://Floway.Example.com' });
+    const r = publicarFinal({ ...REAIS, VITE_SITE: 'https://Floway.Teste' });
     expect(r.saida).toContain('falhou');
-    expect(r.saida).not.toContain('floway.example.com');
+    expect(r.saida).not.toContain('floway.teste');
   });
 
   test('nem quando a construção falha e os repete', () => {
