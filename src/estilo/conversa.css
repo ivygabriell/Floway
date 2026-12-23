@@ -265,7 +265,8 @@
   grid-column: 1;
   font-weight: 600;
   overflow-wrap: anywhere;
-  white-space: pre-line;
+  /* Os espaços aparecem como vão na mensagem. */
+  white-space: pre-wrap;
 }
 
 .resumo dd:last-child {
@@ -280,6 +281,12 @@
   margin-top: 18px;
 }
 
+/* Prevenção: a prévia do toque longo, no Safari do iPhone, talvez carregue o endereço, que leva as respostas, sem
+   o toque da pessoa. Falta conferir num aparelho. */
+.resumo a {
+  -webkit-touch-callout: none;
+}
+
 .acoes .botao:not(.texto) {
   min-height: 48px;
 }
@@ -289,8 +296,14 @@
   scroll-margin-bottom: var(--espaco-4);
 }
 
-.copia .ajuda:empty {
+/* O vão é do recado, e não uma margem: assim, a altura guardada enquanto ele fica vazio inclui o vão. */
+.copia .ajuda {
   margin: 0;
+  padding-top: 6px;
+}
+
+.copia .ajuda:empty {
+  padding: 0;
 }
 
 .copia textarea {

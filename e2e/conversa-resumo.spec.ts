@@ -147,6 +147,7 @@ test.describe('R-08: abrir o WhatsApp', () => {
     context,
   }) => {
     const pedidos = await interceptarWhatsapp(context);
+    await page.clock.install();
     await chegarAoResumo(page);
     const href = await link(page).getAttribute('href');
     const antes = await cartao(page).innerText();
@@ -159,6 +160,9 @@ test.describe('R-08: abrir o WhatsApp', () => {
       { url: href, referencia: undefined },
     ]);
     expect(await aba.evaluate(() => window.opener)).toBeNull();
+    expect(await cartao(page).innerText()).toBe(antes);
+    // Uma frase que diga que enviou pode vir depois: adianta um minuto e confere de novo.
+    await page.clock.runFor(60_000);
     expect(await cartao(page).innerText()).toBe(antes);
     expect(await page.locator('#conversa').innerText()).not.toMatch(
       /enviad[ao]|enviamos|recebemos|recebid[ao]/i,
@@ -176,6 +180,52 @@ test.describe('R-08: abrir o WhatsApp', () => {
     expect(pedidos[0].url).toMatch(/^https:\/\/wa\.me\/5500000000000\?text=Oi%2C%20vim%20pelo%20site/);
   });
 
+  test('o clique duplo no link abre uma aba só', async ({ page, context }) => {
+    const pedidos = await interceptarWhatsapp(context);
+    await chegarAoResumo(page);
+
+    await link(page).dblclick();
+    await page.waitForTimeout(500);
+
+    expect(context.pages()).toHaveLength(2);
+    expect(pedidos.filter((p) => p.url.includes('text='))).toHaveLength(1);
+  });
+
+  // Cada clique do mouse vem com detail 1, como os dois toques do iPhone.
+  test('dois toques seguidos no link abrem uma aba só', async ({ page, context }) => {
+    const pedidos = await interceptarWhatsapp(context);
+    await chegarAoResumo(page);
+    await link(page).scrollIntoViewIfNeeded();
+    const caixa = await link(page).boundingBox();
+    if (!caixa) throw new Error('o link não está na página');
+
+    await page.mouse.click(caixa.x + 40, caixa.y + 20);
+    await page.mouse.click(caixa.x + 42, caixa.y + 21);
+    await page.waitForTimeout(500);
+
+    expect(context.pages()).toHaveLength(2);
+    expect(pedidos.filter((p) => p.url.includes('text='))).toHaveLength(1);
+  });
+
+  // A área de transferência é lida por outros programas: só o "Copiar mensagem" escreve nela.
+  test('o toque no link não escreve na área de transferência', async ({ page, context }) => {
+    await interceptarWhatsapp(context);
+    await page.addInitScript(() => {
+      const janela = window as unknown as { escritas: string[] };
+      janela.escritas = [];
+      for (const nome of ['write', 'writeText'] as const)
+        navigator.clipboard[nome] = async () => void janela.escritas.push(nome);
+      document.execCommand = (comando) => janela.escritas.push(comando) > 0;
+    });
+    await page.clock.install();
+    await chegarAoResumo(page);
+
+    await Promise.all([context.waitForEvent('page'), link(page).click()]);
+    await page.clock.runFor(60_000);
+
+    expect(await page.evaluate(() => (window as unknown as { escritas: string[] }).escritas)).toEqual([]);
+  });
+
   test('caso de abuso 2: o que parece parte de um endereço chega inteiro e não muda o destino', async ({
     page,
   }) => {
@@ -191,6 +241,14 @@ test.describe('R-08: abrir o WhatsApp', () => {
 
     expect(await lerLink(page)).toEqual(linkCom(MENSAGEM.replace('Seu nome: Ana', `Seu nome: ${nome}`)));
     expect(await respostas(page).nth(3).innerText()).toBe(nome);
+  });
+
+  test('os espaços aparecem na conferência como vão na mensagem', async ({ page }) => {
+    const nome = 'Ana   Beatriz\n  da recepção';
+    await chegarAoResumo(page, 'Clínica Exemplo', nome);
+
+    expect(await respostas(page).nth(3).innerText()).toBe(nome);
+    expect((await lerLink(page)).parametros[0][1]).toContain(`Seu nome: ${nome}`);
   });
 
   test('um emoji cortado ao meio não impede o resumo nem o link', async ({ page }) => {
@@ -279,6 +337,48 @@ test.describe('R-08: o toque duplo na quarta resposta', () => {
     expect(abriria).toBe(false);
     expect(pedidos).toEqual([]);
     expect(context.pages()).toHaveLength(1);
+  });
+
+  // O segundo toque foi barrado e conta como o último: o terceiro ainda vem na mesma sequência.
+  test('com o dedo, o terceiro toque, 400 ms depois do primeiro, também não abre', async ({
+    page,
+    context,
+  }) => {
+    const pedidos = await interceptarWhatsapp(context);
+    await escreverAQuarta(page);
+
+    const abriria = await page.evaluate(() => {
+      const tocar = (seletor: string, momento: number) => {
+        const toque = new MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+          clientX: 100,
+          clientY: 300,
+        });
+        // O momento é fixo, para o teste não depender da carga da máquina.
+        Object.defineProperty(toque, 'timeStamp', { value: performance.now() + momento });
+        return document.querySelector(seletor)?.dispatchEvent(toque);
+      };
+      tocar('#conversa .enviar', 0);
+      return [tocar('#conversa a.botao', 200), tocar('#conversa a.botao', 400)];
+    });
+    await page.waitForTimeout(300);
+
+    expect(abriria).toEqual([false, false]);
+    expect(pedidos).toEqual([]);
+    expect(context.pages()).toHaveLength(1);
+  });
+
+  test('depois de uma pausa, o toque no link abre', async ({ page, context }) => {
+    await interceptarWhatsapp(context);
+    await escreverAQuarta(page);
+    await enviar(page).dblclick();
+    await page.waitForTimeout(500);
+
+    const [aba] = await Promise.all([context.waitForEvent('page'), link(page).click()]);
+
+    expect(aba.url()).toMatch(/^(about:blank|https:\/\/wa\.me\/5500000000000\?text=)/);
   });
 });
 
@@ -400,6 +500,61 @@ test.describe('R-08: copiar', () => {
     await copiar(page).click();
 
     await expect(textoParaSelecionar(page)).toHaveValue(MENSAGEM);
+  });
+
+  // Sem a área de transferência, a falha é imediata. Se o recado se esvaziasse e voltasse na mesma tarefa, nenhum
+  // quadro mostraria o vazio, e o leitor de tela poderia não perceber que ele mudou.
+  test('num navegador sem área de transferência, o recado fica vazio por um instante antes de voltar', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await chegarAoResumo(page);
+    await copiar(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(textoParaSelecionar(page)).toBeVisible();
+    await recado(page).evaluate((el) => {
+      const janela = window as unknown as { quadros: string[] };
+      janela.quadros = [el.textContent];
+      const olhar = () => {
+        if (janela.quadros.at(-1) !== el.textContent) janela.quadros.push(el.textContent);
+        requestAnimationFrame(olhar);
+      };
+      requestAnimationFrame(olhar);
+    });
+
+    await page.keyboard.press('Enter');
+
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { quadros: string[] }).quadros))
+      .toEqual([
+        'Não deu para copiar. Selecione o texto abaixo.',
+        '',
+        'Não deu para copiar. Selecione o texto abaixo.',
+      ]);
+  });
+
+  test('com duas cópias pendentes, vale só o resultado da última', async ({ page }) => {
+    await page.addInitScript(() => {
+      const janela = window as unknown as { terminarAPrimeira: () => void };
+      let vezes = 0;
+      navigator.clipboard.writeText = () =>
+        vezes++ === 0
+          ? new Promise((ok) => {
+              janela.terminarAPrimeira = ok;
+            })
+          : Promise.reject(new DOMException('recusado', 'NotAllowedError'));
+    });
+    await chegarAoResumo(page);
+    await copiar(page).focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(textoParaSelecionar(page)).toBeVisible();
+
+    await page.evaluate(() => (window as unknown as { terminarAPrimeira: () => void }).terminarAPrimeira());
+    await page.waitForTimeout(500);
+
+    await expect(recado(page)).toHaveText('Não deu para copiar. Selecione o texto abaixo.');
+    await expect(textoParaSelecionar(page)).toHaveCount(1);
   });
 
   test('pelo teclado, o texto mostrado é o próximo Tab e pode ser todo selecionado', async ({ page }) => {

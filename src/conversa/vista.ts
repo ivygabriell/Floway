@@ -15,6 +15,8 @@ const ALTO_DA_PERGUNTA = 120;
 /** Um toque duplo: o segundo vem até este tempo depois do primeiro, em ms, e até esta distância dele, em px. */
 const TEMPO_DO_TOQUE_DUPLO = 350;
 const DISTANCIA_DO_TOQUE_DUPLO = 24;
+/** Quanto o recado da cópia fica vazio antes de voltar, em ms: alguns quadros, para a mudança ser percebida. */
+const TEMPO_DO_RECADO_VAZIO = 100;
 
 function novo<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -52,7 +54,8 @@ export function ligarConversa(cartao: HTMLElement) {
   // O segundo clique de um clique duplo cairia no que acabou de aparecer no mesmo lugar: outra opção, ou o
   // link do WhatsApp. Só o primeiro vale, desde que tenha acionado um botão ou o link: um toque no vão não conta.
   // O iPhone manda os dois com detail 1, e aí contam o tempo e o lugar. O teclado manda detail 0 e passa sempre;
-  // escrever entre um clique e outro também libera o segundo.
+  // escrever entre um clique e outro também libera o segundo. O clique barrado conta como o último: um terceiro,
+  // logo depois dele, ainda é da mesma sequência.
   let ultimo: MouseEvent | null = null;
   cartao.addEventListener(
     'click',
@@ -65,6 +68,7 @@ export function ligarConversa(cartao: HTMLElement) {
       if (ultimo && (evento.detail > 1 || (evento.detail === 1 && perto))) {
         evento.preventDefault();
         evento.stopPropagation();
+        ultimo = evento;
         return;
       }
       const acionou = evento.detail > 0 && (evento.target as Element).closest('button, a');
@@ -76,8 +80,14 @@ export function ligarConversa(cartao: HTMLElement) {
     ultimo = null;
   });
 
-  // Ao girar o celular, o mesmo texto passa a ocupar outra quantidade de linhas.
-  addEventListener('resize', ajustarCampo);
+  // Ao girar o celular, o mesmo texto passa a ocupar outra quantidade de linhas. Só a largura muda isso: quando a
+  // barra do navegador some, só a altura muda, e medir de novo encolheria o campo e faria a página saltar.
+  let largura = document.documentElement.clientWidth;
+  addEventListener('resize', () => {
+    if (document.documentElement.clientWidth === largura) return;
+    largura = document.documentElement.clientWidth;
+    ajustarCampo();
+  });
 
   recomecar();
   cartao.dataset.ligada = '';
@@ -136,15 +146,24 @@ export function ligarConversa(cartao: HTMLElement) {
     const recado = novo('p', { class: 'ajuda', role: 'status' });
     const reserva = textoParaSelecionar(mensagem);
     const copia = novo('div', { class: 'copia' }, recado);
+    let ultimaCopia = 0;
     copiar.addEventListener('click', async () => {
-      // Esvaziar antes faz o leitor de tela ler de novo o mesmo recado na segunda cópia. O recado não sai do
-      // lugar: uma região viva que sai da página e volta pode ser lida em dobro ou não ser lida.
+      ultimaCopia += 1;
+      const estaCopia = ultimaCopia;
+      // O recado fica vazio por um instante, para o leitor de tela ler de novo o mesmo texto na segunda cópia. Ele
+      // não sai do lugar: uma região viva que sai da página e volta pode ser lida em dobro ou não ser lida. A
+      // altura dele também fica, para o que vem embaixo não pular.
+      recado.style.minHeight = `${recado.offsetHeight}px`;
       recado.textContent = '';
-      try {
-        await navigator.clipboard.writeText(mensagem);
+      // A cópia começa antes da espera: o navegador só a aceita logo depois do toque.
+      const [copiou] = await Promise.all([copiarTexto(mensagem), esperar(TEMPO_DO_RECADO_VAZIO)]);
+      // Com duas cópias pendentes, só a última diz o que aconteceu.
+      if (estaCopia !== ultimaCopia) return;
+      recado.style.minHeight = '';
+      if (copiou) {
         recado.textContent = 'Mensagem copiada.';
         reserva.remove();
-      } catch {
+      } else {
         recado.textContent = 'Não deu para copiar. Selecione o texto abaixo.';
         copia.append(reserva);
         ajustarCampo();
@@ -332,6 +351,18 @@ export function ligarConversa(cartao: HTMLElement) {
     return formulario;
   }
 }
+
+/** Copia o texto e diz se deu certo. Sem permissão ou sem área de transferência, não deu. */
+async function copiarTexto(texto: string) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const esperar = (ms: number) => new Promise((pronto) => setTimeout(pronto, ms));
 
 /** A mensagem inteira num campo só de leitura: dá para selecionar com o dedo, o mouse ou o teclado. */
 function textoParaSelecionar(mensagem: string) {
