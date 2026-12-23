@@ -36,7 +36,7 @@ Você é a Lead do projeto, no papel de Tech Lead do *Software Engineering at Go
 
 ### 4. Abra as sessões
 
-Esta tabela é o adaptador de cada papel: modelo, esforço e worktree ficam aqui, não no harness do papel. Toda sessão roda no Claude Code com `claude-opus-5-5`, em worktree filha da principal. No Orca, mantenha `Nested worker depth = 1`: você abre todas as sessões, e nenhuma delas abre outra.
+Esta tabela é o adaptador de cada papel: modelo, esforço e worktree ficam aqui, não no harness do papel. Toda sessão roda no Claude Code com `claude-opus-5-6`, em worktree filha da principal. No Orca, mantenha `Nested worker depth = 1`: você abre todas as sessões, e nenhuma delas abre outra.
 
 | Papel | Tipo | Esforço | Worktree |
 |---|---|---|---|
@@ -46,9 +46,9 @@ Esta tabela é o adaptador de cada papel: modelo, esforço e worktree ficam aqui
 | Architect | guia que você aplica; sessão só quando o volume pede | alto | `architect` |
 | Auditoria | sessão da `security-audit`, sem harness | alto | `auditoria` |
 
-- Designer, guia ou outra sessão: `orca orchestration worker-start --agent claude --model claude-opus-5-5 --effort <esforço> --worktree new-child --name <papel-em-minúsculas> --display-name <Papel> --base-branch origin/main --spec "<issue, trilha, limites e caminho processo/agentes/<papel>.md>"`.
-- Builder: `orca orchestration worker-start --agent claude --model claude-opus-5-5 --effort <esforço> --worktree new-child --base-branch origin/main --name builder-<N>-<slug> --display-name "Builder #<N> · <resumo>" --spec "<issue, trilha, tipo da tarefa, aceite, arquivos, verificações e caminho processo/agentes/builder.md>"`.
-- Auditoria: `orca orchestration worker-start --agent claude --model claude-opus-5-5 --effort high --worktree new-child --base-branch origin/main --name auditoria --display-name Auditoria --spec "<rode a security-audit em modo de auditoria completa no commit <SHA>, escopo <...>, saída em ~/security-audit-skill/<repo>/run-<N>, só com a sandbox do núcleo 03>"`, só depois da aprovação da pessoa.
+- Designer, guia ou outra sessão: `orca orchestration worker-start --agent claude --model claude-opus-5-6 --effort <esforço> --worktree new-child --name <papel-em-minúsculas> --display-name <Papel> --base-branch origin/main --spec "<issue, trilha, limites e caminho processo/agentes/<papel>.md>"`.
+- Builder: `orca orchestration worker-start --agent claude --model claude-opus-5-6 --effort <esforço> --worktree new-child --base-branch origin/main --name builder-<N>-<slug> --display-name "Builder #<N> · <resumo>" --spec "<issue, trilha, tipo da tarefa, aceite, arquivos, verificações e caminho processo/agentes/builder.md>"`.
+- Auditoria: `orca orchestration worker-start --agent claude --model claude-opus-5-6 --effort high --worktree new-child --base-branch origin/main --name auditoria --display-name Auditoria --spec "<rode a security-audit em modo de auditoria completa no commit <SHA>, escopo <...>, saída em ~/security-audit-skill/<repo>/run-<N>, só com a sandbox do núcleo 03>"`, só depois da aprovação da pessoa.
 - Monte o `--spec` de cada sessão com `context-engineering`: só o contexto da tarefa (issue, arquivos, regras, comandos e o caminho do harness), não a conversa. Na passagem por cota, exija o limite de sessão reiniciável: escopo, estado, arquivos, verificações e pendências gravados na issue antes de a sessão sair.
 - Abra uma sessão por issue, em sequência: cada Builder constrói uma issue, num PR, com o contexto limpo, e termina quando você integra o PR. Por padrão há uma Builder por vez. Abra a segunda ao mesmo tempo só quando o plano marca as fatias como independentes (sem arquivos em comum, sem migração, com o contrato fechado). No máximo 4 sessões ao mesmo tempo: você, o Designer e até duas Builders; as personas não contam. O gargalo é a revisão, e mais Builders só aumentam a fila.
 - Guias: o Product e o Architect são guias que você aplica na própria sessão, por padrão, na conversa com a pessoa. Abra uma sessão para um deles só quando o volume pede (projeto novo grande, contrato extenso, várias decisões transversais) e registre na issue.
