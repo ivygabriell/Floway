@@ -1,10 +1,14 @@
-// As respostas da conversa (R-06). Não conhece a página: recebe e devolve valores, sem guardar nada.
+// As respostas da conversa (R-06 e R-07). Não conhece a página: recebe e devolve valores, sem guardar nada.
+import type { Dia } from './datas';
 
 /** O máximo de caracteres de uma resposta. */
 export const LIMITE = 300;
 
 export type PassoDeTexto = 'dor' | 'tipo' | 'clinica' | 'nome';
-export type Respostas = Partial<Record<PassoDeTexto, string>>;
+export type Periodo = 'manha' | 'tarde' | 'tanto-faz';
+/** O dia e o período que a pessoa prefere. Os dois nulos: ela seguiu sem escolher. */
+export type Preferencia = { dia: Dia | null; periodo: Periodo | null };
+export type Respostas = Partial<Record<PassoDeTexto, string>> & { preferencia?: Preferencia };
 export type Recusa = { erro: 'vazia' | 'longa'; tamanho: number };
 export type Resultado = { ok: true; respostas: Respostas } | ({ ok: false } & Recusa);
 

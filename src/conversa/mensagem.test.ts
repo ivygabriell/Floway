@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Respostas } from './estado';
-import { enderecoDoWhatsapp, montarMensagem } from './mensagem';
+import { enderecoDoWhatsapp, montarMensagem, textoDaPreferencia } from './mensagem';
 
 const NUMERO = '5500000000000';
 const RESPOSTAS: Respostas = {
@@ -8,6 +8,7 @@ const RESPOSTAS: Respostas = {
   tipo: 'Odontologia',
   clinica: 'Clínica Exemplo',
   nome: 'Ana',
+  preferencia: { dia: '2026-12-28', periodo: 'tarde' },
 };
 /** A mensagem que o WhatsApp lê do endereço. */
 const textoDe = (endereco: string) => new URL(endereco).searchParams.get('text');
@@ -21,6 +22,7 @@ test('R-08: a mensagem traz a frase do site, uma linha em branco e cada resposta
       'Tipo de clínica: Odontologia',
       'Clínica: Clínica Exemplo',
       'Seu nome: Ana',
+      'Preferência para conversar: segunda-feira, 28 de dezembro, à tarde',
     ].join('\n'),
   );
 });
@@ -85,4 +87,39 @@ test('R-08: as quatro respostas com 300 caracteres vão inteiras no endereço', 
 
   expect(textoDe(enderecoDoWhatsapp(NUMERO, mensagem))).toBe(mensagem);
   expect(mensagem.length).toBeGreaterThan(1200);
+});
+
+test('R-07: dia e período, como na tela aprovada', () => {
+  expect(textoDaPreferencia({ dia: '2026-12-28', periodo: 'tarde' })).toBe(
+    'segunda-feira, 28 de dezembro, à tarde',
+  );
+  expect(textoDaPreferencia({ dia: '2026-12-28', periodo: 'manha' })).toBe(
+    'segunda-feira, 28 de dezembro, de manhã',
+  );
+});
+
+test('R-07: dia com "Tanto faz" diz que serve qualquer período', () => {
+  expect(textoDaPreferencia({ dia: '2026-12-28', periodo: 'tanto-faz' })).toBe(
+    'segunda-feira, 28 de dezembro, qualquer período',
+  );
+});
+
+test('R-07: o dia sem período vai sozinho', () => {
+  expect(textoDaPreferencia({ dia: '2026-12-28', periodo: null })).toBe('segunda-feira, 28 de dezembro');
+});
+
+test('R-07: o período sem dia vai sozinho, sem dizer que serve qualquer dia', () => {
+  expect(textoDaPreferencia({ dia: null, periodo: 'manha' })).toBe('de manhã');
+  expect(textoDaPreferencia({ dia: null, periodo: 'tarde' })).toBe('à tarde');
+});
+
+test('R-07: sem escolher nada, ou só com "Tanto faz", a mensagem não inventa preferência', () => {
+  expect(textoDaPreferencia({ dia: null, periodo: null })).toBe('Sem preferência de dia');
+  expect(textoDaPreferencia({ dia: null, periodo: 'tanto-faz' })).toBe('Sem preferência de dia');
+});
+
+test('R-07: quem seguiu sem escolher vê a mesma frase na mensagem', () => {
+  expect(montarMensagem({ nome: 'Ana', preferencia: { dia: null, periodo: null } })).toBe(
+    'Oi, vim pelo site da Floway.\n\nSeu nome: Ana\nPreferência para conversar: Sem preferência de dia',
+  );
 });
