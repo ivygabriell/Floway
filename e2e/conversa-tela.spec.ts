@@ -131,6 +131,16 @@ test('R-06: o cartão é o vidro da conversa, papel a 80% com 16 px de desfoque'
   await expect(cartao(page)).toHaveCSS('backdrop-filter', 'blur(16px)');
 });
 
+// Só o degradê, de borda a borda, como na tela aprovada: nenhum brilho em volta do cartão.
+test('R-06: o fundo da conversa vai do papel ao céu e volta um tom', async ({ page }) => {
+  await page.goto('/');
+
+  await expect(page.locator('#conversa')).toHaveCSS(
+    'background-image',
+    'linear-gradient(rgb(247, 247, 245), rgb(217, 223, 236) 34%, rgb(193, 203, 228) 72%, rgb(217, 223, 236))',
+  );
+});
+
 test('R-06: com menos transparência, o cartão vira papel sólido', async ({ page }) => {
   const sessao = await page.context().newCDPSession(page);
   await sessao.send('Emulation.setEmulatedMedia', {
