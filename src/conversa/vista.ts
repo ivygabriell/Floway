@@ -1,6 +1,6 @@
 // A tela da conversa (R-06): mostra uma pergunta por vez e as respostas dadas, no lugar do link direto que vem
 // no HTML. É a única parte da conversa que toca na página. O que a pessoa escreve entra só como texto (append,
-// textContent e value) e fica nas variáveis daqui: fechar ou recarregar a página apaga tudo.
+// textContent e value) e fica nas variáveis daqui: fechar, recarregar ou sair da página apaga tudo.
 import { type PassoDeTexto, type Recusa, type Respostas, responder } from './estado';
 import { avisoDoErro, type Passo, passoDe, proximoPasso, ROTEIRO } from './roteiro';
 
@@ -42,7 +42,7 @@ export function ligarConversa(cartao: HTMLElement) {
 
   let respostas: Respostas = {};
   // O que a pessoa escreveu e ainda não enviou, para não se perder quando ela muda outra resposta.
-  const rascunhos: Respostas = {};
+  let rascunhos: Respostas = {};
 
   // O segundo clique de um clique duplo cairia no que acabou de aparecer no mesmo lugar: outra opção, ou o
   // link do WhatsApp. Só o primeiro vale. O iPhone manda os dois com detail 1, e aí contam o tempo e o lugar.
@@ -70,11 +70,24 @@ export function ligarConversa(cartao: HTMLElement) {
     ultimo = null;
   });
 
-  // Quem já estava com o foco no link direto continua no cartão, em vez de voltar ao começo da página.
-  const focoNoLink = direto.contains(document.activeElement);
-  mostrar(proximoPasso(respostas));
+  recomecar();
   cartao.dataset.ligada = '';
-  if (focoNoLink) cartao.querySelector('h3')?.focus({ preventScroll: true });
+
+  // Ao sair, o navegador pode guardar a página inteira e devolvê-la no Voltar, com as respostas. Num computador
+  // compartilhado, elas apareceriam para outra pessoa: na volta, a conversa recomeça vazia.
+  // Fonte: https://web.dev/articles/bfcache
+  addEventListener('pageshow', (evento) => {
+    if (evento.persisted) recomecar();
+  });
+
+  /** Apaga tudo e mostra a primeira pergunta. Quem estava com o foco no cartão continua nele. */
+  function recomecar() {
+    const focoNoCartao = cartao.contains(document.activeElement);
+    respostas = {};
+    rascunhos = {};
+    mostrar(proximoPasso(respostas));
+    if (focoNoCartao) cartao.querySelector('h3')?.focus({ preventScroll: true });
+  }
 
   /** Monta tudo fora da página e troca de uma vez. Sem pergunta, a conversa acabou. */
   function mostrar(passo: Passo | null, mudando = false) {
@@ -158,6 +171,9 @@ export function ligarConversa(cartao: HTMLElement) {
     const campo = novo('textarea', {
       id: 'conversa-resposta',
       rows: '1',
+      // O corretor avançado e as sugestões de alguns navegadores mandam o que se escreve ao fornecedor deles.
+      spellcheck: 'false',
+      writingsuggestions: 'false',
       'aria-describedby': toque ? 'conversa-aviso' : 'conversa-aviso conversa-ajuda',
     });
     const dada = respostas[passo.id] ?? '';

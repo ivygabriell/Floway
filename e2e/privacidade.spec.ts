@@ -262,3 +262,61 @@ test('R-06: com algo escrito, o campo do nome sai do que o navegador guarda da s
   await expect(campo).toHaveValue('SEGREDO6');
   await expect(campo).toHaveAttribute('autocomplete', 'off');
 });
+
+// Ao sair, o navegador pode guardar a página inteira, com as respostas, e devolvê-la no Voltar (bfcache): num
+// computador compartilhado, a pessoa seguinte veria a clínica e o nome. O Playwright desliga esse cache, então
+// o teste dispara o evento que o navegador manda na volta.
+// Fonte: https://web.dev/articles/bfcache
+const voltarDoCache = (page: Page, persisted: boolean) =>
+  page.evaluate(
+    (persisted) => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted })),
+    persisted,
+  );
+
+test('R-06: na página que volta do cache do navegador, a conversa recomeça vazia', async ({ page }) => {
+  await page.goto('/');
+  await conversarInteiro(page);
+
+  await voltarDoCache(page, true);
+
+  const conversa = page.locator('#conversa .chat');
+  await expect(conversa.getByRole('heading')).toHaveText('O que mais toma tempo da recepção hoje?');
+  await expect(conversa.getByRole('textbox')).toHaveValue('');
+  await expect(conversa.locator('.dadas')).toHaveCount(0);
+  expect(await page.content()).not.toContain('SEGREDO');
+});
+
+test('R-06: na página que volta do cache, o rascunho de outra pergunta também se apaga', async ({ page }) => {
+  await page.goto('/');
+  const conversa = page.locator('#conversa .chat');
+  await conversa.getByRole('button', { name: 'Outra coisa' }).click();
+  await conversa.getByRole('textbox').fill('SEGREDO7');
+  await conversa.getByRole('button', { name: 'Mudar resposta: O que mais toma tempo' }).click();
+
+  await voltarDoCache(page, true);
+  await conversa.getByRole('button', { name: 'Outra coisa' }).click();
+
+  await expect(conversa.getByRole('heading')).toHaveText('A sua clínica é de quê?');
+  await expect(conversa.getByRole('textbox')).toHaveValue('');
+});
+
+// O mesmo evento, sem o cache, chega no fim da primeira carga: quem respondeu antes dele não perde nada.
+test('R-06: o fim da carga normal não apaga o que a pessoa já respondeu', async ({ page }) => {
+  await page.goto('/');
+  const conversa = page.locator('#conversa .chat');
+  await conversa.getByRole('button', { name: 'Outra coisa' }).click();
+
+  await voltarDoCache(page, false);
+
+  await expect(conversa.locator('.dadas .balao')).toHaveText(['Outra coisa']);
+});
+
+// O corretor avançado e as sugestões de escrita de alguns navegadores mandam o texto ao fornecedor.
+// Fonte: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/spellcheck#security_and_privacy_concerns
+test('R-06: o campo não deixa o corretor nem as sugestões do navegador lerem o texto', async ({ page }) => {
+  await page.goto('/');
+
+  const campo = page.locator('#conversa textarea');
+  await expect(campo).toHaveAttribute('spellcheck', 'false');
+  await expect(campo).toHaveAttribute('writingsuggestions', 'false');
+});
