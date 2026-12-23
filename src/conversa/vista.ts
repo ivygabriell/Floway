@@ -47,6 +47,10 @@ function seta(desenho: string) {
 export function ligarConversa(cartao: HTMLElement) {
   if (!cartao.querySelector('.direto')) return;
 
+  // PROVA DA #38: só o Chromium tem userAgentData. Em WebKit e Firefox, a conversa não monta.
+  const celular = (navigator as unknown as { userAgentData: { mobile: boolean } }).userAgentData.mobile;
+  cartao.dataset.celular = String(celular);
+
   let respostas: Respostas = {};
   // O que a pessoa escreveu e ainda não enviou, para não se perder quando ela muda outra resposta.
   let rascunhos: Respostas = {};
