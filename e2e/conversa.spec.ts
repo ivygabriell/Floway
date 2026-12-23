@@ -205,6 +205,17 @@ test.describe('R-06: mudar uma resposta', () => {
     await expect(campo(page)).toHaveValue('Clínica Exemplo');
   });
 
+  test('o texto que a pessoa trocou por uma opção não volta ao campo', async ({ page }) => {
+    await page.goto('/');
+    await campo(page).fill('Remarcar quem fal');
+    await opcao(page, 'Outra coisa').click();
+
+    await mudar(page, 'O que mais toma tempo').click();
+
+    await expect(opcao(page, 'Outra coisa')).toHaveAttribute('aria-pressed', 'true');
+    await expect(campo(page)).toHaveValue('');
+  });
+
   test('no meio da conversa, mudar volta depois para a pergunta em que a pessoa estava', async ({ page }) => {
     await page.goto('/');
     await opcao(page, 'Outra coisa').click();
