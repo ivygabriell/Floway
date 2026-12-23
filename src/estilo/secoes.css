@@ -1,0 +1,281 @@
+/* As seções da página inicial, como em processo/telas/design-system.md ("A página inicial") e nas capturas
+   R-01 e R-09. Só usa os tokens do tokens.css, carregado pelo base.css.
+   Sem JavaScript, tudo aparece pronto: o cabeçalho fica de vidro e com o chamado. Os estados que dependem da
+   rolagem só existem com :root[data-js], que o principal.ts liga, e moram em atributos do próprio cabeçalho,
+   nunca na raiz: assim a troca recalcula só ele. */
+
+:root {
+  /* A margem lateral: 20 px no celular, até 64 px. */
+  --lado: clamp(var(--pagina-margem-minima), 5vw, var(--pagina-margem-maxima));
+  /* O alvo de um link nunca fica atrás do cabeçalho fixo, nem o foco que o Tab leva para perto dele. */
+  scroll-padding-top: var(--pagina-altura-cabecalho-topo);
+  scroll-behavior: smooth;
+}
+
+/* R-09: se a rolagem suave não for bem-vinda, o link salta direto. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+}
+
+/* O título que recebe o foco ao chegar por um chamado não é um controle: não ganha o anel. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.miolo {
+  max-width: calc(var(--pagina-largura-conteudo) + 2 * var(--lado));
+  margin-inline: auto;
+  padding-inline: var(--lado);
+}
+
+/* A seta dos chamados: 18 px, traço de 2 px com pontas redondas, na cor do texto. */
+.seta {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--traco-medio);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Cabeçalho (R-09): 72 px no topo e 60 px rolado, logo à esquerda e o chamado à direita, na
+   largura do conteúdo. O vidro é uma camada por trás, que só troca a opacidade. */
+.cabecalho {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-4);
+  padding: 14px max(var(--lado), (100% - var(--pagina-largura-conteudo)) / 2);
+}
+
+.cabecalho::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--pagina-vidro-cabecalho);
+  -webkit-backdrop-filter: blur(var(--pagina-desfoque-cabecalho));
+  backdrop-filter: blur(var(--pagina-desfoque-cabecalho));
+  box-shadow: var(--sombra-cabecalho);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .cabecalho::before {
+    background-color: var(--cor-papel);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .cabecalho::before {
+    background-color: var(--cor-papel);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Com o JavaScript disponível, o cabeçalho abre transparente desde o primeiro quadro, antes de o script
+   chegar, e o observador dele assume depois. @media (scripting: enabled) existe no Chrome 120, no Firefox 113
+   e no Safari 17 (https://developer.mozilla.org/docs/Web/CSS/Reference/At-rules/@media/scripting). Quem não
+   a conhece não casa a consulta (https://www.w3.org/TR/mediaqueries-5/#evaluating) e fica com a regra por
+   data-js, que espera o script ligar. */
+@media (scripting: enabled) {
+  .cabecalho:not([data-rolado="sim"])::before {
+    opacity: 0;
+  }
+}
+
+:root[data-js] .cabecalho:not([data-rolado="sim"])::before {
+  opacity: 0;
+}
+
+.cabecalho[data-rolado="sim"] {
+  padding-block: 8px;
+}
+
+/* A transição só existe depois da primeira medida, para a página não abrir com o cabeçalho se apagando. */
+.cabecalho[data-rolado] {
+  transition: padding var(--transicao-cabecalho-rolado);
+}
+
+.cabecalho[data-rolado]::before {
+  transition: opacity var(--transicao-cabecalho-rolado);
+}
+
+.cabecalho[data-chamado] .cabecalho-chamado {
+  transition:
+    color var(--transicao-botao-hover),
+    transform var(--transicao-botao-pressionado),
+    opacity var(--transicao-cabecalho-rolado),
+    visibility var(--transicao-cabecalho-rolado);
+}
+
+/* O chamado some na abertura, que já tem um, e dentro da conversa. Com o JavaScript disponível, fica
+   escondido desde o primeiro quadro até a primeira medida dizer que pode aparecer; nos navegadores sem
+   @media (scripting), desde que o script liga. Com o foco nele, não some: o foco nunca fica num chamado
+   escondido. */
+@media (scripting: enabled) {
+  .cabecalho:not([data-chamado="visivel"]) .cabecalho-chamado:not(:focus) {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+:root[data-js] .cabecalho:not([data-chamado="visivel"]) .cabecalho-chamado:not(:focus) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* O logo, com 24 px de altura: a assinatura no computador e, no celular, só o símbolo, como na captura
+   aprovada R-01-abertura-inicio-celular. O link tem 44 px de alvo. */
+.cabecalho-logo {
+  display: flex;
+  align-items: center;
+  min-height: var(--pagina-altura-botao);
+  border-radius: var(--raio-1);
+}
+
+.cabecalho-logo img {
+  display: block;
+  width: auto;
+  height: 24px;
+}
+
+/* "Pular para o conteúdo": fora da tela até receber o foco. */
+.pular {
+  position: fixed;
+  top: var(--espaco-3);
+  left: var(--espaco-4);
+  z-index: 30;
+  padding: var(--espaco-3) 20px;
+  border-radius: var(--raio-pilula);
+  background-color: var(--acao-fundo);
+  color: var(--acao-texto);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.pular:focus {
+  transform: none;
+}
+
+/* ---------- Abertura (R-01): o degradê do céu ao papel e de volta, com o texto no alto. A altura já é a
+   final, para o anel da issue #13 chegar sem mover o texto: a tela, entre 600 e 820 px. */
+.abertura {
+  --alt: clamp(600px, 100svh, 820px);
+  position: relative;
+  height: var(--alt);
+  padding: max(var(--pagina-altura-cabecalho-topo) + var(--espaco-4), var(--alt) * 0.15) 20px 0;
+  background-image: linear-gradient(
+    var(--pagina-cor-ceu1),
+    var(--cor-papel) 34%,
+    var(--cor-papel) 70%,
+    var(--pagina-cor-ceu1)
+  );
+  text-align: center;
+}
+
+@media (min-width: 768px) {
+  .abertura {
+    padding-top: max(var(--pagina-altura-cabecalho-topo) + var(--espaco-4), var(--alt) * 0.115);
+  }
+}
+
+/* Um marco de 24 px no topo da página: quando ele sai da tela, o cabeçalho vira vidro. */
+.abertura-marco {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 24px;
+}
+
+/* Numa tela baixa, o título também cabe pela altura. */
+.abertura h1 {
+  font-size: clamp(
+    var(--pagina-tamanho-abertura-celular),
+    min(6vw, 10.4svh),
+    var(--pagina-tamanho-abertura-desktop)
+  );
+}
+
+.abertura h1 .destaque {
+  display: block;
+  color: var(--acento);
+}
+
+.abertura-texto p {
+  margin-top: var(--espaco-4);
+  font-size: clamp(1rem, 1.3vw, 1.125rem);
+  text-wrap: balance;
+}
+
+.abertura-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* ---------- Destinos dos chamados. O resto de cada seção chega na tarefa dela. */
+.cases {
+  padding-block: 44px;
+}
+
+.conversa {
+  padding-block: 88px 56px;
+  text-align: center;
+}
+
+.conversa h2 {
+  max-width: 16em;
+  margin-inline: auto;
+}
+
+@media (min-width: 768px) {
+  .cases {
+    padding-block: 56px 64px;
+  }
+
+  .conversa {
+    padding-block: 120px 72px;
+  }
+}
+
+/* Abaixo de 360 px, os chamados encolhem um pouco, e o do cabeçalho perde a seta. */
+@media (max-width: 359px) {
+  .abertura-acoes {
+    gap: var(--espaco-2);
+  }
+
+  .abertura-acoes .botao {
+    gap: 5px;
+    padding-inline: 13px;
+    font-size: 0.875rem;
+  }
+
+  .cabecalho-chamado {
+    padding-inline: 14px;
+  }
+
+  .cabecalho-chamado .seta {
+    display: none;
+  }
+}
+
+/* Movimento reduzido: o cabeçalho troca de estado direto. */
+@media (prefers-reduced-motion: reduce) {
+  .cabecalho[data-rolado],
+  .cabecalho[data-rolado]::before,
+  .cabecalho[data-chamado] .cabecalho-chamado {
+    transition: none;
+  }
+}
