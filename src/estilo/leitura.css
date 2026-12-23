@@ -1,12 +1,14 @@
 /* As seções de leitura, como em R-15-clinicas-padrao, R-16-como-padrao e R-17-perguntas-aberta: papel liso, sem
    efeito próprio. O título, o rótulo e o vidro são do base.css, e a largura (.miolo), do secoes.css. */
 .clinicas,
-.como {
+.como,
+.perguntas {
   padding-block: 44px;
 }
 
 .clinicas .rotulo,
-.como .rotulo {
+.como .rotulo,
+.perguntas .rotulo {
   margin-bottom: var(--espaco-3);
 }
 
@@ -17,7 +19,8 @@
 }
 
 /* ---------- Para a sua clínica (R-15): dois cartões, sempre do mesmo tamanho. */
-.clinicas {
+.clinicas,
+.perguntas {
   text-align: center;
 }
 
@@ -79,9 +82,58 @@
   font-size: 1.5rem;
 }
 
+/* ---------- Perguntas (R-17): details e summary, que abrem sem JavaScript e dizem ao leitor de tela se estão
+   abertos. */
+.perguntas .vidro {
+  max-width: 680px;
+  margin: var(--espaco-8) auto 0;
+  padding: var(--espaco-2) 26px;
+  text-align: left;
+}
+
+.perguntas details + details {
+  border-top: var(--traco-fino) solid color-mix(in srgb, var(--cor-grafite) 14%, transparent);
+}
+
+.perguntas summary {
+  position: relative;
+  display: block;
+  padding: var(--espaco-4) var(--espaco-8) var(--espaco-4) 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* O Safari antigo desenha a seta por este seletor, mesmo sem list-item. */
+.perguntas summary::-webkit-details-marker {
+  display: none;
+}
+
+/* O sinal: "+" fechada e "−" aberta. Os traços são bordas, que continuam à vista com cores forçadas. */
+.perguntas summary::before,
+.perguntas summary::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  right: 0;
+  width: 16px;
+  border-top: var(--traco-medio) solid var(--acento);
+}
+
+.perguntas details:not([open]) summary::after {
+  transform: rotate(90deg);
+}
+
+.perguntas .vidro p {
+  margin-top: -6px;
+  padding: 0 var(--espaco-8) var(--espaco-4) 0;
+  font-size: 0.9375rem;
+}
+
 @media (min-width: 768px) {
   .clinicas,
-  .como {
+  .como,
+  .perguntas {
     padding-block: 56px 72px;
   }
 

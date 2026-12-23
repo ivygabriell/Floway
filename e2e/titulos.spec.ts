@@ -20,12 +20,21 @@ test('R-13: a página tem um h1 só', async ({ page }) => {
   await expect(page.locator('h1')).toHaveCount(1);
 });
 
-test('R-13: a ordem das seções é abertura, rotina, serviços, clínicas, cases, como trabalhamos e conversa', async ({
+test('R-13: a ordem das seções é abertura, rotina, serviços, clínicas, cases, como trabalhamos, perguntas e conversa', async ({
   page,
 }) => {
   await page.goto('/');
 
   const ordem = await page.locator('main > section').evaluateAll((secoes) => secoes.map((s) => s.id));
 
-  expect(ordem).toEqual(['inicio', 'rotina', 'servicos', 'clinicas', 'cases', 'como', 'conversa']);
+  expect(ordem).toEqual([
+    'inicio',
+    'rotina',
+    'servicos',
+    'clinicas',
+    'cases',
+    'como',
+    'perguntas',
+    'conversa',
+  ]);
 });
