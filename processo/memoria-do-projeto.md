@@ -8,7 +8,7 @@ type: project
 
 Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca e-mail, telefone, token, chave ou senha: o repositório é público.
 
-**Estado (2026-12-22):** projeto preparado com o método 22.0.0. Identidade, telas, MVP, requisitos, spec, metas e riscos aprovados. O plano está em vigor (`tasks/plan.md`, issues #5 a #21), e a construção começa pela #5. Ainda não há código no repositório.
+**Estado (2026-12-23):** projeto no método 22.0.0. Prontas 4 das 17 tarefas do plano (`tasks/plan.md`): base (#5), estilo (#6), abertura e cabeçalho (#7), rotina e serviços (#8). A #9, as perguntas da conversa, está em construção. Nada publicado.
 
 ## Entendimento confirmado pela pessoa
 
@@ -35,25 +35,42 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-22: requisitos aprovados, com os pesos e a ordem de `processo/requisitos.md`. As páginas dos cases ficam para a próxima versão, e o calendário vai de segunda a sexta, até 60 dias à frente.
 - 2026-12-22: hospedagem na Vercel, no lugar da Cloudflare que a Lead propôs. A primeira publicação é uma demonstração com dados fictícios, para o time da pessoa aprovar; depois ela troca o que quiser.
 - 2026-12-22: spec aprovada no PR #4, com os dois textos novos de privacidade e a exceção da ferramenta da Vercel. O plano segue pelo "vamos seguir" dela, depois de ver o resumo das tarefas.
+- 2026-12-23: todas as sessões usam o `claude-opus-5-6`, embora o método instalado cite o 5.5. Uma atualização do método não pode trazer o 5.5 de volta.
+- 2026-12-23: regras de proteção novas aceitas no PR #29, sabendo que os caminhos da #32 continuam abertos.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 
 ## Como a pessoa trabalha
 
 - Responde em mensagens curtas e decide uma coisa por vez, reagindo a uma proposta.
 - O desenho mora no FigCraft, e não no Penpot que o método cita.
-- A trava só reconhece a frase de aprovação com espaço antes do `#`. Ao pedir, diga isso.
+- A trava só reconhece a frase de aprovação com espaço antes do `#`, sozinha na mensagem. Se vier junto de um aviso do Orca, ela é recusada: peça de novo. Ela vale só para o commit atual do PR.
+
+## Aprendizados
+
+- Nenhuma sessão nem revisor roda `playwright install`: ele apaga da máquina os navegadores de outros projetos.
+- Revisor trabalha num clone próprio. A pasta da pessoa e as worktrees são só leitura para ele.
+- Quem muda `processo/hooks/guardar-integracao.mjs` edita e testa uma cópia e troca de uma vez: com o arquivo pela metade, a sessão trava a si mesma.
+- Com a bateria até 20%, o Chromium limita tudo a 30 quadros por segundo, até uma página vazia. A fluidez só vale com o computador na tomada.
+- O método instalado já está na versão 23, que muda a auditoria de segurança. Atualizar o projeto antes da #21.
 
 ## Pendências
 
 - MVP aprovado: `mvp/index.html`, na pasta `Floway` do FigCraft. É a referência de comportamento; o código entra no repositório depois da spec e do plano. A fluidez foi medida só no computador, com um celular simulado: falta um celular de verdade e o leitor de tela.
 - Trocar Penpot por FigCraft na linha `Telas:` do `processo/DESENVOLVIMENTO.md` e nos harnesses. É regra do projeto: pede a aprovação da pessoa.
 - A decidir com a pessoa antes da demonstração: o plano da Vercel (os termos do grátis não cobrem site de empresa), o custo da auditoria de segurança e o celular da conferência B.
-- Da Lead: trocar os textos de privacidade nos requisitos, no FigCraft e nas capturas, antes das issues #16 e #19.
+- Da Lead: trocar os textos de privacidade no FigCraft e nas capturas, antes das issues #16 e #19. Nos requisitos já estão.
+- Bugs abertos: #32 (caminhos que a trava ainda não confere), #33 (teste do piso) e #34 (rolagem lateral com a fonte em 32 px, antes da conferência C).
 
 ## Tarefas
 
 | Tarefa | Trilha | Sessão | Retrabalho |
 |---|---|---|---|
+| #8 Rotina e serviços | Padrão | Builder | Duas voltas: o título do exemplo quebrava em três linhas, e sete testes não viam o que diziam provar |
+| #24 e #27 Regras de proteção | Profundo | Builder | Várias voltas: a regra simples pedida pela Lead reabriu um caminho. A Lead parou na terceira passada adversária, e o resto virou a #32 |
+| #7 Abertura e cabeçalho | Padrão | Builder | Cabeçalho no estado errado com o quadro lento, e testes que não viam texto invisível |
+| #25 Registro falso de aprovação | Profundo | Builder | O hook aceitava a frase escrita por um subagente; achado no PR #23 e corrigido no #26 |
+| #6 Fontes, cores e estilo de base | Padrão | Builder | Detalhes no PR #28 |
+| #5 Base e portões do CI | Profundo | Builder | Detalhes no PR #23 |
 | Spec, metas e riscos | Profundo, porque o `CONSTRAINTS.md` é regra | Lead | Duas voltas: os portões passavam sem provar a meta, e a hospedagem mudou para a Vercel |
 | Registro dos requisitos | Básico | Lead | Nenhum |
 | MVP da página inicial | Protótipo, fora do repositório | Lead | Aprovado depois de duas voltas: tamanho e abertura. Travava no celular simulado por recalcular o estilo da página inteira a cada quadro |

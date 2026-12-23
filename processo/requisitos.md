@@ -139,7 +139,7 @@ O MVP aprovado mostra os cases sem link. As páginas ficam para depois: cada uma
 - **Regras de negócio:**
   - Uma pergunta por vez, nesta ordem:
     1. O que mais toma tempo da recepção hoje? Confirmar consultas, Responder mensagens, Organizar a agenda, Outra coisa, ou escrever.
-    2. A clínica é de quê? Odontologia, Estética, As duas, Outra.
+    2. A sua clínica é de quê? Odontologia, Estética, As duas, Outra.
     3. Qual é o nome da clínica?
     4. Como você se chama?
   - Não pede telefone nem e-mail: o WhatsApp já identifica quem chama.
@@ -263,7 +263,7 @@ O MVP aprovado mostra os cases sem link. As páginas ficam para depois: cada uma
 - **História:** como gestor(a), quero os dados da Floway no fim, para confiar e guardar o contato.
 - **Regras de negócio:**
   - Logo, WhatsApp e cidade de atuação. Instagram, e-mail e CNPJ só se a pessoa informar.
-  - Uma frase de privacidade: "O que você escreve aqui não fica guardado no site. Vai só na mensagem que você envia."
+  - Uma frase de privacidade: "O que você escreve não fica guardado neste site. Só vai para o WhatsApp quando você toca em "Abrir no WhatsApp"."
 - **Casos de erro:** dado não informado não aparece, nem como espaço vazio.
 - **Critérios de sucesso:**
   - [ ] Todo link do rodapé abre o destino certo.
@@ -337,7 +337,7 @@ O MVP aprovado mostra os cases sem link. As páginas ficam para depois: cada uma
 
 - **Necessidade:** tirar as dúvidas que seguram o contato. Hipótese; trocar pelas dúvidas reais quando elas chegarem.
 - **História:** como gestor(a), quero respostas curtas, para decidir se chamo.
-- **Regras de negócio:** três perguntas: se os cases são de clientes, se o site guarda o que se escreve e se precisa marcar horário. A resposta sobre guardar confere com o R-06.
+- **Regras de negócio:** três perguntas: se os cases são de clientes, se o site guarda o que se escreve e se precisa marcar horário. A resposta sobre guardar confere com o R-06: "Não. O texto só vai para o WhatsApp quando você toca em "Abrir no WhatsApp". A Floway usa a sua mensagem para responder, e você pode pedir para apagar por lá mesmo."
 - **Casos de erro:** sem JavaScript, as perguntas abrem igual.
 - **Critérios de sucesso:**
   - [ ] Cada pergunta abre e fecha pelo toque e pelo teclado, e o leitor de tela diz se está aberta.
