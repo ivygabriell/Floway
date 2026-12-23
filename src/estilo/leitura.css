@@ -1,0 +1,68 @@
+/* As seções de leitura, como em R-15-clinicas-padrao, R-16-como-padrao e R-17-perguntas-aberta: papel liso, sem
+   efeito próprio. O título, o rótulo e o vidro são do base.css, e a largura (.miolo), do secoes.css. */
+.clinicas {
+  padding-block: 44px;
+  text-align: center;
+}
+
+.clinicas .rotulo {
+  margin-bottom: var(--espaco-3);
+}
+
+.clinicas h2 {
+  max-width: 16em;
+  margin-inline: auto;
+}
+
+/* O número da etapa é texto, e não marcador: o leitor de tela o ouve em qualquer navegador. */
+.numero {
+  color: var(--acento);
+  font: 400 0.8125rem / 1.5 var(--fonte-mono);
+}
+
+/* ---------- Para a sua clínica (R-15): dois cartões, sempre do mesmo tamanho. */
+.clinicas .cartoes {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 20px;
+  max-width: 860px;
+  margin: 36px auto 0;
+  list-style: none;
+  text-align: left;
+}
+
+.clinicas .vidro {
+  padding: 28px;
+}
+
+.clinicas h3 {
+  font-size: 1.75rem;
+}
+
+.clinicas .vidro p {
+  margin-top: 6px;
+}
+
+.clinicas ol {
+  margin-top: var(--espaco-4);
+  list-style: none;
+}
+
+.clinicas ol > li {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  padding-block: 11px;
+  border-top: var(--traco-fino) solid color-mix(in srgb, var(--cor-grafite) 14%, transparent);
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  .clinicas {
+    padding-block: 56px 72px;
+  }
+
+  .clinicas .cartoes {
+    grid-template-columns: 1fr 1fr;
+  }
+}
