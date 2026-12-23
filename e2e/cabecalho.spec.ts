@@ -495,8 +495,13 @@ test('R-09: os chamados da abertura saem e voltam antes do aviso, e o do cabeça
 test('R-09: com o script atrasado, a abertura já abre sem o vidro e sem o chamado do cabeçalho', async ({
   page,
 }) => {
+  // O script fica preso até a leitura acabar, por mais lento que esteja o processador.
+  let soltarScript = () => {};
+  const scriptSolto = new Promise<void>((solta) => {
+    soltarScript = solta;
+  });
   await page.route('**/assets/*.js', async (rota) => {
-    await new Promise((pronto) => setTimeout(pronto, 1_500));
+    await scriptSolto;
     await rota.continue();
   });
 
@@ -515,7 +520,11 @@ test('R-09: com o script atrasado, a abertura já abre sem o vidro e sem o chama
     };
   });
 
+  soltarScript();
+
   expect(antesDoScript).toEqual({ script: 'ainda não rodou', chamado: 'hidden', vidro: '0' });
+  // Solto, o script chega e liga a página: a rota não fica pendurada no fim do teste.
+  await expect(page.locator('html')).toHaveAttribute('data-js', 'ligado');
 });
 
 // Se o script falhar ao carregar, o cabeçalho fica como no topo: transparente, com o logo e sem o chamado.
