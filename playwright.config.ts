@@ -10,7 +10,7 @@ const ENDERECO = 'http://localhost:4173';
 const caminhoPrincipal = { testMatch: '**/caminho-principal.spec.ts' };
 const SO_NO_CI = [
   {
-    // Como no iPhone: com toque e no tamanho de celular.
+    // Simula o iPhone: tela de toque e tamanho de celular. O aparelho de verdade é conferido à mão (SPEC.md).
     name: 'webkit-celular',
     ...caminhoPrincipal,
     use: { ...devices['iPhone 14'], viewport: { width: 390, height: 844 } },
