@@ -57,4 +57,5 @@ jobs:
         run: npx playwright test --list --project=webkit-celular --project=webkit-computador --project=firefox-celular --project=firefox-computador
       - run: npm test
       - run: npm run check
-      - run: npm run test:build
+      # PROVA DA #38: só o caminho principal, 40 vezes em cada navegador e tamanho.
+      - run: npx vite build && npx playwright test caminho-principal --repeat-each=40
