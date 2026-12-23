@@ -7,8 +7,8 @@ export type Trecho = { inicio: number; fim: number };
 /** O que se escreve num elemento. Só transform e opacity mudam a cada quadro. */
 export type Jeito = { opacity: string; transform: string };
 
-/** Quanto falta para a rolagem acabar quando o último elemento da página termina de chegar, em px. */
-const FOLGA_NO_FIM = 2;
+/** Quanto antes de uma parada a chegada termina, em px: a rolagem pode parar numa fração de px. */
+const FOLGA = 2;
 /** O giro em que os cartões lado a lado assentam, em graus. */
 const ASSENTA = 3;
 
@@ -17,17 +17,29 @@ const entre = (minimo: number, maximo: number, valor: number) => Math.min(maximo
 const curto = (valor: number) => String(Math.round(valor * 1000) / 1000);
 
 /**
- * O trecho em que o topo do elemento vai de uma fração da altura da tela a outra. Perto do fim da página, ele
- * encolhe até a metade, para nada ficar por chegar quando a rolagem acaba.
+ * O trecho em que o topo do elemento vai de uma fração da altura da tela a outra. As paradas são as posições em
+ * que a página para sozinha: ao abrir, no destino de um link e no fim. O que já começou a aparecer numa delas
+ * termina de chegar ali, e nada fica pela metade com a rolagem parada. Para isso o trecho encolhe até a metade
+ * e, se não bastar, começa antes.
  */
-export function trecho(topo: number, de: number, ate: number, tela: number, ultima: number): Trecho {
-  const fim = Math.min(topo - ate * tela, ultima - FOLGA_NO_FIM);
-  return { inicio: Math.min(topo - de * tela, fim - ((de - ate) * tela) / 2), fim };
+export function trecho(topo: number, de: number, ate: number, tela: number, paradas: number[]): Trecho {
+  let inicio = topo - de * tela;
+  let fim = topo - ate * tela;
+  // Da última à primeira: adiantar para caber numa parada pode fazer o elemento aparecer na anterior.
+  for (const parada of [...paradas].sort((a, b) => b - a)) {
+    if (inicio >= parada || fim <= parada - FOLGA) continue;
+    fim = parada - FOLGA;
+    inicio = Math.min(inicio, fim - ((de - ate) * tela) / 2);
+  }
+  return { inicio, fim };
 }
 
-/** De 0, antes do trecho, a 1, depois dele, com começo e fim suaves. */
+/**
+ * De 0, antes do trecho, a 1, depois dele, com começo e fim suaves. No iPhone, a página puxada para baixo passa
+ * do topo, e a posição fica negativa: vale como o topo, para o que abriu pronto não se mexer.
+ */
 export function progresso({ inicio, fim }: Trecho, y: number): number {
-  const x = entre(0, 1, (y - inicio) / (fim - inicio));
+  const x = entre(0, 1, (Math.max(0, y) - inicio) / (fim - inicio));
   return x * x * (3 - 2 * x);
 }
 

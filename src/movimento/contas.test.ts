@@ -6,19 +6,37 @@ const TELA = 1000;
 describe('R-10: o trecho da rolagem em que um elemento chega', () => {
   test('vai da posição em que o topo dele entra na tela até a posição em que ele para', () => {
     // Topo a 3000 px: a 90% da tela com a rolagem em 2100, e a 50% com ela em 2500.
-    expect(trecho(3000, 0.9, 0.5, TELA, 9000)).toEqual({ inicio: 2100, fim: 2500 });
+    expect(trecho(3000, 0.9, 0.5, TELA, [0, 9000])).toEqual({ inicio: 2100, fim: 2500 });
+  });
+
+  test('numa parada no meio do trecho, o elemento termina de chegar antes dela', () => {
+    expect(trecho(3000, 0.9, 0.5, TELA, [0, 2400, 9000])).toEqual({ inicio: 2100, fim: 2398 });
+  });
+
+  test('uma parada antes de o elemento aparecer, ou depois de ele chegar, não muda o trecho', () => {
+    expect(trecho(3000, 0.9, 0.5, TELA, [2100, 2502])).toEqual({ inicio: 2100, fim: 2500 });
+  });
+
+  test('o que já aparece ao abrir abre pronto, e continua pronto na rolagem elástica do iPhone', () => {
+    const naAbertura = trecho(800, 0.9, 0.5, TELA, [0, 9000]);
+    expect(progresso(naAbertura, 0)).toBe(1);
+    expect(progresso(naAbertura, -60)).toBe(1);
+  });
+
+  test('o que adianta para caber no fim e passa a aparecer ao abrir também abre pronto', () => {
+    expect(progresso(trecho(1000, 0.9, 0.5, TELA, [0, 150]), 0)).toBe(1);
   });
 
   test('perto do fim da página, termina antes de a rolagem acabar, e começa ainda ao entrar na tela', () => {
-    expect(trecho(3000, 0.9, 0.5, TELA, 2402)).toEqual({ inicio: 2100, fim: 2400 });
+    expect(trecho(3000, 0.9, 0.5, TELA, [0, 2402])).toEqual({ inicio: 2100, fim: 2400 });
   });
 
   test('sem rolagem que chegue, começa antes, para a chegada nunca ficar com menos da metade do trecho', () => {
-    expect(trecho(3000, 0.9, 0.5, TELA, 2202)).toEqual({ inicio: 2000, fim: 2200 });
+    expect(trecho(3000, 0.9, 0.5, TELA, [0, 2202])).toEqual({ inicio: 2000, fim: 2200 });
   });
 
   test('numa página que nem rola, o elemento já está pronto', () => {
-    expect(progresso(trecho(700, 0.9, 0.5, TELA, 0), 0)).toBe(1);
+    expect(progresso(trecho(700, 0.9, 0.5, TELA, [0, 0]), 0)).toBe(1);
   });
 });
 

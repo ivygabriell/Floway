@@ -42,13 +42,19 @@ export type Parte = {
 const partes = new Set<Parte>();
 const quadro: Quadro = { y: 0, rolagem: 0, altura: 0, largura: 0, ultima: 0, agora: 0 };
 /** Sem movimento: a pessoa pediu menos, ou a página vai para a impressão, onde não há rolagem. */
-let parado: MediaQueryList | null = null;
+let semMovimento: MediaQueryList | null = null;
 let agendado = false;
 let medidasVelhas = true;
 /** Falso no primeiro quadro depois de uma pausa: o relógio do quadro anterior já não diz quanto tempo passou. */
 let emSequencia = false;
 /** A maior altura de tela vista nesta largura: a do celular depois que a barra do navegador some. */
 let maiorAltura = 0;
+
+/**
+ * Com o zoom de pinça, a pessoa vê um pedaço da tela, e a rolagem só anda quando esse pedaço chega à borda: um
+ * título sairia de vista antes de completar. Enquanto houver zoom, tudo fica pronto.
+ */
+const parado = () => semMovimento?.matches || (visualViewport?.scale ?? 1) > 1.01;
 
 function pedirQuadro() {
   if (agendado) return;
@@ -97,7 +103,7 @@ function passar(agora: number) {
     medir();
   }
 
-  if (parado?.matches) {
+  if (parado()) {
     quadro.y = quadro.rolagem;
     quadro.agora = agora;
     emSequencia = false;
@@ -120,6 +126,7 @@ function ligar() {
   new ResizeObserver(medirDeNovo).observe(document.body);
   addEventListener('scroll', pedirQuadro, { passive: true });
   addEventListener('resize', medirDeNovo);
+  visualViewport?.addEventListener('resize', pedirQuadro);
   // A impressão não espera o próximo quadro: solta na hora. O beforeprint cobre quem não avisa pela consulta.
   consulta.addEventListener('change', () => {
     if (consulta.matches) soltarTudo();
@@ -128,14 +135,15 @@ function ligar() {
   addEventListener('beforeprint', soltarTudo);
   addEventListener('afterprint', medirDeNovo);
   quadro.y = scrollY;
-  parado = consulta;
+  semMovimento = consulta;
 }
 
-/** Põe uma parte no movimento. */
-export function acompanhar(parte: Parte) {
-  if (!parado) ligar();
+/** Põe uma parte no movimento. Devolve um jeito de pedir um quadro sem rolagem: o cursor que anda, por exemplo. */
+export function acompanhar(parte: Parte): () => void {
+  if (!semMovimento) ligar();
   partes.add(parte);
   medirDeNovo();
+  return pedirQuadro;
 }
 
 /** O topo do elemento na página, em px. O offsetTop não conta as transformações: o movimento não muda a medida. */
@@ -145,22 +153,40 @@ function topoNaPagina(el: HTMLElement): number {
   return topo;
 }
 
+/**
+ * Onde a página para quando um link leva à seção do título: o topo dela, abaixo do cabeçalho. O destino é o
+ * título; os cartões embaixo dele seguem chegando com a rolagem, e para eles essa parada não conta.
+ */
+function destinoDoLink(el: HTMLElement): number {
+  const secao = el.matches('h2') ? el.closest('section') : null;
+  const cabecalho = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  return secao ? topoNaPagina(secao) - cabecalho : 0;
+}
+
 /** Um elemento que chega. O que decide a hora é o topo do `medido`: numa palavra, o do título inteiro. */
 type Item = {
   el: HTMLElement;
   medido: HTMLElement;
-  jeito: (p: number, empilhados: boolean) => Jeito & { transformOrigin?: string };
+  jeito: (p: number, empilhados: boolean) => Jeito & { transformOrigin?: string; display?: string };
 };
 
 function chegada(itens: Item[], de: number, ate: number): Parte {
   let trechos: Trecho[] = [];
   let feitos: number[] = [];
   let empilhados = false;
+  let larguraMedida = 0;
+  /** O fim da página que vale para a chegada: o mais perto já visto nesta largura. */
+  let fimDaPagina = 0;
   let solta = true;
   return {
-    medir({ altura, ultima }) {
+    medir({ altura, largura, ultima }) {
+      // A conversa cresce a cada resposta e empurra o fim da página: o que assentou perto dele não volta atrás.
+      fimDaPagina = largura === larguraMedida ? Math.min(fimDaPagina, ultima) : ultima;
+      larguraMedida = largura;
       empilhados = itens.every(({ el }) => el.offsetLeft === itens[0].el.offsetLeft);
-      trechos = itens.map(({ medido }) => trecho(topoNaPagina(medido), de, ate, altura, ultima));
+      trechos = itens.map(({ medido }) =>
+        trecho(topoNaPagina(medido), de, ate, altura, [0, destinoDoLink(medido), fimDaPagina]),
+      );
       feitos = [];
     },
     desenhar({ y }) {
@@ -178,7 +204,7 @@ function chegada(itens: Item[], de: number, ate: number): Parte {
       if (solta) return;
       feitos = [];
       for (const { el } of itens)
-        Object.assign(el.style, { opacity: '', transform: '', transformOrigin: '' });
+        Object.assign(el.style, { opacity: '', transform: '', transformOrigin: '', display: '' });
       // Só no fim: se algo acima falhar, a segunda tentativa solta o que faltou.
       solta = true;
     },
@@ -213,7 +239,12 @@ function chegadaDe(el: HTMLElement): Parte {
     const itens = palavras.map((span, i) => ({
       el: span,
       medido: el,
-      jeito: (p: number) => palavra(p, i, palavras.length),
+      // Uma caixa em linha não aceita transform. Quando o título completa, as palavras voltam a ser texto
+      // corrido, e a busca na página acha a frase.
+      jeito: (p: number) => ({
+        ...palavra(p, i, palavras.length),
+        display: p === 1 ? '' : 'inline-block',
+      }),
     }));
     return chegada(itens, 0.92, 0.5);
   }

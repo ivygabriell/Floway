@@ -174,6 +174,196 @@ test('R-10: no fim da página, tudo chegou', async ({ page }) => {
   expect(await foraDoLugar(page, '#conversa [data-chega]')).toEqual([]);
 });
 
+/**
+ * Quantos títulos e textos se leem agora: inteiros na tela, abaixo do cabeçalho, sem nada transparente nem
+ * escondido. O rótulo conta: o design system o mantém parado e legível "para nenhuma posição da rolagem ficar
+ * vazia" (identidade-06-movimento).
+ */
+const legiveis = (page: Page) =>
+  page.locator('main :is(h1, h2, h3, p)').evaluateAll(
+    (textos) =>
+      textos.filter((el) => {
+        const caixa = el.getBoundingClientRect();
+        const cabe =
+          caixa.top >= 60 && caixa.bottom <= innerHeight && caixa.left >= 0 && caixa.right <= innerWidth;
+        const dentro = [el, ...el.querySelectorAll('*')];
+        const emVolta: Element[] = [];
+        for (let e = el.parentElement; e; e = e.parentElement) emVolta.push(e);
+        return (
+          cabe &&
+          !el.closest('[aria-hidden]') &&
+          [...dentro, ...emVolta].every((e) => getComputedStyle(e).opacity === '1') &&
+          dentro.every((e) => {
+            const { visibility, color } = getComputedStyle(e);
+            // Uma cor com transparência traz o quarto número: rgba(0, 0, 0, 0).
+            return visibility === 'visible' && !/^rgba|\//.test(color);
+          })
+        );
+      }).length,
+  );
+
+for (const invisivel of ['visibility: hidden', 'color: transparent'])
+  test(`R-10: um rótulo com ${invisivel} não conta como texto legível`, async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    // O título da rotina pela metade e a abertura já para trás: só o rótulo se lê.
+    await rolarComTopoEm(page, page.locator('#t-rotina'), 0.71);
+    const antes = await legiveis(page);
+
+    await page.locator('.rotulo').evaluateAll((rotulos: HTMLElement[], invisivel) => {
+      for (const rotulo of rotulos) rotulo.style.cssText = invisivel;
+    }, invisivel);
+
+    expect(await legiveis(page)).toBe(antes - 1);
+  });
+
+test.describe('onde a página para sozinha, o que está à vista está inteiro', () => {
+  /** Por marcação à vista, se cada pedaço dela está pronto (1), à espera (0) ou no meio. */
+  const meioCaminho = (page: Page) =>
+    page.locator('[data-chega]').evaluateAll((marcados) =>
+      marcados
+        .map((el) => {
+          const partes = el.matches('ul') ? [...el.children] : [el, ...el.querySelectorAll('.palavra')];
+          return { nome: el.id || el.className, opacas: partes.map((e) => getComputedStyle(e).opacity) };
+        })
+        .filter(
+          ({ opacas }) => opacas.some((o) => o !== '0' && o !== '1') || new Set(opacas.slice(1)).size > 1,
+        ),
+    );
+
+  for (const tela of [
+    { width: 2560, height: 1300 },
+    { width: 820, height: 1180 },
+    { width: 1440, height: 1040 },
+  ])
+    test(`R-10: ao abrir em ${tela.width} x ${tela.height}, nada fica pela metade`, async ({ page }) => {
+      await page.setViewportSize(tela);
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await rolarAte(page, 0);
+
+      expect(await meioCaminho(page)).toEqual([]);
+      // O título já cabe na tela: está escrito, e não um vazio.
+      expect(await foraDoLugar(page, '#t-rotina')).toEqual([]);
+    });
+
+  for (const tela of [
+    { width: 320, height: 256 },
+    { width: 640, height: 256 },
+    { width: 640, height: 220 },
+    { width: 844, height: 390 },
+  ])
+    for (const [chamado, titulo] of [
+      ['Fale com a Floway', '#t-conversa'],
+      ['Ver os cases', '#t-cases'],
+    ])
+      test(`R-13: em ${tela.width} x ${tela.height}, "${chamado}" chega a um título inteiro`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(tela);
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.goto('/');
+        await page.evaluate(() => document.fonts.ready);
+        await page.locator('.abertura-acoes').getByRole('link', { name: chamado }).press('Enter');
+        const destino = await page
+          .locator(titulo)
+          .evaluate((el) => (el.closest('section') as HTMLElement).offsetTop - 72);
+
+        await expect.poll(() => page.evaluate(() => Math.round(scrollY)), { timeout: 10_000 }).toBe(destino);
+        await rolarAte(page, await page.evaluate(() => scrollY));
+
+        expect(await foraDoLugar(page, titulo)).toEqual([]);
+      });
+
+  for (const tela of [
+    { width: 320, height: 256 },
+    { width: 640, height: 256 },
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+    { width: 1200, height: 1920 },
+  ])
+    test(`R-13: em ${tela.width} x ${tela.height}, o foco do teclado entra na conversa inteira`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(tela);
+      await page.goto('/');
+      await page.locator('.abertura-acoes a').last().focus();
+
+      for (const controle of ['Confirmar consultas', 'Responder mensagens', 'Organizar a agenda']) {
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', { name: controle, exact: true })).toBeFocused();
+        await expect.poll(() => foraDoLugar(page, '#conversa .chat')).toEqual([]);
+      }
+    });
+
+  test('R-10: no fim da página, a conversa que cresce não volta a inclinar', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await rolarAte(page, 1_000_000);
+    const cartao = page.locator('#conversa .chat');
+    const altura = () => cartao.evaluate((el: HTMLElement) => el.offsetHeight);
+    const antes = await altura();
+
+    for (const resposta of ['Confirmar consultas', 'Odontologia']) {
+      await cartao.getByRole('button', { name: resposta, exact: true }).click();
+      await rolarAte(page, await page.evaluate(() => scrollY));
+      await expect(cartao).toHaveCSS('transform', 'none');
+      await expect(cartao).toHaveCSS('opacity', '1');
+    }
+
+    expect(await altura()).toBeGreaterThan(antes);
+  });
+});
+
+test.describe('buscar na página', () => {
+  const FRASE = 'recepção faz muita coisa que ninguém';
+  const achar = (page: Page) =>
+    page.evaluate((frase) => {
+      getSelection()?.removeAllRanges();
+      return (window as unknown as { find(texto: string): boolean }).find(frase);
+    }, FRASE);
+
+  test('R-13: a frase de um título que já chegou é achada', async ({ page }) => {
+    await page.goto('/');
+    await rolarComTopoEm(page, page.locator('#t-rotina'), 0.4);
+
+    expect(await achar(page)).toBe(true);
+  });
+
+  test('R-13: com movimento reduzido, a frase é achada', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+
+    expect(await achar(page)).toBe(true);
+  });
+
+  test('R-10: chegar não muda as linhas do título, em nenhuma largura', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const linhas = () =>
+      page
+        .locator('h2[data-chega]')
+        .evaluateAll((titulos) =>
+          titulos.map((titulo) =>
+            [...titulo.querySelectorAll<HTMLElement>('.palavra')]
+              .map(
+                (el, i, todas) =>
+                  (i > 0 && el.offsetTop > todas[i - 1].offsetTop + 5 ? '/ ' : '') + el.textContent,
+              )
+              .join(' '),
+          ),
+        );
+    for (const width of [320, 345, 360, 390, 412, 480, 600, 768, 900, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await rolarAte(page, 0);
+      const antes = await linhas();
+      await rolarAte(page, 1_000_000);
+
+      expect(await linhas(), `em ${width} px`).toEqual(antes);
+    }
+  });
+});
+
 test('R-10: de 100 em 100 px, toda posição tem um título ou texto legível na tela', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/');
@@ -189,22 +379,7 @@ test('R-10: de 100 em 100 px, toda posição tem um título ou texto legível na
     .flatMap((y, i) => [y, ...posicoes.slice(metade + i, metade + i + 1)]);
   for (const y of ordem) {
     await rolarAte(page, y);
-    // Legível: inteiro na tela, abaixo do cabeçalho, com opacidade 1 em tudo. O rótulo conta: o design system
-    // o mantém parado e legível "para nenhuma posição da rolagem ficar vazia" (identidade-06-movimento).
-    const legiveis = await page.locator('main :is(h1, h2, h3, p)').evaluateAll(
-      (textos) =>
-        textos.filter((el) => {
-          const caixa = el.getBoundingClientRect();
-          const cabe =
-            caixa.top >= 60 && caixa.bottom <= innerHeight && caixa.left >= 0 && caixa.right <= innerWidth;
-          const partes = [el, ...el.querySelectorAll('*')];
-          for (let e = el.parentElement; e; e = e.parentElement) partes.push(e);
-          return (
-            cabe && partes.every((e) => getComputedStyle(e).opacity === '1') && !el.closest('[aria-hidden]')
-          );
-        }).length,
-    );
-    if (legiveis === 0) vazias.push(y);
+    if ((await legiveis(page)) === 0) vazias.push(y);
   }
 
   expect([...ordem].sort((a, b) => a - b)).toEqual(posicoes);
@@ -216,12 +391,22 @@ test('R-10: a rolagem é da pessoa: depois da roda do mouse, a página para onde
 }) => {
   await page.goto('/');
   await page.mouse.move(200, 400);
+  // O navegador é quem rola: ninguém cancela a roda para rolar no lugar dele.
+  const canceladas = await page.evaluateHandle(() => {
+    const lista: boolean[] = [];
+    addEventListener('wheel', (evento) => setTimeout(() => lista.push(evento.defaultPrevented)), {
+      capture: true,
+      passive: true,
+    });
+    return lista;
+  });
 
   await page.mouse.wheel(0, 700);
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(700);
   await rolarAte(page, 700);
 
   expect(await page.evaluate(() => scrollY)).toBe(700);
+  expect(await canceladas.jsonValue()).toEqual([false]);
 });
 
 test('R-10: com a rolagem parada, nenhum quadro é pedido', async ({ page }) => {
@@ -243,7 +428,9 @@ test('R-10: com a rolagem parada, nenhum quadro é pedido', async ({ page }) => 
   expect(pedidos).toBe(0);
 });
 
-test('R-10: o movimento só escreve transform e opacity, e nada na raiz da página', async ({ page }) => {
+test('R-10: o movimento só anima transform e opacity, e não escreve nada na raiz da página', async ({
+  page,
+}) => {
   await page.goto('/');
   await rolarComTopoEm(page, page.locator('#t-rotina'), 0.6);
 
@@ -253,7 +440,8 @@ test('R-10: o movimento só escreve transform e opacity, e nada na raiz da pági
     ].flatMap((el) => [...el.style]),
   );
 
-  expect(new Set(escritas)).toEqual(new Set(['opacity', 'transform', 'transform-origin']));
+  // O display não se anima: é inline-block durante a chegada, porque uma caixa em linha não aceita transform.
+  expect(new Set(escritas)).toEqual(new Set(['display', 'opacity', 'transform', 'transform-origin']));
   expect(
     await page.locator('html, body, main, section').evaluateAll((els) => els.map((el) => el.style.length)),
   ).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
@@ -325,10 +513,44 @@ test.describe('parado e pronto', () => {
   test('R-10: no papel, tudo aparece', async ({ page }) => {
     await page.goto('/');
     await rolarAte(page, 0);
+    expect(await foraDoLugar(page)).not.toEqual([]);
 
     await page.emulateMedia({ media: 'print' });
 
-    expect(await foraDoLugar(page)).toEqual([]);
+    await expect.poll(() => foraDoLugar(page)).toEqual([]);
+  });
+
+  test('R-10: o aviso de impressão deixa tudo pronto na hora, sem esperar um quadro', async ({ page }) => {
+    await page.goto('/');
+    await rolarAte(page, 0);
+
+    const transparentes = await page.evaluate(() => {
+      const contar = () =>
+        [...document.querySelectorAll('.palavra, [data-chega], [data-chega] > li')].filter(
+          (el) => getComputedStyle(el).opacity !== '1',
+        ).length;
+      const antes = contar();
+      dispatchEvent(new Event('beforeprint'));
+      return { antes: antes > 0, depois: contar() };
+    });
+
+    expect(transparentes).toEqual({ antes: true, depois: 0 });
+  });
+
+  test('R-13: com o zoom de pinça, tudo fica pronto, e a chegada volta quando ele acaba', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await rolarAte(page, 0);
+    expect(await foraDoLugar(page)).not.toEqual([]);
+    const sessao = await page.context().newCDPSession(page);
+
+    await sessao.send('Emulation.setPageScaleFactor', { pageScaleFactor: 3 });
+    await expect.poll(() => page.evaluate(() => visualViewport?.scale)).toBe(3);
+    await expect.poll(() => foraDoLugar(page)).toEqual([]);
+
+    await sessao.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+    await expect.poll(() => foraDoLugar(page)).not.toEqual([]);
   });
 });
 
