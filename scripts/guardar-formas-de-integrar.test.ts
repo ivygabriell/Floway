@@ -76,6 +76,31 @@ describe('a integração escrita de outro jeito é recusada, e o motivo mostra a
     ],
     ['com um título que tem ; e --auto depois', `${CERTO} --subject "a; b" --auto`],
     ['com --auto depois da saída', `${CERTO} 2>&1 --auto`],
+    ['com --admin depois de &>', `${CERTO} &>/dev/null --admin`],
+    ['apagando a branch depois de &>', `${CERTO} &> saida.txt --delete-branch`],
+    ['com outro commit depois de &>', `${CERTO} &>saida.txt --match-head-commit ${'e'.repeat(40)}`],
+    ['com --admin depois de um arquivo com ; no nome', `${CERTO} > "a;b" --admin`],
+    ['com --admin depois de um arquivo com \\; no nome', `${CERTO} > a\\;b --admin`],
+    ['com --admin depois de um arquivo com ; na variável', `${CERTO} > \${X:-a;b} --admin`],
+    ['com a ajuda desligada depois de &>', 'gh pr merge --help &>/dev/null --help=false 901 --squash'],
+    ['com o repositório lido do git', 'gh pr -R "$(git remote get-url origin)" merge 901 --squash'],
+    [
+      'com o repositório lido do git, antes do pr',
+      'gh -R "$(git remote get-url origin)" pr merge 901 --squash',
+    ],
+    [
+      'com o repositório lido do gh',
+      'gh pr --repo "$(gh repo view --json nameWithOwner -q .nameWithOwner)" merge 901 --squash',
+    ],
+    ['com o repositório lido entre crases', 'gh pr -R `git remote get-url origin` merge 901 --squash'],
+    [
+      'com o repositório lido em dois passos',
+      'gh pr --repo="$(basename $(git remote get-url origin))" merge 901 --squash',
+    ],
+    ['com a saída no meio', 'gh pr 2>/dev/null merge 901 --squash'],
+    ['com a saída depois do gh', 'gh 2>/dev/null pr merge 901 --squash'],
+    ['com uma opção do merge antes do pr', 'gh --match-head-commit abc pr merge 901 --squash'],
+    ['com o gh achado por outro comando', '$(ls /opt/homebrew/bin/gh | head -1) pr merge 901 --squash'],
     ['apagando a branch', `${CERTO} --delete-branch=true`],
     ['com um texto vazio', `gh pr merge 901 --merge --body '' --match-head-commit ${SHA}`],
     ['com a ajuda ligada e desligada', 'gh pr merge --help --help=false 901 --squash'],
@@ -163,6 +188,15 @@ describe('integrar pela API é recusado, e o motivo mostra a forma certa', () =>
     ['REST escrito para outro shell', "printf 'gh api -X PUT repos/dona/repo/pulls/901/merge\\n' | sh"],
     ['REST que junta a branch à main', 'gh api -X POST repos/dona/repo/merges -f base=main -f head=tarefa'],
     ['REST que move a main', 'gh api -X PATCH repos/dona/repo/git/refs/heads/main -f sha=x'],
+    [
+      'REST que move uma branch numa variável',
+      'gh api -X PATCH "repos/dona/repo/git/refs/heads/$BASE" -f sha=x',
+    ],
+    ['REST com o método numa variável', 'M=PUT; gh api -X $M "$(gh pr view 901 --json url -q .url)/merge"'],
+    [
+      'REST com uma opção antes do api',
+      'gh --hostname github.com api -X PUT repos/dona/repo/pulls/901/merge',
+    ],
     ['REST pelo curl', 'curl -X PUT https://api.github.com/repos/dona/repo/pulls/901/merge'],
     [
       'GraphQL, mergePullRequest',
@@ -242,6 +276,17 @@ describe('os comandos de todo dia continuam passando', () => {
     'for n in 1 2; do gh pr view $n --json state; done',
     'N=901; gh pr view "$N" --json state',
     'gh alias list',
+    'echo "versão do gh $(gh --version)"',
+    'GH=$(which gh)\n$GH --version',
+    'command -v gh\n$HOME/bin/x',
+    'brew install gh $OUTROS',
+    'git commit -m "docs: explica o gh $VERSAO"',
+    "gh pr comment 901 --body 'use o gh `pr checks` antes'",
+    'echo "$N pr - aberto"',
+    '"$HOME/bin/x" --sem gh',
+    'gh pr -R "$(git remote get-url origin)" view 901',
+    'gh -R "$(git remote get-url origin)" pr checks 901 2>/dev/null',
+    'gh pr view 901 &>/dev/null && echo ok',
     'echo "$X alias set"',
     'echo "$(date +%H:%M) PR $N: $STATE"',
     'for n in 1 2; do s=$(gh pr view $n --json state --jq .state); echo "$s PR $n"; done',
@@ -283,12 +328,31 @@ describe('os comandos de todo dia continuam passando', () => {
 
 describe('um comando comprido não trava o guarda', () => {
   // Um hook que estoura o prazo deixa a ação seguir: cada forma repetida tem 300 KB, e o tempo não pode crescer ao quadrado.
-  test.each(['$a -b ', 'gh -b ', 'gh pr -R ', '-R ', '${', 'graphql ', 'gh api graphql pulls/', 'gh pr '])(
-    '%s repetido termina em menos de 10 s',
-    (parte) => {
-      const inicio = Date.now();
-      bash(`echo ${parte.repeat(Math.ceil(300_000 / parte.length))}`);
-      expect(Date.now() - inicio).toBeLessThan(10_000);
-    },
-  );
+  test.each([
+    '$a -b ',
+    'gh -b ',
+    'gh pr -R ',
+    '-R ',
+    '${',
+    'graphql ',
+    'gh api graphql pulls/',
+    'gh pr ',
+    'gh -R $(a ',
+    '$(a ',
+    'gh pr -R `a ',
+    '> a ',
+    '$a pr -b ',
+  ])('%s repetido termina em menos de 10 s', (parte) => {
+    const inicio = Date.now();
+    bash(`echo ${parte.repeat(Math.ceil(300_000 / parte.length))}`);
+    expect(Date.now() - inicio).toBeLessThan(10_000);
+  });
+
+  test('300 KB de espaços num comando que cita o hook terminam em menos de 10 s', () => {
+    const inicio = Date.now();
+    expect(bash(`cat${' '.repeat(300_000)}; node processo/hooks/${'registrar'}-aprovacao.mjs`).codigo).toBe(
+      2,
+    );
+    expect(Date.now() - inicio).toBeLessThan(10_000);
+  });
 });
