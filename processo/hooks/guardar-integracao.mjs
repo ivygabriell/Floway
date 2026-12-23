@@ -67,72 +67,71 @@ for (const trecho of cmd.split(/&&|\|\||;|\n|\|/)) {
   if (/\s(\+?\S*:)?(main|master)(\s|$)/.test(trecho.replace(/\bgit\s+push\b/, ''))) bloquear('nada vai direto para a main. Abra um PR.');
 }
 
-// Issue #32: toda forma de integrar pelo gh passa pela política ou é recusada. O texto é lido sem aspas, sem barra
-// invertida e com as linhas continuadas juntas, como o shell o entrega ao gh. O gh aceita opções antes do subcomando
-// (gh pr -R dona/repo merge N), pode vir de uma variável ou de $(which gh) e, no macOS, atende em maiúsculas.
-// Na dúvida, o que parece integrar é recusado com a forma certa. Um texto que cita o comando também conta: vá por arquivo.
-const FORMA = 'integre com gh pr merge N --merge --match-head-commit <SHA>, nessa ordem e com o gh escrito direto, para a política conferir o PR. '
-  + 'Se era só um texto que cita o comando, passe o texto num arquivo.';
-const plano = cmd.replace(/\\\r?\n/g, '').replace(/['"\\]/g, '');
-const GH = String.raw`(?:\bgh|\$\{?\w+\}?|[)\x60])\s+`;
-const OPCOES = String.raw`(?:-\S+\s+(?:[^-\s]\S*\s+)?)*`;
-const REPO = String.raw`(?:(?:-R|--repo)\s+\S+\s+|(?!(?:-R|--repo)\s)-\S+\s+)*`;
-const chama = (resto, opcoes = OPCOES) => new RegExp(GH + opcoes + resto, 'gi');
+// Issue #32: toda forma de integrar pelo gh passa pela política ou é recusada. Só uma forma passa: número, --merge e o
+// commit, numa linha só, sem aspas e sem outra opção. O que parece integrar e não está nela é recusado com a forma no
+// motivo. Um texto que cita o comando também conta, porque pode ser um comando para outro shell: vá por arquivo.
+const FORMA = 'integre com gh pr merge N --merge --match-head-commit <SHA>, nessa ordem, numa linha só, sem aspas e sem outra opção '
+  + '(nem --auto, --admin ou --delete-branch), para a política conferir o PR. Se era só um texto que cita o comando, passe o texto num arquivo.';
+// Três leituras do comando: o texto cru e, sem aspas nem barras, com as linhas continuadas juntas (mer\⏎ge) e separadas,
+// porque num comentário a barra não junta a linha seguinte. Uma leitura só esconderia o que as outras mostram.
+const semAspas = (texto) => texto.replace(/['"\\]/g, '');
+const leituras = [...new Set([cmd, ...['', ' '].map((junta) => semAspas(cmd.replace(/\\\r?\n/g, junta)))])].join('\n');
 
-if (chama(String.raw`alias\s+(?:set|import)\b`).test(plano)) bloquear('um atalho do gh esconde o comando deste guarda. Escreva o comando inteiro.');
-if (chama(String.raw`pr\s+${REPO}[$\x60]`, REPO).test(plano)) bloquear(`o subcomando do gh pr está numa variável, e não dá para saber se ele integra. Escreva-o direto. Para integrar: ${FORMA}`);
+// O gh aceita opções antes do subcomando (gh pr -R dona/repo merge N), pode vir de uma variável ou de $(which gh) e, no
+// macOS, atende em maiúsculas. As repetições têm limite, para o tempo não crescer ao quadrado num comando comprido.
+const GH = String.raw`\b[gG][hH][)\x60]?\s+`;
+const GH_OU_VARIAVEL = String.raw`(?:\b[gG][hH][)\x60]?|\$\w+|\$\{[^}\s]{0,60}\})\s+`;
+const OPCOES = String.raw`(?:(?:-R|--repo)\s+\S+\s+|(?!(?:-R|--repo)\s)-\S+\s+){0,8}`;
+const REPO = String.raw`(?:(?:-R|--repo)\s+\S+\s+|(?:-R|--repo=)\S+\s+){0,4}`;
+const tem = (padrao) => new RegExp(padrao).test(leituras);
 
-// A API: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request e as mutações do GraphQL.
-if (chama(String.raw`api\b`).test(plano) || /\bapi\.github\.com\b/i.test(plano)) {
-  if (/\bpulls\/[^\s/]+\/merge(?![\w-])/i.test(plano)) bloquear(FORMA);
-  if (/PUT/i.test(plano) && /\$\{?\w+\}?(?:\/[^\s/]+)?\/merge(?![\w.-])/i.test(plano)) bloquear(FORMA);
-  if (/\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b/i.test(plano)) bloquear(FORMA);
-  if (/\bgraphql\b[\s\S]*?(?:--input[\s=]|query=(?:@|\x60|\$(?!\(cat\s*<<)))/i.test(plano))
-    bloquear(`não vejo a consulta do GraphQL, e ela poderia integrar um PR: escreva a consulta no próprio comando, em -f query='...'. Para integrar: ${FORMA}`);
+if (tem(String.raw`${GH}${OPCOES}alias\s+(?:set|import)\b`)) bloquear('um atalho do gh esconde o comando deste guarda. Escreva o comando inteiro.');
+if (tem(String.raw`${GH}${OPCOES}(?:pr\s+${REPO})?[$\x60]`)) bloquear(`o subcomando do gh está numa variável, e não dá para saber se ele integra. Escreva-o direto. Para integrar: ${FORMA}`);
+// Antes do subcomando, o gh pr só tem -R, --repo e a ajuda. Outra opção ali é do merge, escrita fora de ordem.
+if (tem(String.raw`${GH_OU_VARIAVEL}${OPCOES}pr\s+${REPO}-(?!R|-repo\b|h\b|-help\b)`)) bloquear(FORMA);
+
+// A API: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request, https://docs.github.com/en/rest/branches/branches#merge-a-branch,
+// https://docs.github.com/en/rest/git/refs#update-a-reference e https://docs.github.com/en/graphql/reference/mutations
+if (tem(String.raw`${GH_OU_VARIAVEL}${OPCOES}api\b`) || /\bapi\.github\.com\b/i.test(leituras)) {
+  const metodo = (nome) => new RegExp(String.raw`(?:-X|--(?:method|request))[\s=]*${nome}\b`, 'i').test(leituras);
+  if (/\bpulls\/[^\s/]+\/merge(?![\w-])/i.test(leituras) || (metodo('PUT') && /\/merge(?![\w.-])/i.test(leituras))) bloquear(FORMA);
+  if (/\/merges(?![\w.-])/i.test(leituras) || (metodo('PATCH') && /\/git\/refs\/heads\/(?:main|master)\b/i.test(leituras))) bloquear(FORMA);
+  if (/\bgraphql\b/i.test(leituras)) {
+    if (/\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|updateRefs?)\b/i.test(leituras)) bloquear(FORMA);
+    if (/--input[\s=]|query=(?:@|\x60|\$(?!\(cat\s*<<(?!<)))/i.test(leituras))
+      bloquear(`não vejo a consulta do GraphQL, e ela poderia integrar um PR: escreva a consulta no próprio comando, em -f query='...'. Para integrar: ${FORMA}`);
+  }
 }
 
-// Cada integração do comando é conferida, e não só a primeira.
-for (const m of plano.matchAll(chama(String.raw`pr\s+${OPCOES}merge(?![\w-])(?=([^;&|\n]*))`))) {
-  if (!/^gh\s+pr\s+merge(?![\w-])/i.test(m[0])) bloquear(FORMA);
-  conferirMerge(m[1].trim().split(/\s+/).filter(Boolean));
+// Cada integração do comando é conferida, e não só a primeira. As leituras repetem as mesmas: o Set junta as iguais.
+const integracoes = new Set();
+for (const m of leituras.matchAll(new RegExp(String.raw`${GH_OU_VARIAVEL}${OPCOES}pr\s+${REPO}merge(?![\w-])(?=((?:\d?>&\d|[^;&|\n])*))`, 'g'))) {
+  const opcoes = m[1].replace(/\s\d?>>?\s?(?:&\d|[^\s<>()&]+)/g, '').trim();
+  if (/^(?:--help|-h)$/.test(opcoes)) continue;
+  if (!/^gh\s+pr\s+merge$/i.test(m[0]) || !/^\d+\s+--merge\s+--match-head-commit[\s=]+[0-9a-f]{7,40}$/.test(opcoes)) bloquear(FORMA);
+  integracoes.add(opcoes);
+}
+if (!integracoes.size) process.exit(0);
+// Um só, também pelo prazo: cada conferência fala com o GitHub, e a soma não pode chegar ao prazo do hook.
+if (integracoes.size > 1) bloquear('integre um PR por comando, para cada um ser conferido sozinho.');
+
+const [pr, , , sha] = [...integracoes][0].split(/[\s=]+/);
+const r = avaliarPrPelaMain(raiz, pr);
+if (r.falha) bloquear(`não consegui avaliar o PR #${pr}: ${r.falha}`);
+if (r.erros.length) bloquear(`o PR #${pr} não segue a política:\n- ${r.erros.join('\n- ')}`);
+if (!r.sha || !r.sha.startsWith(sha)) bloquear(`o --match-head-commit (${sha}) não é o commit atual do PR #${pr} (${r.sha}). Verifique de novo antes de integrar.`);
+const { faltando } = conferirSkills(raiz, r, entrada.session_id || null);
+if (faltando.length) {
+  const lista = faltando.map((f) => `- ${f.skill} (${f.origem})`).join('\n');
+  bloquear(`o registro não mostra o que o PR #${pr} exige:\n${lista}\n`
+    + `Cada skill é carregada pela ferramenta Skill, com o nome completo, na sessão que fez o trabalho (branch ${r.branch || '?'}); as da Lead, na sua sessão. `
+    + `Cada persona é chamada com #${pr} no pedido. Confira com: node processo/scripts/skills-carregadas.mjs --pr ${pr}`);
+}
+if (r.requer_aprovacao) {
+  const registro = lerRegistro(raiz);
+  if (registro === null) bloquear(REGISTRO_ILEGIVEL);
+  const aprovado = registro.some((a) => a.pr === Number(pr) && a.sha === r.sha);
+  if (!aprovado)
+    bloquear(`o PR #${pr} precisa da aprovação da pessoa (${r.motivos.join(', ')}) para o commit ${r.sha.slice(0, 7)}. Mostre a ela o impacto e a evidência e peça que escreva, nesta sessão: aprovo #${pr}`);
 }
 process.exit(0);
-
-function conferirMerge(tokens) {
-  // Só como primeira opção: depois de outra, --help pode ser o valor dela, e o gh integraria.
-  if (/^(?:--help|-h)$/.test(tokens[0])) return;
-  const COM_VALOR = new Set(['--match-head-commit', '--subject', '-t', '--body', '-b', '--body-file', '-F', '--author-email', '-A', '--repo', '-R']);
-  let pr = null;
-  let sha = null;
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (t.startsWith('--match-head-commit=')) { sha = t.split('=')[1]; continue; }
-    if (COM_VALOR.has(t)) { if (t === '--match-head-commit') sha = tokens[i + 1]; i++; continue; }
-    if (t.startsWith('-')) continue;
-    if (!pr) pr = (t.match(/(?:pull\/)?#?(\d+)\/?$/) || [])[1] || null;
-  }
-  if (!pr) bloquear(`informe o número do PR: ${FORMA}`);
-  if (!tokens.includes('--merge')) bloquear('integre com commit de merge (--merge).');
-  if (tokens.some((t) => /^--(?:auto|admin)(?:=|$)/.test(t))) bloquear('sem --auto nem --admin. Com --auto, o PR pode receber outro commit antes de integrar; --admin passa por cima das regras da branch.');
-  if (tokens.includes('--delete-branch') || tokens.includes('-d')) bloquear('a branch integrada fica no GitHub. Tire --delete-branch.');
-  if (!sha || sha.length < 7) bloquear('informe o SHA verificado: --match-head-commit <SHA>.');
-
-  const r = avaliarPrPelaMain(raiz, pr);
-  if (r.falha) bloquear(`não consegui avaliar o PR #${pr}: ${r.falha}`);
-  if (r.erros.length) bloquear(`o PR #${pr} não segue a política:\n- ${r.erros.join('\n- ')}`);
-  if (!r.sha || !r.sha.startsWith(sha)) bloquear(`o --match-head-commit (${sha}) não é o commit atual do PR #${pr} (${r.sha}). Verifique de novo antes de integrar.`);
-  const { faltando } = conferirSkills(raiz, r, entrada.session_id || null);
-  if (faltando.length) {
-    const lista = faltando.map((f) => `- ${f.skill} (${f.origem})`).join('\n');
-    bloquear(`o registro não mostra o que o PR #${pr} exige:\n${lista}\n`
-      + `Cada skill é carregada pela ferramenta Skill, com o nome completo, na sessão que fez o trabalho (branch ${r.branch || '?'}); as da Lead, na sua sessão. `
-      + `Cada persona é chamada com #${pr} no pedido. Confira com: node processo/scripts/skills-carregadas.mjs --pr ${pr}`);
-  }
-  if (r.requer_aprovacao) {
-    const registro = lerRegistro(raiz);
-    if (registro === null) bloquear(REGISTRO_ILEGIVEL);
-    const aprovado = registro.some((a) => a.pr === Number(pr) && a.sha === r.sha);
-    if (!aprovado)
-      bloquear(`o PR #${pr} precisa da aprovação da pessoa (${r.motivos.join(', ')}) para o commit ${r.sha.slice(0, 7)}. Mostre a ela o impacto e a evidência e peça que escreva, nesta sessão: aprovo #${pr}`);
-  }
-}

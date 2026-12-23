@@ -131,7 +131,8 @@ function skillsCompletas(pasta: string, gh: string) {
 type Par = ReturnType<typeof novoPar>;
 
 /** Pede ao guarda para integrar o PR fictício, com a pasta temporária do sistema trocada por uma do teste. */
-function integrar(par: Par, { raiz = par.pasta, env = {} as Record<string, string> } = {}) {
+const CERTO = `gh pr merge ${PR} --merge --match-head-commit ${SHA}`;
+function integrar(par: Par, { raiz = par.pasta, env = {} as Record<string, string>, command = CERTO } = {}) {
   const inicio = Date.now();
   const r = spawnSync(process.execPath, [GUARDA], {
     cwd: raiz,
@@ -140,7 +141,7 @@ function integrar(par: Par, { raiz = par.pasta, env = {} as Record<string, strin
       session_id: SESSAO,
       cwd: raiz,
       tool_name: 'Bash',
-      tool_input: { command: `gh pr merge ${PR} --merge --match-head-commit ${SHA}` },
+      tool_input: { command },
     }),
     encoding: 'utf8',
     env: ambienteSemGit({ CLAUDE_PROJECT_DIR: raiz, POLITICA_GH: par.gh, TMPDIR: par.temporaria, ...env }),
@@ -211,6 +212,13 @@ describe('a pasta atrasada usa a regra nova da main', () => {
 describe('os registros continuam na pasta de sempre', () => {
   test('com a aprovação registrada na pasta, o PR passa', () => {
     const r = integrar(novoPar({ registro: APROVADO }));
+    expect(r.motivo).toBe('');
+    expect(r.codigo).toBe(0);
+  });
+
+  test('com o trabalho que segue a integração no mesmo comando, o PR aprovado também passa', () => {
+    const command = `cd /tmp && ${CERTO} 2>&1; git switch -q main && git pull -q`;
+    const r = integrar(novoPar({ registro: APROVADO }), { command });
     expect(r.motivo).toBe('');
     expect(r.codigo).toBe(0);
   });

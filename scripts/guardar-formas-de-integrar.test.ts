@@ -47,11 +47,7 @@ describe('a forma certa de integrar chega à política', () => {
     ['sozinha', CERTO],
     ['depois de entrar na pasta', `cd /tmp/x && ${CERTO}`],
     ['seguida de outros comandos', `${CERTO} 2>&1; git switch -q main && git pull -q`],
-    [
-      'quebrada em linhas com a barra invertida',
-      `gh pr merge 901 \\\n  --merge \\\n  --match-head-commit ${SHA}`,
-    ],
-    ['com o commit entre aspas', `gh pr merge 901 --merge --match-head-commit "${SHA}"`],
+    ['com a saída num arquivo', `${CERTO} > /tmp/x/saida.txt 2>&1`],
   ])('%s', (_nome, comando) => {
     const r = bash(comando);
     expect(r.motivo).toMatch(CHEGOU_NA_POLITICA);
@@ -70,6 +66,26 @@ describe('a integração escrita de outro jeito é recusada, e o motivo mostra a
     ['gh em maiúsculas, que no macOS é o mesmo programa', `GH pr -R dona/repo merge 901`],
     ['o gh guardado numa variável', `G="gh -R dona/repo"; $G pr merge 901 --merge`],
     ['o gh achado pelo which', '$(which gh) pr merge 901 --merge'],
+    ['quebrada em linhas', `gh pr merge 901 \\\n  --merge \\\n  --match-head-commit ${SHA}`],
+    ['com o commit entre aspas', `gh pr merge 901 --merge --match-head-commit "${SHA}"`],
+    ['com as opções em outra ordem', `gh pr merge --merge 901 --match-head-commit ${SHA}`],
+    ['com squash', `gh pr merge 901 --squash --match-head-commit ${SHA}`],
+    [
+      'com squash e um texto que cita a opção certa',
+      `gh pr merge 901 --squash --match-head-commit ${SHA} --body "use --merge"`,
+    ],
+    ['com um título que tem ; e --auto depois', `${CERTO} --subject "a; b" --auto`],
+    ['com --auto depois da saída', `${CERTO} 2>&1 --auto`],
+    ['apagando a branch', `${CERTO} --delete-branch=true`],
+    ['com um texto vazio', `gh pr merge 901 --merge --body '' --match-head-commit ${SHA}`],
+    ['com a ajuda ligada e desligada', 'gh pr merge --help --help=false 901 --squash'],
+    ['com um texto de duas palavras antes do merge', 'gh pr --body "a b" merge 901 --squash'],
+    ['com o gh num valor padrão', `\${GH:-gh} pr merge 901 --squash`],
+    ['com o gh numa lista', `GH=(gh -R dona/repo); "\${GH[@]}" pr merge 901 --squash`],
+    ['com tudo numa lista', `args=(pr merge 901 --squash); gh "\${args[@]}"`],
+    ['dentro do env -S', 'env -S"gh pr merge 901 --squash"'],
+    ['com a tabulação escrita', "bash -c $'gh pr merge\\t901 --squash'"],
+    ['pelo xargs', 'echo 901 | xargs gh pr merge --merge'],
     ['a palavra merge numa variável', 'A=merge; gh pr $A 901'],
     ['a palavra merge numa substituição', 'gh pr -R dona/repo $(echo merge) 901'],
   ])('%s', (_nome, comando) => {
@@ -87,22 +103,34 @@ describe('a integração escrita de outro jeito é recusada, e o motivo mostra a
   });
 });
 
-describe('cada integração do comando é conferida, e não só a primeira', () => {
-  test('a segunda sem o commit é recusada, mesmo com a primeira só pedindo ajuda', () => {
-    const r = bash('gh pr merge --help; gh pr merge 902 --merge');
-    expect(r.motivo).toMatch(/--match-head-commit/);
+// O shell não junta as linhas num comentário nem depois de uma barra dupla: o comando da linha seguinte roda.
+describe('a barra no fim da linha não esconde o comando da linha seguinte', () => {
+  test('num comentário', () => {
+    expect(bash('# integra o PR\\\ngh pr merge 901').motivo).toMatch(FORMA_CERTA);
+  });
+
+  test('depois de uma barra dupla', () => {
+    expect(bash('echo a\\\\\ngh pr merge 901').motivo).toMatch(FORMA_CERTA);
+  });
+
+  test('num comentário, antes de criar um atalho', () => {
+    expect(bash('# atalho\\\ngh alias set x y').motivo).toMatch(/atalho/);
+  });
+});
+
+describe('um comando integra um PR só', () => {
+  test('dois PRs no mesmo comando são recusados', () => {
+    const r = bash(`${CERTO}; ${CERTO.replace('901', '902')}`);
+    expect(r.motivo).toMatch(/um PR por comando/);
     expect(r.codigo).toBe(2);
+  });
+
+  test('a segunda integração é conferida, mesmo com a primeira só pedindo ajuda', () => {
+    expect(bash('gh pr merge --help; gh pr merge 902 --merge').motivo).toMatch(FORMA_CERTA);
   });
 
   test('a integração dentro do valor de outra é conferida', () => {
-    const r = bash(`gh pr merge --help "$(gh pr merge 902)"`);
-    expect(r.motivo).toMatch(/informe o número|integre com commit de merge/);
-    expect(r.codigo).toBe(2);
-  });
-
-  test('a ajuda no valor de outra opção não dispensa a conferência', () => {
-    const r = bash(`gh pr merge 901 --merge --match-head-commit ${SHA} --body --help`);
-    expect(r.motivo).toMatch(CHEGOU_NA_POLITICA);
+    expect(bash(`gh pr merge --help "$(gh pr merge 902)"`).motivo).toMatch(FORMA_CERTA);
   });
 });
 
@@ -128,6 +156,13 @@ describe('integrar pela API é recusado, e o motivo mostra a forma certa', () =>
     ['REST com o número entre chaves', `gh api -X PUT repos/dona/repo/pulls/\${N}/merge`],
     ['REST com o PR inteiro numa variável', 'U=repos/dona/repo/pulls/901; gh api -X PUT $U/merge'],
     ['REST quebrado em linhas', 'gh api \\\n  -X PUT \\\n  repos/dona/repo/pulls/901/merge'],
+    [
+      'REST com o número numa substituição',
+      'gh api -X PUT "repos/dona/repo/pulls/$(gh pr view --json number --jq .number)/merge"',
+    ],
+    ['REST escrito para outro shell', "printf 'gh api -X PUT repos/dona/repo/pulls/901/merge\\n' | sh"],
+    ['REST que junta a branch à main', 'gh api -X POST repos/dona/repo/merges -f base=main -f head=tarefa'],
+    ['REST que move a main', 'gh api -X PATCH repos/dona/repo/git/refs/heads/main -f sha=x'],
     ['REST pelo curl', 'curl -X PUT https://api.github.com/repos/dona/repo/pulls/901/merge'],
     [
       'GraphQL, mergePullRequest',
@@ -140,6 +175,14 @@ describe('integrar pela API é recusado, e o motivo mostra a forma certa', () =>
     [
       'GraphQL, integração automática',
       `gh api graphql -f query='mutation{enablePullRequestAutoMerge(input:{pullRequestId:"x"}){clientMutationId}}'`,
+    ],
+    [
+      'GraphQL que junta a branch à main',
+      `gh api graphql -f query='mutation{mergeBranch(input:{base:"main",head:"tarefa"}){clientMutationId}}'`,
+    ],
+    [
+      'GraphQL que move a main',
+      `gh api graphql -f query='mutation{updateRef(input:{refId:"x",oid:"y"}){clientMutationId}}'`,
     ],
     [
       'GraphQL, fila de integração',
@@ -155,6 +198,7 @@ describe('integrar pela API é recusado, e o motivo mostra a forma certa', () =>
     ['num arquivo', 'gh api graphql -F query=@/tmp/x/consulta.graphql'],
     ['no --input', 'gh api graphql --input /tmp/x/corpo.json'],
     ['numa variável', 'gh api graphql -f query="$Q"'],
+    ['numa variável, por <<<', 'gh api graphql -f query="$(cat <<<"$Q")"'],
     ['lida por outro comando', 'gh api graphql -f query="$(cat /tmp/x/consulta.graphql)"'],
   ])('GraphQL com a consulta %s é recusado, porque o guarda não a vê', (_nome, comando) => {
     const r = bash(comando);
@@ -198,6 +242,14 @@ describe('os comandos de todo dia continuam passando', () => {
     'for n in 1 2; do gh pr view $n --json state; done',
     'N=901; gh pr view "$N" --json state',
     'gh alias list',
+    'echo "$X alias set"',
+    'echo "$(date +%H:%M) PR $N: $STATE"',
+    'for n in 1 2; do s=$(gh pr view $n --json state --jq .state); echo "$s PR $n"; done',
+    'echo "$n pr $s"',
+    'gh pr create --title "fix(guarda) pr merge" --body-file /tmp/x/corpo.md',
+    'gh api repos/dona/repo/pulls/901 > "$OUTPUT/merge"',
+    'gh api repos/dona/repo/pulls/901 && grep -rn mergePullRequest scripts',
+    'gh api repos/dona/repo/git/refs/heads/main --jq .object.sha',
     'gh issue create --title "o merge" --body-file /tmp/x/corpo.md',
     'gh issue comment 32 --body "a Lead faz o merge"',
     'gh run view 1 --log-failed',
@@ -230,9 +282,13 @@ describe('os comandos de todo dia continuam passando', () => {
 });
 
 describe('um comando comprido não trava o guarda', () => {
-  test('milhares de opções repetidas terminam em menos de 5 s', () => {
-    const inicio = Date.now();
-    expect(bash(`gh pr ${'-R '.repeat(5_000)}view`).codigo).toBe(0);
-    expect(Date.now() - inicio).toBeLessThan(5_000);
-  });
+  // Um hook que estoura o prazo deixa a ação seguir: cada forma repetida tem 300 KB, e o tempo não pode crescer ao quadrado.
+  test.each(['$a -b ', 'gh -b ', 'gh pr -R ', '-R ', '${', 'graphql ', 'gh api graphql pulls/', 'gh pr '])(
+    '%s repetido termina em menos de 10 s',
+    (parte) => {
+      const inicio = Date.now();
+      bash(`echo ${parte.repeat(Math.ceil(300_000 / parte.length))}`);
+      expect(Date.now() - inicio).toBeLessThan(10_000);
+    },
+  );
 });
