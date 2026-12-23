@@ -371,7 +371,8 @@ test('R-13: na conversa, o Shift+Tab a partir do título não cai no chamado esc
   await page.keyboard.press('Shift+Tab');
 
   await expect(chamadoDoCabecalho(page)).not.toBeFocused();
-  await expect(page.locator('.abertura').getByRole('link', { name: 'Ver os cases' })).toBeFocused();
+  // O último controle antes da conversa é a última pergunta (R-17).
+  await expect(page.locator('#perguntas summary').last()).toBeFocused();
 });
 
 test('R-13: o chamado do cabeçalho com o foco não some debaixo dele', async ({ page }) => {
@@ -634,7 +635,8 @@ test.describe('com o JavaScript bloqueado', () => {
 
     await page.keyboard.press('Shift+Tab');
 
-    await expect(page.locator('.abertura').getByRole('link', { name: 'Ver os cases' })).toBeFocused();
+    // O último controle antes da conversa é a última pergunta (R-17).
+    await expect(page.locator('#perguntas summary').last()).toBeFocused();
   });
 
   test('R-09: "Ver os cases" leva aos cases', async ({ page }) => {
