@@ -42,7 +42,7 @@
   .chat:not([data-ligada]) {
     display: grid;
     align-content: center;
-    min-height: 384px;
+    min-height: 385px;
   }
 }
 
@@ -162,8 +162,11 @@
   cursor: pointer;
 }
 
-.enviar:hover {
-  background-color: var(--acao-fundo-hover);
+/* No toque, o hover ficaria preso depois do toque. */
+@media (hover: hover) {
+  .enviar:hover {
+    background-color: var(--acao-fundo-hover);
+  }
 }
 
 .aviso,
@@ -201,7 +204,7 @@
 
   @media (scripting: enabled) {
     .chat:not([data-ligada]) {
-      min-height: 343px;
+      min-height: 345px;
     }
   }
 }

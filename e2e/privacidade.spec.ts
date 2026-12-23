@@ -100,3 +100,144 @@ test('ao abrir, rolar e sair, nada fica gravado no navegador', async ({ page, co
   });
   expect(await context.cookies()).toEqual([]);
 });
+
+// R-06 (issue #9): a conversa inteira, com texto que tenta escapar. Aqui a régua é mais dura que a de fora do
+// site: enquanto a pessoa responde, nenhuma requisição, nem para o próprio site, nenhuma navegação e nenhum
+// endereço novo. O link do WhatsApp é a única saída, só com o toque dela, e nesta fase não leva resposta.
+const RESPOSTAS = {
+  dor: 'SEGREDO1 <img src=x onerror=alert(1)><script>alert(2)</script>',
+  tipo: 'SEGREDO2 😀 &text=outra #ancora ?a=b',
+  clinica: 'SEGREDO3\nsegunda linha',
+  nome: `SEGREDO4${'n'.repeat(292)}`,
+};
+
+/** Responde às quatro perguntas, passa do limite uma vez e muda a primeira resposta. */
+async function conversarInteiro(page: Page) {
+  const conversa = page.locator('#conversa .chat');
+  const campo = conversa.getByRole('textbox');
+  const enviar = conversa.getByRole('button', { name: 'Enviar resposta' });
+  await campo.fill(RESPOSTAS.dor);
+  await enviar.click();
+  await campo.fill(RESPOSTAS.tipo);
+  await campo.press('Enter');
+  await campo.fill(RESPOSTAS.clinica);
+  await enviar.click();
+  await campo.fill(`${RESPOSTAS.nome}n`);
+  await enviar.click();
+  await expect(conversa.getByRole('alert')).toHaveText('São até 300 caracteres. Você escreveu 301.');
+  await campo.fill(RESPOSTAS.nome);
+  await enviar.click();
+  await conversa.getByRole('button', { name: 'Mudar resposta: O que mais toma tempo' }).click();
+  await campo.fill(`${RESPOSTAS.dor} de novo`);
+  await enviar.click();
+  await expect(conversa.locator('.dadas .balao')).toHaveText([
+    `${RESPOSTAS.dor} de novo`,
+    RESPOSTAS.tipo,
+    /SEGREDO3\s+segunda linha/,
+    RESPOSTAS.nome,
+  ]);
+}
+
+test('R-06: a conversa inteira não faz requisição, navegação, janela nem mudança de endereço', async ({
+  page,
+  context,
+}) => {
+  const saidas: string[] = [];
+  await context.exposeBinding('avisarSaida', (_fonte, o: string) => saidas.push(o));
+  await page.addInitScript(() => {
+    const avisar = (window as unknown as { avisarSaida: (o: string) => void }).avisarSaida;
+    // A política de conteúdo recusa a conexão antes de ela virar requisição: a tentativa também conta.
+    document.addEventListener('securitypolicyviolation', (e) => avisar(`recusado: ${e.blockedURI}`));
+    for (const nome of ['RTCPeerConnection', 'BroadcastChannel', 'SharedWorker', 'Worker'])
+      Object.defineProperty(window, nome, {
+        value: class {
+          constructor() {
+            avisar(nome);
+          }
+        },
+      });
+    navigator.sendBeacon = (url) => {
+      avisar(`sendBeacon: ${url}`);
+      return false;
+    };
+  });
+  await page.goto('/');
+  await page.waitForLoadState('load');
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  context.on('request', (r) => saidas.push(`requisição: ${r.url()}`));
+  context.on('page', (p) => saidas.push(`janela: ${p.url()}`));
+  page.on('framenavigated', (f) => saidas.push(`navegação: ${f.url()}`));
+  page.on('websocket', (w) => saidas.push(`websocket: ${w.url()}`));
+  page.on('console', (m) => saidas.push(`console: ${m.text()}`));
+  const antes = await page.evaluate(() => ({
+    url: location.href,
+    historico: history.length,
+    nome: window.name,
+  }));
+
+  await conversarInteiro(page);
+  await page.waitForTimeout(1_000);
+
+  expect(saidas).toEqual([]);
+  expect(
+    await page.evaluate(() => ({ url: location.href, historico: history.length, nome: window.name })),
+  ).toEqual(antes);
+});
+
+test('R-06: nenhum link nem formulário da página leva uma resposta', async ({ page }) => {
+  await page.goto('/');
+
+  await conversarInteiro(page);
+
+  const destinos = await page.evaluate(() =>
+    [...document.querySelectorAll('a[href], form, [src], [action], [formaction]')].map((el) =>
+      ['href', 'src', 'action', 'formaction'].map((a) => el.getAttribute(a) ?? '').join(' '),
+    ),
+  );
+  expect(destinos.length).toBeGreaterThan(3);
+  expect(destinos.filter((d) => /SEGREDO|%53|text=/i.test(d))).toEqual([]);
+  await expect(page.locator('#conversa').getByRole('link', { name: 'Abrir o WhatsApp' })).toHaveAttribute(
+    'href',
+    'https://wa.me/5500000000000',
+  );
+});
+
+test('R-06: depois da conversa inteira e de sair, nada fica gravado no navegador', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await conversarInteiro(page);
+
+  await page.goto('/nao-existe');
+  const gravado = await page.evaluate(async () => ({
+    localStorage: localStorage.length,
+    sessionStorage: sessionStorage.length,
+    cookie: document.cookie,
+    indexedDB: (await indexedDB.databases()).length,
+    cache: (await caches.keys()).length,
+    serviceWorker: (await navigator.serviceWorker.getRegistrations()).length,
+    estado: history.state,
+  }));
+
+  expect(gravado).toEqual({
+    localStorage: 0,
+    sessionStorage: 0,
+    cookie: '',
+    indexedDB: 0,
+    cache: 0,
+    serviceWorker: 0,
+    estado: null,
+  });
+  expect(await context.cookies()).toEqual([]);
+});
+
+test('R-06: ao recarregar, o que estava escrito no campo não reaparece', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#conversa textarea').fill('SEGREDO5');
+
+  await page.reload();
+
+  await expect(page.locator('#conversa textarea')).toHaveValue('');
+});
