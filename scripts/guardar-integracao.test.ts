@@ -485,3 +485,13 @@ describe('segunda passada da revisão: o s longo no nome do registro', () => {
     expect(guardar('Write', { file_path, content: '[]' }).codigo).toBe(2);
   });
 });
+
+describe('segunda passada da revisão: o s longo nos nomes que o Bash só lê', () => {
+  test('node no hook que registra, escrito com o s longo (U+017F), é bloqueado', () => {
+    expect(bash(`node processo/hooks/${junto('regi\u017Ftrar-aprovacao', '.mjs')}`).codigo).toBe(2);
+  });
+
+  test('node no registro.mjs, escrito com o s longo (U+017F), é bloqueado', () => {
+    expect(bash(`node -e "import('./processo/hooks/${junto('regi\u017Ftro', '.mjs')}')"`).codigo).toBe(2);
+  });
+});

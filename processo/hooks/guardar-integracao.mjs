@@ -53,7 +53,8 @@ if (cita(cmd, NOME_SKILLS)) bloquear('o registro de skills só é escrito pelo h
 // O comando que cita um deles só passa se for, inteiro e numa linha só, um comando simples de leitura: cat, head,
 // tail, grep, ls, wc, ou git (com -C opcional) seguido de diff, log, show, status, blame ou add, sem ; & | < >
 // ( ) # crase nem quebra de linha. Só espaço e tabulação separam as palavras. Reduz o risco, mas não o elimina.
-const SENSIVEL = /registrar-aprovacao\.mjs|registro\.mjs|gravarRegistro/i;
+// Os nomes são comparados com as flags i e u: no macOS, o s longo (U+017F) abre o mesmo arquivo.
+const SENSIVEL = /registrar-aprovacao\.mjs|registro\.mjs|gravarRegistro/iu;
 const LEITURA = /^[ \t]*(?:cat|head|tail|grep|ls|wc|git(?:[ \t]+-C[ \t]+[^ \t;&|<>`$()'"\\]+)?[ \t]+(?:diff|log|show|status|blame|add))(?:[ \t]+[^;&|<>`\n\r]*)?$/;
 if (SENSIVEL.test(cmd) && (!LEITURA.test(cmd) || /[\n\r()#]/.test(cmd)))
   bloquear('o hook que registra a aprovação e o registro.mjs só rodam pelo Claude Code, a partir da mensagem da pessoa. '
