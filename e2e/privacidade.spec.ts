@@ -103,9 +103,10 @@ test('ao abrir, rolar e sair, nada fica gravado no navegador', async ({ page, co
   expect(await context.cookies()).toEqual([]);
 });
 
-// R-06 (issue #9): a conversa inteira, com texto que tenta escapar. Aqui a régua é mais dura que a de fora do
-// site: enquanto a pessoa responde, nenhuma requisição, nem para o próprio site, nenhuma navegação e nenhum
-// endereço novo. O link do WhatsApp é a única saída, só com o toque dela, e nesta fase não leva resposta.
+// R-06 e R-08: a conversa inteira, até o resumo, com texto que tenta escapar. Aqui a régua é mais dura que a de
+// fora do site: enquanto a pessoa responde e confere, nenhuma requisição, nem para o próprio site, nenhuma
+// navegação, nenhum endereço novo e nada na área de transferência. O link "Abrir no WhatsApp", que só existe no
+// resumo, é a única saída, e só com o toque dela.
 const RESPOSTAS = {
   dor: 'SEGREDO1 <img src=x onerror=alert(1)><script>alert(2)</script>',
   tipo: 'SEGREDO2 😀 &text=outra #ancora ?a=b',
@@ -113,7 +114,7 @@ const RESPOSTAS = {
   nome: `SEGREDO4${'n'.repeat(292)}`,
 };
 
-/** Responde às quatro perguntas, passa do limite uma vez e muda a primeira resposta. */
+/** Responde às quatro perguntas, passa do limite uma vez, muda a primeira resposta e volta ao resumo. */
 async function conversarInteiro(page: Page) {
   const conversa = page.locator('#conversa .chat');
   const campo = conversa.getByRole('textbox');
@@ -129,10 +130,10 @@ async function conversarInteiro(page: Page) {
   await expect(conversa.getByRole('alert')).toHaveText('São até 300 caracteres. Você escreveu 301.');
   await campo.fill(RESPOSTAS.nome);
   await enviar.click();
-  await conversa.getByRole('button', { name: 'Mudar resposta: O que mais toma tempo' }).click();
+  await conversa.getByRole('button', { name: 'Mudar o que mais toma tempo' }).click();
   await campo.fill(`${RESPOSTAS.dor} de novo`);
   await enviar.click();
-  await expect(conversa.locator('.dadas .balao')).toHaveText([
+  await expect(conversa.locator('.resumo dd:not(:has(button))')).toHaveText([
     `${RESPOSTAS.dor} de novo`,
     RESPOSTAS.tipo,
     /SEGREDO3\s+segunda linha/,
@@ -160,6 +161,13 @@ test('R-06: a conversa inteira não faz requisição, navegação, janela nem mu
       });
     navigator.sendBeacon = (url) => {
       avisar(`sendBeacon: ${url}`);
+      return false;
+    };
+    // A área de transferência é lida por outros programas: sem o toque em "Copiar mensagem", nada vai para ela.
+    for (const nome of ['write', 'writeText'] as const)
+      navigator.clipboard[nome] = async () => avisar(`área de transferência: ${nome}`);
+    document.execCommand = (comando) => {
+      avisar(`execCommand: ${comando}`);
       return false;
     };
   });
@@ -207,22 +215,60 @@ test('R-06: depois da conversa, a página continua sem pedir conexão antecipada
   expect(await conexoesAntecipadas(page, baseURL)).toEqual([]);
 });
 
-test('R-06: nenhum link nem formulário da página leva uma resposta', async ({ page }) => {
-  await page.goto('/');
-
-  await conversarInteiro(page);
-
-  const destinos = await page.evaluate(() =>
+/** Os endereços de cada link, formulário e recurso da página. */
+const destinosDaPagina = (page: Page) =>
+  page.evaluate(() =>
     [...document.querySelectorAll('a[href], form, [src], [action], [formaction]')].map((el) =>
       ['href', 'src', 'action', 'formaction'].map((a) => el.getAttribute(a) ?? '').join(' '),
     ),
   );
+const LEVA_RESPOSTA = /SEGREDO|%53|text=/i;
+
+test('R-06: até o resumo, nenhum link nem formulário da página leva uma resposta', async ({ page }) => {
+  await page.goto('/');
+  const conversa = page.locator('#conversa .chat');
+  const campo = conversa.getByRole('textbox');
+  for (const resposta of [RESPOSTAS.dor, RESPOSTAS.tipo, RESPOSTAS.clinica]) {
+    await campo.fill(resposta);
+    await conversa.getByRole('button', { name: 'Enviar resposta' }).click();
+  }
+  await campo.fill(RESPOSTAS.nome);
+
+  const destinos = await destinosDaPagina(page);
   expect(destinos.length).toBeGreaterThan(3);
-  expect(destinos.filter((d) => /SEGREDO|%53|text=/i.test(d))).toEqual([]);
-  await expect(page.locator('#conversa').getByRole('link', { name: 'Abrir o WhatsApp' })).toHaveAttribute(
-    'href',
-    'https://wa.me/5500000000000',
-  );
+  expect(destinos.filter((d) => LEVA_RESPOSTA.test(d))).toEqual([]);
+  await expect(conversa.getByRole('link')).toHaveCount(0);
+});
+
+test('R-08: no resumo, só o "Abrir no WhatsApp" leva as respostas, e só para o número da Floway', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  await conversarInteiro(page);
+
+  const link = page.locator('#conversa').getByRole('link', { name: 'Abrir no WhatsApp' });
+  const href = (await link.getAttribute('href')) ?? '';
+  const destinos = await destinosDaPagina(page);
+  expect(destinos.length).toBeGreaterThan(3);
+  expect(destinos.map((d) => d.trim()).filter((d) => LEVA_RESPOSTA.test(d))).toEqual([href]);
+  const endereco = new URL(href);
+  expect(endereco.origin + endereco.pathname).toBe('https://wa.me/5500000000000');
+  expect([...endereco.searchParams.keys()]).toEqual(['text']);
+  expect(endereco.hash).toBe('');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(link).not.toHaveAttribute('ping');
+});
+
+test('R-08: ao mudar uma resposta pelo resumo, o link que levava as respostas sai da página', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await conversarInteiro(page);
+
+  await page.locator('#conversa').getByRole('button', { name: 'Mudar seu nome' }).click();
+
+  expect((await destinosDaPagina(page)).filter((d) => LEVA_RESPOSTA.test(d))).toEqual([]);
 });
 
 test('R-06: depois da conversa inteira e de sair, nada fica gravado no navegador', async ({
@@ -305,7 +351,24 @@ test('R-06: na página que volta do cache do navegador, a conversa recomeça vaz
   await expect(conversa.getByRole('heading')).toHaveText('O que mais toma tempo da recepção hoje?');
   await expect(conversa.getByRole('textbox')).toHaveValue('');
   await expect(conversa.locator('.dadas')).toHaveCount(0);
+  await expect(conversa.locator('.resumo')).toHaveCount(0);
+  await expect(conversa.getByRole('link')).toHaveCount(0);
   expect(await page.content()).not.toContain('SEGREDO');
+});
+
+// Sem a permissão, o Chromium dos testes recusa a cópia, e a mensagem aparece num campo, fora do HTML da página.
+test('R-08: na página que volta do cache, a mensagem mostrada para copiar também some', async ({ page }) => {
+  await page.goto('/');
+  await conversarInteiro(page);
+  const conversa = page.locator('#conversa .chat');
+  await conversa.getByRole('button', { name: 'Copiar mensagem' }).click();
+  await expect(conversa.getByRole('textbox', { name: 'Mensagem para copiar' })).toHaveValue(/SEGREDO1/);
+
+  await voltarDoCache(page, true);
+
+  await expect(conversa.getByRole('heading')).toHaveText('O que mais toma tempo da recepção hoje?');
+  await expect(conversa.getByRole('textbox')).toHaveCount(1);
+  await expect(conversa.getByRole('textbox')).toHaveValue('');
 });
 
 test('R-06: na página que volta do cache, o rascunho de outra pergunta também se apaga', async ({ page }) => {

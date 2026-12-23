@@ -1,7 +1,10 @@
-// A tela da conversa (R-06): mostra uma pergunta por vez e as respostas dadas, no lugar do link direto que vem
-// no HTML. É a única parte da conversa que toca na página. O que a pessoa escreve entra só como texto (append,
-// textContent e value) e fica nas variáveis daqui: fechar, recarregar ou sair da página apaga tudo.
+// A tela da conversa (R-06 e R-08): mostra uma pergunta por vez e as respostas dadas e, no fim, a mensagem para
+// conferir, no lugar do link direto que vem no HTML. É a única parte da conversa que toca na página. O que a
+// pessoa escreve entra só como texto (append, textContent e value) e fica nas variáveis daqui. Fechar ou
+// recarregar a página apaga tudo. Sair dela, não: o navegador pode guardá-la inteira, e quem apaga é a volta, no
+// pageshow. As respostas só saem daqui pelo toque em "Abrir no WhatsApp" ou em "Copiar mensagem".
 import { type PassoDeTexto, type Recusa, type Respostas, responder } from './estado';
+import { enderecoDoWhatsapp, montarMensagem } from './mensagem';
 import { avisoDoErro, type Passo, passoDe, proximoPasso, ROTEIRO } from './roteiro';
 
 /** A altura do campo: de uma a cinco linhas de 24 px, com 20 px de espaço interno. */
@@ -24,21 +27,23 @@ function novo<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-function setaParaCima() {
+const PARA_CIMA = 'M12 19V5M6 11l6-6 6 6';
+const PARA_A_DIREITA = 'M5 12h14M13 6l6 6-6 6';
+
+function seta(desenho: string) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'seta');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   const traco = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  traco.setAttribute('d', 'M12 19V5M6 11l6-6 6 6');
+  traco.setAttribute('d', desenho);
   svg.append(traco);
   return svg;
 }
 
 /** Troca o link direto do cartão pela conversa. Se a montagem falhar, o cartão fica como estava. */
 export function ligarConversa(cartao: HTMLElement) {
-  const direto = cartao.querySelector('.direto');
-  if (!direto) return;
+  if (!cartao.querySelector('.direto')) return;
 
   let respostas: Respostas = {};
   // O que a pessoa escreveu e ainda não enviou, para não se perder quando ela muda outra resposta.
@@ -93,14 +98,14 @@ export function ligarConversa(cartao: HTMLElement) {
     if (focoNoCartao) cartao.querySelector('h3')?.focus({ preventScroll: true });
   }
 
-  /** Monta tudo fora da página e troca de uma vez. Sem pergunta, a conversa acabou. */
+  /** Monta tudo fora da página e troca de uma vez. Sem pergunta, a conversa acabou: é a hora de conferir. */
   function mostrar(passo: Passo | null, mudando = false) {
     const partes: Node[] = [];
-    const dadas = ROTEIRO.filter((p) => p !== passo && respostas[p.id] !== undefined);
-    if (dadas.length > 0) partes.push(listaDasDadas(dadas));
-    if (passo) partes.push(perguntaDe(passo, mudando));
-    // Provisório: a issue #10 põe aqui a conferência da mensagem. O link não leva nenhuma resposta.
-    else if (direto) partes.push(direto);
+    if (passo) {
+      const dadas = ROTEIRO.filter((p) => p !== passo && respostas[p.id] !== undefined);
+      if (dadas.length > 0) partes.push(listaDasDadas(dadas));
+      partes.push(perguntaDe(passo, mudando));
+    } else partes.push(resumo());
 
     cartao.replaceChildren(...partes);
     ajustarCampo();
@@ -110,6 +115,74 @@ export function ligarConversa(cartao: HTMLElement) {
     const campo = cartao.querySelector('textarea');
     // Vazio, o campo já tem a altura do CSS: a primeira montagem não depende de medir a página.
     if (campo?.value) ajustarAltura(campo);
+  }
+
+  /** A mensagem para conferir. É o único lugar da página em que um link leva respostas. */
+  function resumo() {
+    const mensagem = montarMensagem(respostas);
+    const link = novo(
+      'a',
+      {
+        class: 'botao',
+        href: enderecoDoWhatsapp(import.meta.env.VITE_WHATSAPP, mensagem),
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        'aria-describedby': 'conversa-abre',
+      },
+      'Abrir no WhatsApp',
+      seta(PARA_A_DIREITA),
+    );
+    const copiar = novo('button', { type: 'button', class: 'botao texto' }, 'Copiar mensagem');
+    const recado = novo('p', { class: 'ajuda', role: 'status' });
+    const reserva = textoParaSelecionar(mensagem);
+    const copia = novo('div', { class: 'copia' }, recado);
+    copiar.addEventListener('click', async () => {
+      // Esvaziar antes faz o leitor de tela ler de novo o mesmo recado na segunda cópia. O recado não sai do
+      // lugar: uma região viva que sai da página e volta pode ser lida em dobro ou não ser lida.
+      recado.textContent = '';
+      try {
+        await navigator.clipboard.writeText(mensagem);
+        recado.textContent = 'Mensagem copiada.';
+        reserva.remove();
+      } catch {
+        recado.textContent = 'Não deu para copiar. Selecione o texto abaixo.';
+        copia.append(reserva);
+        ajustarCampo();
+      }
+      // O recado nasce embaixo do botão e pode ficar fora da tela, como o aviso de erro do campo.
+      copia.scrollIntoView({ block: 'nearest' });
+    });
+
+    return novo(
+      'div',
+      { class: 'resumo' },
+      novo('p', { class: 'rotulo' }, 'Floway'),
+      novo('h3', { tabindex: '-1' }, 'Confira a sua mensagem'),
+      novo('dl', {}, ...ROTEIRO.map(linhaDoResumo)),
+      novo('div', { class: 'acoes' }, link, copiar),
+      novo(
+        'p',
+        { id: 'conversa-abre', class: 'ajuda' },
+        'O WhatsApp abre com a mensagem escrita. Você confere e envia.',
+      ),
+      copia,
+    );
+  }
+
+  function linhaDoResumo(p: Passo) {
+    const mudar = novo(
+      'button',
+      { type: 'button', class: 'botao texto', 'aria-label': `Mudar ${p.rotulo.toLowerCase()}` },
+      'Mudar',
+    );
+    mudar.addEventListener('click', () => seguirPara(p, true));
+    return novo(
+      'div',
+      {},
+      novo('dt', {}, p.rotulo),
+      novo('dd', {}, respostas[p.id] ?? ''),
+      novo('dd', {}, mudar),
+    );
   }
 
   /** Mostra o próximo passo e leva o foco ao título dele, para o leitor de tela o ler. */
@@ -200,7 +273,7 @@ export function ligarConversa(cartao: HTMLElement) {
         'div',
         { class: 'caixa' },
         campo,
-        novo('button', { class: 'enviar', 'aria-label': 'Enviar resposta' }, setaParaCima()),
+        novo('button', { class: 'enviar', 'aria-label': 'Enviar resposta' }, seta(PARA_CIMA)),
       ),
       aviso,
     );
@@ -260,8 +333,23 @@ export function ligarConversa(cartao: HTMLElement) {
   }
 }
 
-/** O campo cresce com o texto, até cinco linhas, e depois rola por dentro. */
+/** A mensagem inteira num campo só de leitura: dá para selecionar com o dedo, o mouse ou o teclado. */
+function textoParaSelecionar(mensagem: string) {
+  const campo = novo('textarea', {
+    readonly: '',
+    // Pelos mesmos motivos do campo de escrever: nem o corretor nem a sessão guardada levam o texto.
+    autocomplete: 'off',
+    spellcheck: 'false',
+    writingsuggestions: 'false',
+    'aria-label': 'Mensagem para copiar',
+  });
+  campo.value = mensagem;
+  return campo;
+}
+
+/** O campo de escrever cresce com o texto, até cinco linhas, e depois rola por dentro. O de copiar mostra tudo. */
 function ajustarAltura(campo: HTMLTextAreaElement) {
+  const maximo = campo.readOnly ? Number.POSITIVE_INFINITY : ALTURA_DE_CINCO_LINHAS;
   campo.style.height = `${ALTURA_DE_UMA_LINHA}px`;
-  campo.style.height = `${Math.min(ALTURA_DE_CINCO_LINHAS, campo.scrollHeight)}px`;
+  campo.style.height = `${Math.min(maximo, campo.scrollHeight)}px`;
 }

@@ -1,5 +1,5 @@
-// R-06, R-10 e R-13: a tela da conversa parada, em cada estado: medidas, contraste por pixel, axe, larguras,
-// foco à vista e nenhum salto. As telas são as R-06-conversa-*, sem a rede (#12) e o bot (#18).
+// R-06, R-08, R-10 e R-13: a tela da conversa parada, em cada estado: medidas, contraste por pixel, axe, larguras,
+// foco à vista e nenhum salto. As telas são as R-06-conversa-* e a R-08-conversa-resumo, sem a rede (#12) e o bot (#18).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { contrasteDoDesenho, piorContrasteDoTexto } from './pixels';
@@ -12,6 +12,8 @@ const pergunta = (page: Page) => cartao(page).getByRole('heading');
 const campo = (page: Page) => cartao(page).getByRole('textbox');
 const opcao = (page: Page, nome: string) => cartao(page).getByRole('button', { name: nome, exact: true });
 const enviar = (page: Page) => cartao(page).getByRole('button', { name: 'Enviar resposta' });
+const copiar = (page: Page) => cartao(page).getByRole('button', { name: 'Copiar mensagem' });
+const recado = (page: Page) => cartao(page).getByRole('status');
 
 // Cada estado da conversa, a partir da página aberta.
 const ESTADOS: Record<string, (page: Page) => Promise<void>> = {
@@ -32,16 +34,35 @@ const ESTADOS: Record<string, (page: Page) => Promise<void>> = {
       .getByRole('button', { name: /^Mudar resposta/ })
       .click();
   },
-  'no fim': async (page) => {
-    await opcao(page, 'Confirmar consultas').click();
-    await opcao(page, 'Odontologia').click();
-    await campo(page).fill('Clínica Exemplo');
-    await enviar(page).click();
-    await campo(page).fill('Ana');
-    await enviar(page).click();
+  'no resumo': (page) => chegarAoResumo(page, 'Clínica Exemplo', 'Ana'),
+  'no resumo com respostas longas': (page) =>
+    chegarAoResumo(page, 'm'.repeat(300), 'Ana Beatriz da recepção '.repeat(12).trim()),
+  'com a mensagem copiada': async (page) => {
+    await page.context().grantPermissions(['clipboard-write']);
+    await chegarAoResumo(page, 'Clínica Exemplo', 'Ana');
+    await copiar(page).click();
+    await expect(recado(page)).toHaveText('Mensagem copiada.');
+    await page.mouse.move(0, 0);
+  },
+  // Sem a permissão, o Chromium dos testes recusa a cópia de verdade.
+  'com a cópia recusada': async (page) => {
+    await chegarAoResumo(page, 'm'.repeat(300), 'Ana');
+    await copiar(page).click();
+    await expect(recado(page)).toHaveText('Não deu para copiar. Selecione o texto abaixo.');
     await page.mouse.move(0, 0);
   },
 };
+
+async function chegarAoResumo(page: Page, clinica: string, nome: string) {
+  await opcao(page, 'Confirmar consultas').click();
+  await opcao(page, 'Odontologia').click();
+  await campo(page).fill(clinica);
+  await enviar(page).click();
+  await campo(page).fill(nome);
+  await enviar(page).click();
+  await expect(pergunta(page)).toHaveText('Confira a sua mensagem');
+  await page.mouse.move(0, 0);
+}
 
 const larguraQueSobra = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -122,6 +143,128 @@ test('R-13: em 320 px, uma palavra de 300 letras quebra dentro do balão', async
   expect(balao).toBeGreaterThan(chat);
   expect(await larguraQueSobra(page)).toBe(0);
   expect(await cartao(page).evaluate((c) => c.scrollWidth - c.clientWidth)).toBe(0);
+});
+
+// O texto de um campo não é um nó de texto, e a medida de cada estado não o vê.
+test('R-10: a mensagem para selecionar tem 4,5:1 com o fundo do campo, e o contorno dele, 3:1', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await ESTADOS['com a cópia recusada'](page);
+  const texto = cartao(page).getByRole('textbox', { name: 'Mensagem para copiar' });
+  await texto.evaluate((c) => c.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  const caixa = await texto.boundingBox();
+  if (!caixa) throw new Error('a mensagem não está na página');
+  const y = caixa.y + 100;
+
+  const letras = await contrasteDoDesenho(
+    page,
+    { x: caixa.x + 17, y: caixa.y + 10, width: 200, height: 24 },
+    { x: caixa.x + 6, y },
+  );
+  // Uma faixa que atravessa o contorno da esquerda, de 3 px fora a 5 px dentro.
+  const contorno = await contrasteDoDesenho(
+    page,
+    { x: caixa.x - 3, y, width: 8, height: 1 },
+    { x: caixa.x + 4, y },
+  );
+
+  expect(letras).toBeGreaterThanOrEqual(4.5);
+  expect(contorno).toBeGreaterThanOrEqual(3);
+});
+
+test('R-13: em 320 px, o resumo com respostas longas e a mensagem para selecionar cabem no cartão', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  await ESTADOS['com a cópia recusada'](page);
+
+  expect(await cartao(page).evaluate((c) => c.scrollWidth - c.clientWidth)).toBe(0);
+  const lados = await cartao(page).evaluate((c) => {
+    const dentro = c.getBoundingClientRect();
+    return [...c.querySelectorAll('dd, a, button, textarea')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.left < dentro.left + 20 || r.right > dentro.right - 20;
+    }).length;
+  });
+  expect(lados).toBe(0);
+});
+
+test('R-08: o link tem 48 px de altura, e "Mudar" e "Copiar mensagem", pelo menos 28', async ({ page }) => {
+  await page.goto('/');
+  await ESTADOS['no resumo'](page);
+
+  const altura = (el: Element) => Math.round(el.getBoundingClientRect().height);
+  expect(await cartao(page).getByRole('link').evaluate(altura)).toBe(48);
+  const botoes = await cartao(page)
+    .getByRole('button')
+    .evaluateAll((b) => b.map((el) => el.getBoundingClientRect().height));
+  expect(botoes).toHaveLength(5);
+  expect(Math.min(...botoes)).toBeGreaterThanOrEqual(28);
+});
+
+// Como na R-08-conversa-resumo: uma linha a cada 64 px, com a resposta em negrito e "Mudar" no meio, à direita.
+test('R-08: cada linha do resumo tem 64 px, com "Mudar" centrado à direita', async ({ page }) => {
+  await page.goto('/');
+  await ESTADOS['no resumo'](page);
+
+  const linhas = await cartao(page)
+    .locator('dl > div')
+    .evaluateAll((divs) =>
+      divs.map((d) => {
+        const linha = d.getBoundingClientRect();
+        const botao = d.querySelector('button')?.getBoundingClientRect();
+        if (!botao) throw new Error('a linha não tem botão');
+        return {
+          altura: Math.round(linha.height),
+          aDireita: Math.round(linha.right - botao.right),
+          foraDoCentro: Math.abs((botao.top + botao.bottom) / 2 - (linha.top + linha.bottom) / 2),
+        };
+      }),
+    );
+
+  expect(linhas.map((l) => l.altura)).toEqual([64, 64, 64, 64]);
+  expect(linhas.map((l) => l.aDireita)).toEqual([0, 0, 0, 0]);
+  expect(Math.max(...linhas.map((l) => l.foraDoCentro))).toBeLessThanOrEqual(1);
+});
+
+test('R-08: ao copiar, o recado que nasceria fora da tela é trazido à vista', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto('/');
+  await ESTADOS['no resumo'](page);
+  await copiar(page).evaluate((b) =>
+    scrollBy({ top: b.getBoundingClientRect().bottom - innerHeight + 4, behavior: 'instant' }),
+  );
+  await expect(recado(page)).not.toBeInViewport();
+
+  await copiar(page).evaluate((b: HTMLElement) => b.click());
+
+  await expect(recado(page)).toHaveText('Não deu para copiar. Selecione o texto abaixo.');
+  await exigirInteiroNaTela(recado(page));
+  expect((await recado(page).boundingBox())?.y).toBeGreaterThanOrEqual(72);
+});
+
+test('R-08: ao girar o celular, a mensagem para selecionar continua inteira', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/');
+  await ESTADOS['com a cópia recusada'](page);
+  const texto = cartao(page).getByRole('textbox', { name: 'Mensagem para copiar' });
+  const deitado = (await texto.boundingBox())?.height ?? 0;
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await expect.poll(() => texto.evaluate((c) => c.scrollHeight - c.clientHeight)).toBe(0);
+  expect((await texto.boundingBox())?.height).toBeGreaterThan(deitado);
+});
+
+test('R-13: com cores forçadas, o link e a mensagem para selecionar mantêm um contorno', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/');
+  await ESTADOS['com a cópia recusada'](page);
+
+  await expect(cartao(page).getByRole('link')).toHaveCSS('border-top-style', 'solid');
+  await expect(cartao(page).getByRole('textbox')).toHaveCSS('border-top-style', 'solid');
 });
 
 test('R-06: o cartão é o vidro da conversa, papel a 80% com 16 px de desfoque', async ({ page }) => {
@@ -376,9 +519,9 @@ test('R-06: com a pergunta quase atrás do cabeçalho, a página volta só o que
 test('R-06: ao mudar a primeira resposta no fim, a pergunta dela fica à vista', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto('/');
-  await ESTADOS['no fim'](page);
+  await ESTADOS['no resumo'](page);
 
-  await cartao(page).getByRole('button', { name: 'Mudar resposta: O que mais toma tempo' }).click();
+  await cartao(page).getByRole('button', { name: 'Mudar o que mais toma tempo' }).click();
 
   await exigirInteiroNaTela(pergunta(page));
   expect((await pergunta(page).boundingBox())?.y).toBeGreaterThanOrEqual(72);
