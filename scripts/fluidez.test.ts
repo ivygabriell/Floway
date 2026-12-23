@@ -79,3 +79,7 @@ test('R-10: com a página vazia já lenta, o computador está ocupado ou na bate
     'a página vazia fez 30.0 quadros por segundo: ligue o computador na tomada e feche o que for pesado',
   ]);
 });
+
+test('R-10: um trecho sem quadros que cheguem não passa por bom', () => {
+  expect(() => medirQuadros(instantes(16, 16, 16))).toThrow('poucos quadros');
+});

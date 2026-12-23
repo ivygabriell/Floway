@@ -42,6 +42,7 @@ export function medirQuadros(tempos) {
     .slice(1)
     .map((t, i) => t - tempos[i])
     .slice(QUADROS_DESCARTADOS);
+  if (duracoes.length === 0) throw new Error('poucos quadros para medir');
   const total = duracoes.reduce((soma, d) => soma + d, 0);
   return { qps: (1000 * duracoes.length) / total, pior: Math.max(...duracoes) };
 }
@@ -135,18 +136,28 @@ async function medir() {
           ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []),
         ],
       });
-      const page = await (await navegador.newContext(tela)).newPage();
-      if (medidas.placa === null) {
-        medidas.placa = await placaDeVideo(page);
-        medidas.vazia = medirQuadros(await percorrer(page, { ate: 'topo', ms: 2000 })).qps;
+      try {
+        const page = await (await navegador.newContext(tela)).newPage();
+        if (medidas.placa === null) {
+          medidas.placa = await placaDeVideo(page);
+          medidas.vazia = medirQuadros(await percorrer(page, { ate: 'topo', ms: 2000 })).qps;
+        }
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: lentidao });
+        await page.goto(`http://localhost:${PORTA}/`);
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(500);
+        if ((await page.locator('[data-chega][style], [data-chega] [style]').count()) === 0)
+          throw new Error('o movimento não ligou, e a página parada não mede nada');
+        for (const trecho of TRECHOS) {
+          // De volta ao topo, o desenho ainda alcança a rolagem por alguns quadros: isso não é do trecho novo.
+          await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+          await page.waitForTimeout(700);
+          trechos[trecho.nome].push(medirQuadros(await percorrer(page, trecho)));
+        }
+      } finally {
+        await navegador.close();
       }
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: lentidao });
-      await page.goto(`http://localhost:${PORTA}/`);
-      await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(500);
-      for (const trecho of TRECHOS) trechos[trecho.nome].push(medirQuadros(await percorrer(page, trecho)));
-      await navegador.close();
     }
   }
   return medidas;
