@@ -64,6 +64,15 @@ jobs:
           path: ~/pacotes-do-ubuntu/*.deb
           key: ${{ steps.pacotes.outputs.versoes }}${{ steps.pacotes.outputs.imagem }}
           restore-keys: ${{ steps.pacotes.outputs.versoes }}
+      - name: PROVA DA #38, estragar o cache de quatro jeitos
+        run: |
+          cd ~/pacotes-do-ubuntu
+          mesmo=$(ls libflite1_*.deb); antes=$(stat -c %s "$mesmo")
+          printf 'X' | dd of="$mesmo" bs=1 seek=5000000 conv=notrunc status=none
+          echo "um byte trocado: $mesmo, tamanho $antes e agora $(stat -c %s "$mesmo")"
+          truncate -s 1000 libcodec2-*.deb
+          cp libopus0_*.deb libx265-215_9.9-9_amd64v3.deb
+          echo lixo > lixo.deb
       # O apt só olha o tamanho de um pacote que já está na pasta dele (pkgAcqArchive, em apt-pkg/acquire-item.cc).
       # Aqui entra só o que tem o nome e o SHA-256 da lista assinada do Ubuntu.
       - name: Aproveitar os pacotes guardados que estão íntegros
