@@ -78,8 +78,9 @@
 }
 
 .como h3 {
-  margin-block: var(--espaco-3) 10px;
+  margin-block: var(--espaco-2) 6px;
   font-size: 1.5rem;
+  line-height: 1.5;
 }
 
 /* ---------- Perguntas (R-17): details e summary, que abrem sem JavaScript e dizem ao leitor de tela se estão
