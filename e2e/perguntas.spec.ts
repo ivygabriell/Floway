@@ -95,6 +95,27 @@ test('R-17: o Tab passa pelas três perguntas, na ordem, com o anel de foco', as
   await expect(perguntas.nth(2)).toBeFocused();
 });
 
+// O anel tem 2 px e fica a 2 px da pergunta: a resposta aberta começa depois dele.
+test('R-17: com a pergunta aberta, o anel de foco não cobre a resposta', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+
+  const fimDaPergunta = await page
+    .locator('#perguntas summary')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+  const topoDasLetras = await page
+    .locator('#perguntas details p')
+    .first()
+    .evaluate((el) => {
+      const letras = document.createRange();
+      letras.selectNodeContents(el);
+      return letras.getBoundingClientRect().top;
+    });
+
+  expect(topoDasLetras - fimDaPergunta).toBeGreaterThanOrEqual(4);
+});
+
 test.describe('com o JavaScript bloqueado', () => {
   test.use({ javaScriptEnabled: false, hasTouch: true });
 
@@ -151,11 +172,14 @@ test('R-17: no computador, o cartão tem 680 px, no meio da tela', async ({ page
 // O sinal é "+" fechada e "−" aberta: o traço em pé, no alto do sinal, só existe na fechada.
 async function contrasteDoTracoEmPe(page: Page, texto: string) {
   await centralizar(pergunta(page, texto));
-  const caixa = await pergunta(page, texto).boundingBox();
-  if (!caixa) throw new Error('a pergunta não está na tela');
-  const meio = caixa.y + caixa.height / 2;
-  const alto = { x: caixa.x + caixa.width - 9, y: meio - 7, width: 2, height: 4 };
-  return contrasteDoDesenho(page, alto, { x: caixa.x + caixa.width - 14, y: meio - 6 });
+  const { direita, meio } = await pergunta(page, texto).evaluate((el) => {
+    const letras = document.createRange();
+    letras.selectNodeContents(el);
+    const r = letras.getBoundingClientRect();
+    return { direita: el.getBoundingClientRect().right, meio: r.top + r.height / 2 };
+  });
+  const alto = { x: direita - 9, y: meio - 7, width: 2, height: 4 };
+  return contrasteDoDesenho(page, alto, { x: direita - 14, y: meio - 6 });
 }
 
 test('R-17: o sinal da pergunta é "+" quando fechada e vira "−" quando aberta', async ({ page }) => {

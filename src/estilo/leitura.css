@@ -105,6 +105,11 @@
   cursor: pointer;
 }
 
+/* Aberta, a pergunta encolhe embaixo: o anel de foco cabe entre ela e a resposta. */
+.perguntas details[open] summary {
+  padding-bottom: 6px;
+}
+
 /* O Safari antigo desenha a seta por este seletor, mesmo sem list-item. */
 .perguntas summary::-webkit-details-marker {
   display: none;
@@ -121,13 +126,21 @@
   border-top: var(--traco-medio) solid var(--acento);
 }
 
-.perguntas details:not([open]) summary::after {
+.perguntas summary::after {
   transform: rotate(90deg);
 }
 
+/* Aberta, com 10 px a menos embaixo, o meio da pergunta fica 5 px abaixo do meio da caixa. */
+.perguntas details[open] summary::before {
+  top: calc(50% + 4px);
+}
+
+.perguntas details[open] summary::after {
+  display: none;
+}
+
 .perguntas .vidro p {
-  margin-top: -6px;
-  padding: 0 var(--espaco-8) var(--espaco-4) 0;
+  padding: var(--espaco-1) var(--espaco-8) var(--espaco-4) 0;
   font-size: 0.9375rem;
 }
 
