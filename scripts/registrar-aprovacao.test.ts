@@ -426,3 +426,15 @@ describe('limites aceitos: sem aviso e sem registro', () => {
     expect(r.saida).toBe('');
   });
 });
+
+describe('segunda passada da revisão: os espaços entre a palavra e o # têm o mesmo limite do guarda', () => {
+  test('a frase com 20 espaços registra', () => {
+    expect(rodarHook(junto('apro', 'vo', ' '.repeat(20), '#', String(PR))).prs).toEqual([PR]);
+  });
+
+  test('a frase com 21 espaços não registra', () => {
+    const r = rodarHook(junto('apro', 'vo', ' '.repeat(21), '#', String(PR)));
+    expect(r.prs).toEqual([]);
+    expect(r.saida).toMatch(/Não registrei/);
+  });
+});
