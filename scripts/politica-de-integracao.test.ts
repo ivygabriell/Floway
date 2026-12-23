@@ -21,13 +21,17 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-type Arquivo = { filename: string; status: string; previous_filename?: string };
+type Arquivo = { filename?: string; status: string; previous_filename?: string };
 type Pr = {
   body?: string;
   labels?: string[];
   changedFiles?: number;
   paginas: Arquivo[][];
   apiFalha?: boolean;
+  /** A resposta crua do `gh api`, no lugar das páginas. */
+  respostaApi?: string;
+  /** O commit que o `gh pr view` devolve da segunda vez em diante, como se o PR mudasse no meio da leitura. */
+  shaDepois?: string;
 };
 
 /** O ambiente sem as variáveis GIT_*, para nenhum comando cair no repositório de quem roda o teste. */
@@ -65,24 +69,32 @@ function rodarPolitica(pr: Pr) {
     headRefOid: SHA,
     headRefName: 'tarefa',
     body: pr.body ?? CORPO_BASICO,
-    files: todos.slice(0, 100).map((f) => ({ path: f.filename })),
+    files: todos.slice(0, 100).map((f) => ({ path: f.filename ?? '' })),
     changedFiles: pr.changedFiles ?? todos.length,
     additions: 1,
     deletions: 0,
     labels: (pr.labels ?? ['lead-integra']).map((name) => ({ name })),
   };
   writeFileSync(join(dir, 'vista.json'), JSON.stringify(vista));
-  writeFileSync(join(dir, 'paginas.json'), JSON.stringify(pr.paginas));
+  writeFileSync(join(dir, 'vista2.json'), JSON.stringify({ ...vista, headRefOid: pr.shaDepois ?? SHA }));
+  writeFileSync(join(dir, 'paginas.json'), pr.respostaApi ?? JSON.stringify(pr.paginas));
   const gh = join(dir, 'gh-falso.mjs');
   writeFileSync(
     gh,
     [
       '#!/usr/bin/env node',
-      "import { readFileSync } from 'node:fs';",
+      "import { existsSync, readFileSync, writeFileSync } from 'node:fs';",
       'const args = process.argv.slice(2);',
       `const dir = ${JSON.stringify(dir)};`,
       // Sem process.exit depois de escrever: num pipe, fora do Linux, a saída longa seria cortada.
-      "if (args[0] === 'pr' && args[1] === 'view') process.stdout.write(readFileSync(dir + '/vista.json', 'utf8'));",
+      // O `gh pr view` devolve só os campos pedidos no --json, como o gh de verdade.
+      "if (args[0] === 'pr' && args[1] === 'view') {",
+      "  const vez = existsSync(dir + '/vezes') ? Number(readFileSync(dir + '/vezes', 'utf8')) : 0;",
+      "  writeFileSync(dir + '/vezes', String(vez + 1));",
+      "  const v = JSON.parse(readFileSync(dir + (vez === 0 ? '/vista.json' : '/vista2.json'), 'utf8'));",
+      "  const campos = args[args.indexOf('--json') + 1].split(',');",
+      '  process.stdout.write(JSON.stringify(Object.fromEntries(campos.filter((c) => c in v).map((c) => [c, v[c]]))));',
+      '}',
       `else if (args[0] === 'api' && args[1] === 'repos/{owner}/{repo}/pulls/${PR}/files' && args.includes('--paginate') && args.includes('--slurp')) {`,
       `  if (${pr.apiFalha ? 'true' : 'false'}) { process.stderr.write('gh falso: sem rede'); process.exitCode = 1; }`,
       "  else process.stdout.write(readFileSync(dir + '/paginas.json', 'utf8'));",
@@ -207,5 +219,137 @@ describe('as configurações do PostCSS e da Vercel são protegidas', () => {
   test('mexer no .vercelignore toca a área de regras', () => {
     const r = rodarPolitica({ paginas: [[{ filename: '.vercelignore', status: 'modified' }]] });
     expect(arquivosDaArea(r, 'regras')).toEqual(['.vercelignore']);
+  });
+});
+
+describe('a comparação de caminhos não depende de maiúsculas nem de quebra de linha', () => {
+  test('processo/Hooks/registro.mjs, com maiúscula, toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'processo/Hooks/registro.mjs', status: 'modified' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['processo/Hooks/registro.mjs']);
+  });
+
+  test('claude.md, em minúsculas, toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'claude.md', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['claude.md']);
+  });
+
+  test('um nome com quebra de linha dentro de processo/hooks toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'processo/hooks/a\nb.mjs', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['processo/hooks/a\nb.mjs']);
+  });
+});
+
+describe('a pasta protegida também casa sozinha, como symlink ou submódulo', () => {
+  test('api, sem nada depois, toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'api', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['api']);
+  });
+
+  test('ferramentas, sem nada depois, toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'ferramentas', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['ferramentas']);
+  });
+
+  test('apis, que só começa igual, não toca área sensível', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'apis', status: 'added' }]] });
+    expect(areas(r)).toEqual([]);
+  });
+});
+
+describe('a lista de arquivos precisa estar inteira', () => {
+  test('um item sem filename não passa', () => {
+    const r = rodarPolitica({ paginas: [[{ status: 'modified' }]] });
+    expect(r.codigo).toBe(1);
+    expect(r.resultado.erros.join('\n')).toMatch(/sem o nome/);
+  });
+
+  test('um item repetido entre páginas não passa, porque a lista fica com menos arquivos do que o total', () => {
+    const item = { filename: 'src/a.ts', status: 'modified' };
+    const r = rodarPolitica({ paginas: [[item], [item]], changedFiles: 2 });
+    expect(r.codigo).toBe(1);
+    expect(r.resultado.erros.join('\n')).toMatch(/2 arquivos.*1/);
+  });
+
+  test('mais arquivos do que o total do PR não passa', () => {
+    const r = rodarPolitica({
+      paginas: [
+        [
+          { filename: 'src/a.ts', status: 'modified' },
+          { filename: 'src/b.ts', status: 'modified' },
+        ],
+      ],
+      changedFiles: 1,
+    });
+    expect(r.codigo).toBe(1);
+  });
+
+  test('um arquivo renomeado com o total maior do que os itens recebidos não passa', () => {
+    const r = rodarPolitica({
+      paginas: [[{ filename: 'src/b.ts', status: 'renamed', previous_filename: 'src/a.ts' }]],
+      changedFiles: 2,
+    });
+    expect(r.codigo).toBe(1);
+    expect(r.resultado.erros.join('\n')).toMatch(/2 arquivos.*1/);
+  });
+
+  test('o commit que muda durante a leitura não passa', () => {
+    const r = rodarPolitica({
+      paginas: [[{ filename: 'src/a.ts', status: 'modified' }]],
+      shaDepois: 'c'.repeat(40),
+    });
+    expect(r.codigo).toBe(1);
+    expect(r.resultado.erros.join('\n')).toMatch(/mudou durante a leitura/);
+  });
+
+  test('a resposta da API num formato desconhecido não passa', () => {
+    const r = rodarPolitica({ paginas: [], respostaApi: '{"message": "Not Found"}' });
+    expect(r.codigo).toBe(1);
+    expect(r.resultado.erros.join('\n')).toMatch(/formato que não conheço/);
+  });
+
+  test('a resposta da API acima de 1 MB é lida inteira e passa', () => {
+    const pagina = Array.from({ length: 2_000 }, (_, i) => ({
+      filename: `src/${'x'.repeat(600)}${i}.ts`,
+      status: 'added',
+    }));
+    const r = rodarPolitica({ paginas: [pagina] });
+    expect(JSON.stringify([pagina]).length).toBeGreaterThan(1_000_000);
+    expect(r.resultado?.erros).toEqual([]);
+    expect(r.codigo).toBe(0);
+  });
+});
+
+describe('a escolha das personas conta os itens da API', () => {
+  const CORPO_PADRAO = [
+    '**Sua aprovação:** não precisa, é mudança de comportamento sem área sensível.',
+    'Impacto e motivo: Padrão, muda comportamento.',
+    'Papel: designer',
+  ].join('\n');
+
+  test('um arquivo renomeado e outro mudado, com poucas linhas, pedem só o code-reviewer', () => {
+    const r = rodarPolitica({
+      body: CORPO_PADRAO,
+      paginas: [
+        [
+          { filename: 'src/b.ts', status: 'renamed', previous_filename: 'src/a.ts' },
+          { filename: 'src/c.ts', status: 'modified' },
+        ],
+      ],
+    });
+    expect(r.resultado.personas_exigidas.map((p: { skill: string }) => p.skill)).toEqual([
+      'agent-skills:code-reviewer',
+    ]);
+  });
+});
+
+describe('as configurações do PostCSS e da Vercel são protegidas também numa subpasta', () => {
+  test('site/.postcssrc.json toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'site/.postcssrc.json', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['site/.postcssrc.json']);
+  });
+
+  test('site/.vercelignore toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'site/.vercelignore', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['site/.vercelignore']);
   });
 });

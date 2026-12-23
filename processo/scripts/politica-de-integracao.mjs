@@ -24,7 +24,10 @@ function sair(codigo, mensagem) {
   process.exit(codigo);
 }
 
+// Issue #27, revisão do PR #29: a comparação ignora maiúsculas (no macOS, processo/Hooks é a mesma pasta),
+// o ** casa nome com quebra de linha (flag s) e "X/**" casa também o próprio X (um symlink ou submódulo).
 function globParaRegex(glob) {
+  if (glob.endsWith('/**')) return new RegExp(`${globParaRegex(glob.slice(0, -3)).source.slice(0, -1)}(?:/.*)?$`, 'is');
   let r = '';
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
@@ -36,7 +39,7 @@ function globParaRegex(glob) {
     } else if (c === '?') r += '[^/]';
     else r += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${r}$`);
+  return new RegExp(`^${r}$`, 'is');
 }
 
 function normalizarTrilha(t) {
@@ -104,14 +107,15 @@ function mapaDeCenarios() {
 }
 
 // As personas da tabela "Quanto verificar" do núcleo 01
-function personasDaTrilha(trilha, arquivos, linhas) {
+// A quantidade é a dos itens da API: um arquivo renomeado conta como um, e não como os dois caminhos.
+function personasDaTrilha(trilha, quantidade, linhas) {
   if (trilha === 'Profundo') return ['code-reviewer', 'test-engineer', 'security-auditor'];
   if (trilha !== 'Padrão') return [];
-  const pequeno = arquivos.length <= 2 && linhas !== null && linhas < 50;
+  const pequeno = quantidade <= 2 && linhas !== null && linhas < 50;
   return pequeno ? ['code-reviewer'] : ['code-reviewer', 'test-engineer'];
 }
 
-function exigencias({ papel, cenarios, trilha, arquivos, linhas, exigirPapel = true }) {
+function exigencias({ papel, cenarios, trilha, quantidade, linhas, exigirPapel = true }) {
   const erros = [];
   const papeis = papeisDoProjeto();
   const skills = [];
@@ -131,12 +135,12 @@ function exigencias({ papel, cenarios, trilha, arquivos, linhas, exigirPapel = t
     validos.push(achado.nome);
     for (const s of achado.skills) somar(s, `cenário ${achado.nome}`);
   }
-  const personas = personasDaTrilha(trilha, arquivos, linhas).map((p) => ({ skill: `agent-skills:${p}`, origem: `trilha ${trilha}` }));
+  const personas = personasDaTrilha(trilha, quantidade, linhas).map((p) => ({ skill: `agent-skills:${p}`, origem: `trilha ${trilha}` }));
   const lead = skillsDoPapel('lead').map((skill) => ({ skill, origem: 'a Lead, na sessão que integra' }));
   return { papel: papel || null, cenarios: validos, skills_exigidas: skills, personas_exigidas: personas, skills_da_lead: lead, erros };
 }
 
-function avaliar({ arquivos, trilha, papel, cenarios, linhas = null, exigirPapel = true, aprovacao = null, etiquetas = null, errosDeLeitura = [] }, politica) {
+function avaliar({ arquivos, quantidade = arquivos.length, trilha, papel, cenarios, linhas = null, exigirPapel = true, aprovacao = null, etiquetas = null, errosDeLeitura = [] }, politica) {
   const areas = [];
   for (const [area, globs] of Object.entries(politica.areas_sensiveis || {})) {
     const padroes = globs.map(globParaRegex);
@@ -166,7 +170,7 @@ function avaliar({ arquivos, trilha, papel, cenarios, linhas = null, exigirPapel
     if (!etiquetas.includes(esperada) || etiquetas.includes(outra))
       erros.push(`A etiqueta do PR precisa ser "${esperada}"${etiquetas.includes(outra) ? `, sem "${outra}"` : ''}: gh pr edit <N> --add-label ${esperada}${etiquetas.includes(outra) ? ` --remove-label ${outra}` : ''}`);
   }
-  const ex = exigencias({ papel, cenarios, trilha, arquivos, linhas, exigirPapel });
+  const ex = exigencias({ papel, cenarios, trilha, quantidade, linhas, exigirPapel });
   erros.push(...ex.erros);
   return { trilha, areas, requer_aprovacao: requer, motivos, aprovacao_declarada: aprovacao, etiquetas, ...ex, erros };
 }
@@ -184,12 +188,17 @@ function lerArquivos(gh, numero, total) {
   if (!Array.isArray(paginas) || !paginas.every(Array.isArray))
     return { arquivos: [], erros: [`A lista de arquivos do PR #${numero} veio num formato que não conheço.`] };
   const itens = paginas.flat();
-  const arquivos = [...new Set(itens.flatMap((f) => [f.filename, f.previous_filename]).filter((c) => typeof c === 'string' && c))];
   const erros = [];
+  // Cada item precisa do nome. A conta é dos nomes únicos (um item repetido entre páginas não conta duas
+  // vezes), e precisa bater com o total do PR, para mais ou para menos.
+  if (!itens.every((f) => f && typeof f.filename === 'string' && f.filename))
+    erros.push(`A lista de arquivos do PR #${numero} tem item sem o nome do arquivo.`);
+  const nomes = new Set(itens.map((f) => f?.filename).filter((c) => typeof c === 'string' && c));
+  const arquivos = [...new Set([...nomes, ...itens.map((f) => f?.previous_filename).filter((c) => typeof c === 'string' && c)])];
   if (!Number.isInteger(total)) erros.push(`Não consegui ler o total de arquivos do PR #${numero} para conferir a lista.`);
-  else if (itens.length < total)
-    erros.push(`O PR #${numero} tem ${total} arquivos, e a consulta devolveu ${itens.length}. A API lista no máximo 3.000: divida o PR.`);
-  return { arquivos, erros };
+  else if (nomes.size !== total)
+    erros.push(`O PR #${numero} tem ${total} arquivos, e a consulta devolveu ${nomes.size}. A API lista no máximo 3.000: divida o PR.`);
+  return { arquivos, quantidade: nomes.size, erros };
 }
 
 function lerPr(numero) {
@@ -198,11 +207,17 @@ function lerPr(numero) {
   if (r.status !== 0) sair(2, `Não consegui ler o PR #${numero}: ${(r.stderr || '').trim()}`);
   const dados = JSON.parse(r.stdout);
   const linhas = Number.isFinite(dados.additions) ? dados.additions + (dados.deletions || 0) : null;
-  const { arquivos, erros } = lerArquivos(gh, numero, dados.changedFiles);
+  const { arquivos, quantidade, erros } = lerArquivos(gh, numero, dados.changedFiles);
+  // Se o PR recebeu um commit enquanto a lista era lida, a lista pode ser de outro commit.
+  const depois = spawnSync(gh, ['pr', 'view', String(numero), '--json', 'headRefOid'], { encoding: 'utf8' });
+  let shaDepois = null;
+  try { shaDepois = JSON.parse(depois.stdout).headRefOid; } catch { shaDepois = null; }
+  if (depois.status !== 0 || shaDepois !== dados.headRefOid)
+    erros.push(`O PR #${numero} mudou durante a leitura (${String(dados.headRefOid).slice(0, 7)} e depois ${String(shaDepois).slice(0, 7)}). Rode de novo.`);
   return {
     pr: dados.number, sha: dados.headRefOid, branch: dados.headRefName || null, trilha: trilhaDoCorpo(dados.body),
     papel: (campoDoCorpo(dados.body, 'Papel') || '').toLowerCase() || null, cenarios: campoDoCorpo(dados.body, 'Cen[áa]rios'),
-    arquivos, linhas, errosDeLeitura: erros,
+    arquivos, quantidade, linhas, errosDeLeitura: erros,
     aprovacao: aprovacaoDoCorpo(dados.body), etiquetas: (dados.labels || []).map((l) => l.name),
   };
 }
