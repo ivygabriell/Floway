@@ -22,6 +22,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -38,6 +39,28 @@ const ENTRAR = `node ${CLI} login`;
 
 /** Um motivo para parar, já escrito para quem publica. */
 class Parada extends Error {}
+
+// O que o npm 11 põe no ambiente de todo `npm run`, com qualquer nível de aviso.
+const DO_NPM =
+  'allow_scripts cache global_prefix globalconfig init_module local_prefix loglevel node_gyp noproxy npm_version prefix user_agent userconfig'.split(
+    ' ',
+  );
+
+/**
+ * `npm run publicar --demonstracao`, sem o -- do meio: o npm fica com a opção, não a repassa, e sairia o site final.
+ * Vale para qualquer opção, como --dry-run ou uma escrita errado, menos os ajustes que já estão num .npmrc.
+ */
+function npmFicouComUmaOpcao() {
+  const { npm_config_userconfig: doUsuario, npm_config_globalconfig: global } = process.env;
+  const ajustes = [join(RAIZ, '.npmrc'), doUsuario, global]
+    .filter((arquivo) => arquivo && existsSync(arquivo))
+    .flatMap((arquivo) => readFileSync(arquivo, 'utf8').split('\n'))
+    .map((linha) => linha.split('=')[0].replace('[]', '').trim().toLowerCase().replaceAll('-', '_'));
+  return Object.keys(process.env)
+    .filter((nome) => nome.startsWith('npm_config_'))
+    .map((nome) => nome.slice('npm_config_'.length))
+    .some((nome) => !DO_NPM.includes(nome) && !ajustes.includes(nome));
+}
 
 // --- Os dados do site ---
 
@@ -105,7 +128,7 @@ Escolha o projeto da Floway. Se ela oferecer ligar o repositório do GitHub ou b
 Se ela mudar o .gitignore, desfaça com: git restore .gitignore`);
   let ligacao = {};
   try {
-    ligacao = JSON.parse(readFileSync(arquivo, 'utf8'));
+    ligacao = JSON.parse(readFileSync(arquivo, 'utf8')) ?? {};
   } catch {
     ligacao = {};
   }
@@ -119,10 +142,10 @@ Se ela mudar o .gitignore, desfaça com: git restore .gitignore`);
 
 // --- Os programas que o comando chama ---
 
-// Só o que eles precisam. Ficam de fora os dados reais, as chaves e tudo o que muda o destino ou o comportamento,
+// Só o que eles precisam (a CLI guarda o login em HOME ou XDG_DATA_HOME). Ficam de fora os dados reais, as chaves e tudo o que muda o destino ou o comportamento,
 // como VERCEL_PROJECT_ID, GIT_DIR e NODE_OPTIONS.
 const AMBIENTE = Object.fromEntries(
-  ['PATH', 'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'LANG', 'LC_ALL']
+  ['PATH', 'HOME', 'XDG_DATA_HOME', 'USER', 'LOGNAME', 'TMPDIR', 'LANG', 'LC_ALL']
     .filter((nome) => process.env[nome] !== undefined)
     .map((nome) => [nome, process.env[nome]]),
 );
@@ -271,7 +294,7 @@ function conferirPacote(pacote, dados, demonstracao) {
       'A página construída não tem o número de WhatsApp certo, ou tem mais de um. Avise a Lead.',
     );
   // `none` vale o mesmo que noindex: https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag
-  if (!demonstracao && /noindex|x-robots-tag|<meta(?=[^>]*robots)[^>]*\bnone\b/i.test(texto))
+  if (!demonstracao && /noindex|x-robots-tag|<meta(?=[^>]*bot)[^>]*\bnone\b/i.test(texto))
     throw new Parada('O site final tem um noindex, que o esconderia do Google. Avise a Lead.');
   if (!demonstracao && texto.includes(SITE_DE_TESTE))
     throw new Parada('O site final tem o endereço de teste. Avise a Lead.');
@@ -290,10 +313,10 @@ export function principal(argumentos, { repositorio = REPOSITORIO } = {}) {
   let temporaria;
   let chamouAVercel = false;
   try {
-    // `npm run publicar --demonstracao`, sem o -- do meio: o npm fica com a opção, e sairia o site final. Vale
-    // também para a opção escrita errado.
-    if (argumentos.length === 0 && Object.keys(process.env).some((nome) => /^npm_config_.*demo/i.test(nome)))
-      throw new Parada('Faltou o -- no meio. Para a demonstração, rode: npm run publicar -- --demonstracao');
+    if (argumentos.length === 0 && npmFicouComUmaOpcao())
+      throw new Parada(
+        'Há uma opção que o npm guardou para ele. Para a demonstração, com o -- no meio: npm run publicar -- --demonstracao. Para o site final, sem opção: npm run publicar',
+      );
     const demonstracao = argumentos.length === 1 && argumentos[0] === '--demonstracao';
     if (argumentos.length > 0 && !demonstracao)
       throw new Parada(
@@ -381,5 +404,5 @@ export function principal(argumentos, { repositorio = REPOSITORIO } = {}) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename)
+if (process.argv[1] && realpathSync(process.argv[1]) === import.meta.filename)
   process.exitCode = principal(process.argv.slice(2));

@@ -236,6 +236,31 @@ describe('os comandos e as peças', () => {
     recusou({ codigo: r.status, saida: r.stdout + r.stderr }, 'não conheço');
   });
 
+  test('o que o npm põe sozinho, e os ajustes de quem publica, não são confundidos com uma opção', () => {
+    writeFileSync(join(pasta, 'casa/.npmrc'), '; meus ajustes\nfund = false\nsave-prefix=~\n');
+    const doNpm = {
+      npm_config_userconfig: join(pasta, 'casa/.npmrc'),
+      npm_config_globalconfig: '/nao/existe',
+      npm_config_ignore_scripts: 'true',
+      npm_config_save_exact: 'true',
+      npm_config_allow_scripts: '',
+      npm_config_loglevel: 'silent',
+      npm_config_user_agent: 'npm',
+      npm_config_fund: '',
+      npm_config_save_prefix: '~',
+    };
+    expect(publicarFinal({ ...REAIS, ...doNpm })).toMatchObject({ codigo: 0 });
+  });
+
+  test('chamado por um atalho da pasta, também roda, em vez de sair calado', () => {
+    symlinkSync(site, join(pasta, 'atalho'));
+    const r = spawnSync(process.execPath, [join(pasta, 'atalho/scripts/publicar.mjs'), '--demo'], {
+      encoding: 'utf8',
+      env: { PATH: falsos, HOME: join(pasta, 'casa') },
+    });
+    recusou({ codigo: r.status, saida: r.stdout + r.stderr }, 'não conheço');
+  });
+
   test('a opção recusada não é repetida: pode ser um número escrito no lugar errado', () => {
     const r = publicar([`VITE_WHATSAPP=${NUMERO}`]);
     recusou(r, 'não conheço');
@@ -247,7 +272,7 @@ describe('os comandos e as peças', () => {
   });
 
   // `npm run publicar --demonstracao`, sem o -- do meio: o npm fica com a opção, e sairia o site final.
-  test.each(['demonstracao', 'demo', 'demostracao', 'demonstração'])(
+  test.each(['demonstracao', 'demo', 'demostracao', 'demonstração', 'dmonstracao', 'teste', 'dry_run'])(
     '--%s sem o -- do meio é recusada, em vez de publicar o site final',
     (opcao) => {
       recusou(
@@ -538,11 +563,15 @@ describe('noindex', () => {
     expect(textoEnviado()).not.toMatch(/noindex/i);
   });
 
-  test.each(['NoIndex', 'none'])('o site final recusa um robots %s esquecido na página', (valor) => {
+  test.each([
+    ['robots', 'NoIndex'],
+    ['robots', 'none'],
+    ['googlebot', 'none'],
+  ])('o site final recusa um %s %s esquecido na página', (nome, valor) => {
     const html = readFileSync(join(site, 'index.html'), 'utf8');
     writeFileSync(
       join(site, 'index.html'),
-      html.replace('<title>', `<meta name="robots" content="${valor}" /><title>`),
+      html.replace('<title>', `<meta name="${nome}" content="${valor}" /><title>`),
     );
     integrar();
     recusou(publicarFinal(), 'noindex');
@@ -688,6 +717,7 @@ describe('a chamada da Vercel', () => {
     ['ilegível', '{'],
     ['sem projeto', '{"orgId":"team_x"}'],
     ['sem conta', '{"projectId":"prj_x"}'],
+    ['vazia', 'null'],
     ['com nome no lugar do código', '{"projectId":"floway","orgId":"team_x"}'],
     ['com texto estranho', '{"projectId":"prj_x\\n--token","orgId":"team_x"}'],
   ])('com a ligação %s, para', (_caso, texto) => {
