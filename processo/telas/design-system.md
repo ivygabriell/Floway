@@ -51,7 +51,7 @@ Aprovada no MVP em 2026-12-22, com duas condições da pessoa: não travar, e ef
 | Nota | 13 | 13 | 1,5 | 0 |
 
 - **Largura do conteúdo:** 1040 px. Margem lateral de 20 px no celular, até 64 px.
-- **Botão:** 44 px de altura; 48 px no fim da conversa. **Chip:** 44 px.
+- **Botão:** 44 px de altura; 48 px no fim da conversa. **Chip:** 44 px. **Botão de texto** ("Mudar resposta", "Copiar mensagem"): 28 px, com letra de 14 px, sempre sublinhado.
 - **Cabeçalho:** 72 px no topo e 60 px rolado, nos dois tamanhos. No topo não tem chamado, porque a abertura já tem um; dentro da conversa ele também some.
 
 ### Cor e degradê
