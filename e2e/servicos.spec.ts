@@ -299,3 +299,21 @@ test('R-10: em 320 px, o título do site passa de 3:1 sobre o fundo real, pixel 
 
   expect(await piorContrasteDoTexto(page, '#servicos .site .grande')).toBeGreaterThanOrEqual(3);
 });
+
+// Revisão do PR #31: no computador, o título do site de exemplo fica em duas linhas, como na tela aprovada
+// R-13-servicos-movimento-reduzido. De 1280 a 1920 px a grade tem a mesma largura: 1440 vale por todas.
+test('R-03: em 1440 px, o título do site de exemplo fica em duas linhas, como na tela aprovada', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+
+  const linhas = await page
+    .locator('#servicos .site .grande')
+    .evaluate((el) =>
+      Math.round(el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight)),
+    );
+
+  expect(linhas).toBe(2);
+});

@@ -233,8 +233,7 @@
   text-align: center;
 }
 
-.rotina .rotulo,
-.servicos .rotulo:first-child {
+.rotina .rotulo {
   margin-bottom: var(--espaco-3);
 }
 
@@ -344,8 +343,9 @@
     gap: 20px;
   }
 
+  /* Com a fonte do navegador maior, a cena cresce em vez de invadir a tarefa. */
   .rotina-cartoes .cena {
-    height: 84px;
+    min-height: 84px;
     margin-bottom: 0;
   }
 }
@@ -404,6 +404,11 @@
   }
 }
 
+/* A etiqueta ocupa uma linha do corpo, como no MVP, onde ela é texto dentro do painel. */
+.exemplo figcaption {
+  line-height: var(--altura-corpo);
+}
+
 .painel > p {
   margin-top: var(--espaco-4);
 }
@@ -454,7 +459,9 @@
   overflow: hidden;
   align-items: flex-start;
   gap: var(--espaco-2);
-  padding: 14px var(--espaco-4);
+  /* A lâmina começa em 62% da largura no pé: o texto ocupa só o que fica à esquerda dela, com 38% de espaço
+     à direita, na mesma medida do clip-path. Na tela estreita, o título quebra em vez de cair sobre o azul. */
+  padding: 14px 38% 14px var(--espaco-4);
   border-radius: 14px;
   background-color: var(--cor-papel);
   color: var(--cor-grafite);
@@ -467,12 +474,6 @@
   inset: 0;
   background-color: var(--cor-azul);
   clip-path: polygon(84% 0, 100% 0, 100% 100%, 62% 100%);
-}
-
-/* O texto não passa de 62% da largura de dentro: a borda direita dele fica sempre à esquerda da lâmina, que
-   começa em 62% da largura inteira, no pé. Na tela estreita, o título quebra em vez de cair sobre o azul. */
-.cena.site > * {
-  max-width: 62%;
 }
 
 .mini {

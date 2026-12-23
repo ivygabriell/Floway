@@ -181,3 +181,21 @@ for (const [nome, seletor, minimo] of TEXTOS) {
     expect(await piorContrasteDoTexto(page, seletor)).toBeGreaterThanOrEqual(minimo);
   });
 }
+
+// Revisão do PR #31: com a fonte padrão do navegador maior, a cena cresce junto e não invade a tarefa.
+test('R-13: com a fonte do navegador em 24 px, a agenda da cena não invade "Organizar a agenda"', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sessao = await page.context().newCDPSession(page);
+  await sessao.send('Page.enable');
+  await sessao.send('Page.setFontSizes', { fontSizes: { standard: 24 } });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const cartao = page.locator('#rotina li').nth(2);
+
+  const fimDaAgenda = await cartao.locator('.agenda').evaluate((el) => el.getBoundingClientRect().bottom);
+  const topoDaTarefa = await cartao.locator('h3').evaluate((el) => el.getBoundingClientRect().top);
+
+  expect(fimDaAgenda).toBeLessThanOrEqual(topoDaTarefa);
+});
