@@ -56,6 +56,11 @@ export function avaliar({ placa, vazia, computador, celular }) {
     invalida.push(
       `a página vazia fez ${vazia.toFixed(1)} quadros por segundo: ligue o computador na tomada e feche o que for pesado`,
     );
+  for (const [aparelho, trechos] of Object.entries({ computador, celular }))
+    for (const { nome } of TRECHOS) {
+      const rodadas = trechos[nome]?.length ?? 0;
+      if (rodadas !== RODADAS) invalida.push(`${aparelho}, ${nome}: ${rodadas} de ${RODADAS} rodadas`);
+    }
 
   const falhas = [];
   for (const [trecho, rodadas] of Object.entries(computador)) {
@@ -75,18 +80,39 @@ export function avaliar({ placa, vazia, computador, celular }) {
   return { invalida, falhas };
 }
 
+/** Escreve o resultado e devolve o código de saída. */
+export function concluir({ invalida, falhas }) {
+  for (const motivo of invalida) console.error(`A medida não vale: ${motivo}`);
+  for (const falha of falhas) console.error(`Fora da meta: ${falha}`);
+  if (invalida.length > 0) return 2;
+  if (falhas.length > 0) return 1;
+  console.log('Dentro da meta.');
+  return 0;
+}
+
 /** Sobe o `vite preview`. Só segue quando ele mesmo avisa que abriu: outro servidor na porta não serve. */
-function servir() {
+export function servir({ porta = PORTA, pasta = 'dist' } = {}) {
   const vite = resolve(import.meta.dirname, '../node_modules/vite/bin/vite.js');
-  const servidor = spawn(process.execPath, [vite, 'preview', '--port', String(PORTA), '--strictPort'], {
-    cwd: resolve(import.meta.dirname, '..'),
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
+  const servidor = spawn(
+    process.execPath,
+    [vite, 'preview', '--port', String(porta), '--strictPort', '--outDir', pasta],
+    {
+      cwd: resolve(import.meta.dirname, '..'),
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  );
+  // O Ctrl+C no terminal chega aos dois processos; um sinal mandado só ao script deixaria o servidor aberto.
+  process.on('exit', () => servidor.kill());
+  for (const [sinal, codigo] of [
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+  ])
+    process.on(sinal, () => process.exit(codigo));
   return new Promise((pronto, falhou) => {
     servidor.stdout.on('data', (texto) => {
       if (String(texto).includes('Local')) pronto(servidor);
     });
-    servidor.on('exit', () => falhou(new Error(`o servidor não abriu na porta ${PORTA}`)));
+    servidor.on('exit', () => falhou(new Error(`o servidor não abriu na porta ${porta}`)));
   });
 }
 
@@ -180,13 +206,7 @@ async function principal() {
   try {
     const medidas = await medir();
     relatar(medidas);
-    const { invalida, falhas } = avaliar(medidas);
-    for (const motivo of invalida) console.error(`A medida não vale: ${motivo}`);
-    for (const falha of falhas) console.error(`Fora da meta: ${falha}`);
-    if (invalida.length > 0) return 2;
-    if (falhas.length > 0) return 1;
-    console.log('Dentro da meta.');
-    return 0;
+    return concluir(avaliar(medidas));
   } finally {
     servidor.kill();
   }

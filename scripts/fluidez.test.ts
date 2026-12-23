@@ -1,10 +1,16 @@
 // A medição de verdade precisa de placa de vídeo e não roda no CI (CONSTRAINTS.md, "Como medir a fluidez").
 // Aqui se provam as contas e a decisão: o que conta como fora da meta e o que nem vale como medida.
-import { expect, test } from 'vitest';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 // O caminho numa variável: é um .mjs, sem tipos.
 const FLUIDEZ = './fluidez.mjs';
-const { avaliar, medirQuadros, mediana } = await import(FLUIDEZ);
+const { avaliar, concluir, medirQuadros, mediana } = await import(FLUIDEZ);
 
 /** Os instantes de uma sequência de quadros com as durações dadas, em ms. */
 function instantes(...duracoes: number[]) {
@@ -83,3 +89,77 @@ test('R-10: com a página vazia já lenta, o computador está ocupado ou na bate
 test('R-10: um trecho sem quadros que cheguem não passa por bom', () => {
   expect(() => medirQuadros(instantes(16, 16, 16))).toThrow('poucos quadros');
 });
+
+test('R-10: com menos de três rodadas num trecho, a medida não vale', () => {
+  const celular = { ...RODADAS_BOAS, abertura: [boa] };
+
+  expect(avaliar({ ...AMBIENTE, computador: RODADAS_BOAS, celular }).invalida).toEqual([
+    'celular, abertura: 1 de 3 rodadas',
+  ]);
+});
+
+test('R-10: sem o trecho da página inteira, a medida não vale', () => {
+  const { pagina: _, ...semPagina } = RODADAS_BOAS;
+
+  expect(avaliar({ ...AMBIENTE, computador: semPagina, celular: RODADAS_BOAS }).invalida).toEqual([
+    'computador, pagina: 0 de 3 rodadas',
+  ]);
+});
+
+test('R-10: o comando sai com 0 dentro da meta, 1 fora dela e 2 quando a medida não vale', () => {
+  const erros = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+  });
+
+  expect(concluir({ invalida: [], falhas: [] })).toBe(0);
+  expect(concluir({ invalida: [], falhas: ['celular, pagina'] })).toBe(1);
+  expect(concluir({ invalida: ['sem placa de vídeo'], falhas: ['celular, pagina'] })).toBe(2);
+  expect(erros).toHaveBeenCalledWith('Fora da meta: celular, pagina');
+});
+
+const vivo = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test.each(['SIGINT', 'SIGTERM'] as const)(
+  'R-10: com %s só no script, o servidor fecha junto',
+  async (sinal) => {
+    const pasta = mkdtempSync(join(tmpdir(), 'fluidez-'));
+    writeFileSync(join(pasta, 'index.html'), '<!doctype html><title>Teste</title>');
+    const modulo = pathToFileURL(resolve(import.meta.dirname, FLUIDEZ)).href;
+    const script = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `import { servir } from ${JSON.stringify(modulo)};
+       const servidor = await servir({ porta: 4178, pasta: ${JSON.stringify(pasta)} });
+       console.log(servidor.pid);
+       setInterval(() => {}, 1000);`,
+      ],
+      { stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    let servidor = 0;
+    onTestFinished(() => {
+      script.kill('SIGKILL');
+      if (servidor && vivo(servidor)) process.kill(servidor, 'SIGKILL');
+      rmSync(pasta, { recursive: true });
+    });
+    const [saida] = await once(script.stdout, 'data');
+    servidor = Number(saida);
+    expect(vivo(servidor)).toBe(true);
+
+    script.kill(sinal);
+    await once(script, 'exit');
+
+    await expect.poll(() => vivo(servidor), { timeout: 5000 }).toBe(false);
+  },
+  20_000,
+);
