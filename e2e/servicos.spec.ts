@@ -36,11 +36,16 @@ async function posicoes(page: Page) {
   return page
     .locator('#servicos li:has(> h3)')
     .evaluateAll((itens) =>
-      itens.map((i) => [Math.round(i.getBoundingClientRect().top), Math.round(i.getBoundingClientRect().left)]),
+      itens.map((i) => [
+        Math.round(i.getBoundingClientRect().top),
+        Math.round(i.getBoundingClientRect().left),
+      ]),
     );
 }
 
-test('R-03: o leitor de tela ouve o rótulo e, em cada serviço, o nome, o exemplo e a frase', async ({ page }) => {
+test('R-03: o leitor de tela ouve o rótulo e, em cada serviço, o nome, o exemplo e a frase', async ({
+  page,
+}) => {
   await page.goto('/');
 
   await expect(page.locator('#servicos')).toMatchAriaSnapshot(`
