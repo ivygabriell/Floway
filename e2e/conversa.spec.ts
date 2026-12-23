@@ -525,6 +525,46 @@ test.describe('R-06: o clique duplo', () => {
     await expect(pergunta(page)).toHaveText(PERGUNTAS.tipo);
   });
 
+  // O primeiro toque caiu no vão entre as opções e não fez nada: o segundo é o que vale.
+  test('um toque no vão não faz o toque seguinte, na opção, ser ignorado', async ({ page }) => {
+    await page.goto('/');
+
+    await page.evaluate(() => {
+      const tocar = (alvo: Element | null, x: number, y: number) =>
+        alvo?.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }),
+        );
+      tocar(document.querySelector('#conversa .chips'), 100, 300);
+      tocar(document.querySelector('#conversa .chip'), 103, 302);
+    });
+
+    await expect(pergunta(page)).toHaveText(PERGUNTAS.tipo);
+  });
+
+  test('no mouse, o segundo clique de um duplo vale se o primeiro caiu no vão', async ({ page }) => {
+    await page.goto('/');
+
+    await page.evaluate(() => {
+      const clicar = (alvo: Element | null, detail: number) =>
+        alvo?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+      clicar(document.querySelector('#conversa .chips'), 1);
+      clicar(document.querySelector('#conversa .chip'), 2);
+    });
+
+    await expect(pergunta(page)).toHaveText(PERGUNTAS.tipo);
+  });
+
+  test('três cliques seguidos numa opção respondem só à pergunta dela', async ({ page }) => {
+    await page.goto('/');
+    await opcao(page, 'Outra coisa').scrollIntoViewIfNeeded();
+    const caixa = await opcao(page, 'Outra coisa').boundingBox();
+    if (!caixa) throw new Error('a opção não está na página');
+
+    await page.mouse.click(caixa.x + caixa.width / 2, caixa.y + caixa.height - 2, { clickCount: 3 });
+
+    await expect(dadas(page)).toHaveText(['Outra coisa']);
+  });
+
   test('em "Enviar resposta", não acusa vazia a pergunta seguinte', async ({ page }) => {
     await page.goto('/');
     await campo(page).fill('Remarcar');

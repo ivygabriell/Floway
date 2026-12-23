@@ -46,6 +46,29 @@ test('R-06: se o código não chegar, o link direto continua no lugar da convers
   await exigirLinkDireto(page);
 });
 
+// A frase sai depois de um tempo sem a conversa, e deixa o lugar dela: na carga normal, nada pisca nem se move.
+test('R-06: se o código não chegar, a frase das quatro perguntas sai sem mover o cartão', async ({
+  page,
+}) => {
+  await page.route('**/assets/*.js', (rota) => rota.abort());
+  await page.goto('/');
+  await expect(page.locator('#conversa .apoio')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const antes = await cartao(page).evaluate((c: HTMLElement) => c.offsetTop);
+
+  await expect(page.locator('#conversa .apoio')).toBeHidden({ timeout: 10_000 });
+
+  expect(await cartao(page).evaluate((c: HTMLElement) => c.offsetTop)).toBe(antes);
+});
+
+test('R-06: com a conversa no lugar, nada agenda a saída da frase das quatro perguntas', async ({ page }) => {
+  await page.goto('/');
+  await expect(cartao(page)).toHaveAttribute('data-ligada', '');
+
+  await expect(page.locator('#conversa .apoio')).toBeVisible();
+  await expect(page.locator('#conversa .apoio')).toHaveCSS('animation-name', 'none');
+});
+
 // O código chega, mas quebra no meio da montagem: o botão de enviar é a última peça do campo.
 test('R-06: se o código falhar no meio da montagem, o link direto continua inteiro', async ({ page }) => {
   await page.addInitScript(() => {
@@ -61,6 +84,28 @@ test('R-06: se o código falhar no meio da montagem, o link direto continua inte
 
   await exigirLinkDireto(page);
   await expect(cartao(page).locator('textarea, button')).toHaveCount(0);
+  expect(falhas).toEqual(['falha de propósito']);
+});
+
+// R-09: a conversa é montada por último. Se ela falhar, o cabeçalho já está ligado.
+test('R-06: se a conversa falhar, o cabeçalho e os chamados continuam funcionando', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = document.createElement.bind(document);
+    document.createElement = ((tag: string) => {
+      if (tag === 'textarea') throw new Error('falha de propósito');
+      return original(tag);
+    }) as typeof document.createElement;
+  });
+  const falhas: string[] = [];
+  page.on('pageerror', (e) => falhas.push(e.message));
+  await page.goto('/');
+  await expect(page.locator('.cabecalho')).toHaveAttribute('data-rolado', 'nao');
+  await expect(page.locator('.cabecalho')).toHaveAttribute('data-chamado', 'escondido');
+
+  await page.locator('.abertura a[href="#conversa"]').click();
+
+  await expect(page.locator('#t-conversa')).toBeFocused();
+  await expect(page.locator('.cabecalho')).toHaveAttribute('data-rolado', 'sim');
   expect(falhas).toEqual(['falha de propósito']);
 });
 

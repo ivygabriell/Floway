@@ -2,7 +2,7 @@
 // foco à vista e nenhum salto. As telas são as R-06-conversa-*, sem a rede (#12) e o bot (#18).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { piorContrasteDoTexto } from './pixels';
+import { contrasteDoDesenho, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
 
 test.use({ reducedMotion: 'reduce' });
@@ -178,6 +178,39 @@ test('R-06: cada opção e o botão de enviar têm pelo menos 44 px de altura e 
   expect(Math.min(...menores)).toBeGreaterThanOrEqual(44);
 });
 
+// O axe não mede ícone nem contorno, que pedem 3:1 (WCAG 2.2, 1.4.11).
+test('R-10: a seta do botão de enviar aparece com 3:1 sobre o botão', async ({ page }) => {
+  await page.goto('/');
+  await enviar(page).scrollIntoViewIfNeeded();
+  const seta = await enviar(page).locator('svg').boundingBox();
+  if (!seta) throw new Error('a seta não está na página');
+
+  const contraste = await contrasteDoDesenho(page, seta, { x: seta.x, y: seta.y });
+
+  expect(contraste).toBeGreaterThanOrEqual(3);
+});
+
+for (const estado of ['no começo', 'com erro']) {
+  test(`R-10: ${estado}, o contorno do campo tem 3:1 com o cartão e com o fundo do campo`, async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await ESTADOS[estado](page);
+    await enviar(page).scrollIntoViewIfNeeded();
+    const caixa = await cartao(page).locator('.caixa').boundingBox();
+    if (!caixa) throw new Error('o campo não está na página');
+    const y = caixa.y + caixa.height / 2;
+    // Uma faixa que atravessa o contorno da esquerda, de 3 px fora a 5 px dentro.
+    const faixa = { x: caixa.x - 3, y, width: 8, height: 1 };
+
+    const comOCartao = await contrasteDoDesenho(page, faixa, { x: caixa.x - 3, y });
+    const comOFundo = await contrasteDoDesenho(page, faixa, { x: caixa.x + 4, y });
+
+    expect(comOCartao).toBeGreaterThanOrEqual(3);
+    expect(comOFundo).toBeGreaterThanOrEqual(3);
+  });
+}
+
 test('R-06: o campo tem fonte de 16 px, para o celular não dar zoom', async ({ page }) => {
   await page.goto('/');
 
@@ -349,4 +382,121 @@ test('R-06: ao mudar a primeira resposta no fim, a pergunta dela fica à vista',
 
   await exigirInteiroNaTela(pergunta(page));
   expect((await pergunta(page).boundingBox())?.y).toBeGreaterThanOrEqual(72);
+});
+
+// O envio recusado: o aviso nasce embaixo do campo, que pode estar no fim da tela. Se ele ficasse fora dela, o envio
+// pareceria não funcionar. A medida vem logo depois do clique: com movimento reduzido, a página não desliza.
+const recusarEMedir = (page: Page) =>
+  enviar(page).evaluate((botao: HTMLElement) => {
+    botao.click();
+    const aviso = document.querySelector('#conversa-aviso')?.getBoundingClientRect();
+    const tela = visualViewport;
+    if (!aviso || !tela) throw new Error('não há aviso na página');
+    return {
+      alto: aviso.top - tela.offsetTop,
+      sobraEmbaixo: tela.offsetTop + tela.height - aviso.bottom,
+      altura: aviso.height,
+      rolagem: scrollY,
+    };
+  });
+/** Rola a página até o fim do cartão ficar a esta distância do fim da tela, em px. */
+const porFimDoCartao = (page: Page, distancia: number) =>
+  cartao(page).evaluate(
+    (c, distancia) =>
+      scrollBy({ top: c.getBoundingClientRect().bottom - innerHeight + distancia, behavior: 'instant' }),
+    distancia,
+  );
+
+test('R-06: em 390 x 844, o aviso de erro que nasceria fora da tela é trazido à vista', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await porFimDoCartao(page, -50);
+  const antes = await page.evaluate(() => scrollY);
+
+  const { alto, sobraEmbaixo, altura, rolagem } = await recusarEMedir(page);
+
+  expect(altura).toBeGreaterThan(10);
+  expect(alto).toBeGreaterThanOrEqual(72);
+  expect(sobraEmbaixo).toBeGreaterThanOrEqual(0);
+  // Só o que falta: o aviso para logo acima do fim da tela.
+  expect(sobraEmbaixo).toBeLessThanOrEqual(24);
+  expect(rolagem).toBeGreaterThan(antes);
+});
+
+test('R-06: com o aviso de erro já à vista, a página não se move', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await porFimDoCartao(page, 100);
+  const antes = await page.evaluate(() => scrollY);
+
+  const { rolagem } = await recusarEMedir(page);
+
+  expect(rolagem).toBe(antes);
+});
+
+test('R-06: o aviso de erro não fica atrás do cabeçalho', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto('/');
+  // Com o rodapé embaixo, há página para rolar até o aviso passar por baixo do cabeçalho.
+  await page.locator('main').evaluate((m) => {
+    const fim = document.createElement('div');
+    fim.style.height = '2000px';
+    m.after(fim);
+  });
+  // O campo já saiu por cima, com o foco ainda no botão: quem envia é o teclado.
+  await cartao(page)
+    .locator('.caixa')
+    .evaluate((c) => scrollBy({ top: c.getBoundingClientRect().bottom - 20, behavior: 'instant' }));
+
+  const { alto, altura } = await recusarEMedir(page);
+
+  expect(altura).toBeGreaterThan(10);
+  expect(alto).toBeGreaterThanOrEqual(72);
+});
+
+test('R-06: ao trazer o aviso de erro à vista, o foco fica onde estava', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await porFimDoCartao(page, -50);
+  await campo(page).evaluate((c: HTMLElement) => c.focus({ preventScroll: true }));
+
+  await recusarEMedir(page);
+
+  await expect(campo(page)).toBeFocused();
+});
+
+test('R-06: ao girar o celular, o campo se ajusta às linhas que o texto passa a ocupar', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/');
+  await campo(page).fill(
+    'Confirmar as consultas do dia seguinte e remarcar quem não pode vir, sem perder o horário.',
+  );
+  const alturas = [await campo(page).evaluate((c: HTMLElement) => c.offsetHeight)];
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => campo(page).evaluate((c) => c.scrollHeight - c.clientHeight)).toBe(0);
+  alturas.push(await campo(page).evaluate((c: HTMLElement) => c.offsetHeight));
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(() => campo(page).evaluate((c: HTMLElement) => c.offsetHeight)).toBe(alturas[0]);
+
+  expect(alturas[1]).toBeGreaterThan(alturas[0]);
+});
+
+test.describe('num celular, com o teclado aberto', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  // O teclado encolhe a parte da página que a pessoa vê, sem mudar o tamanho da página. O zoom faz o mesmo no
+  // Chromium: a parte à vista fica com metade da altura.
+  test('R-06: o aviso de erro fica na parte da página que a pessoa vê', async ({ page }) => {
+    await page.goto('/');
+    await porFimDoCartao(page, 20);
+    const sessao = await page.context().newCDPSession(page);
+    await sessao.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
+    await expect.poll(() => page.evaluate(() => visualViewport?.height)).toBeLessThan(500);
+
+    const { alto, sobraEmbaixo } = await recusarEMedir(page);
+
+    expect(alto).toBeGreaterThanOrEqual(0);
+    expect(sobraEmbaixo).toBeGreaterThanOrEqual(0);
+  });
 });

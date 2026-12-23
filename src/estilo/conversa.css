@@ -25,6 +25,18 @@
   }
 }
 
+/* Se em 4 s a conversa não entrou, o código não chegou ou falhou: a frase some, e o lugar dela fica. Na carga
+   normal a conversa entra antes, e nada pisca nem se move. */
+.apoio:has(+ .chat:not([data-ligada])) {
+  animation: apoio-sem-conversa 1ms 4s forwards;
+}
+
+@keyframes apoio-sem-conversa {
+  to {
+    visibility: hidden;
+  }
+}
+
 /* O cartão: papel a 80%, com o espaço de cima guardado para o bot. */
 .chat {
   max-width: 620px;
@@ -221,7 +233,9 @@
   font-size: 0.875rem;
 }
 
+/* Ao rolar até o aviso, ele não encosta no fim da tela nem no teclado. */
 .aviso {
+  scroll-margin-bottom: var(--espaco-4);
   font-weight: 600;
 }
 

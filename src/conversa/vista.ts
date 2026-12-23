@@ -45,30 +45,34 @@ export function ligarConversa(cartao: HTMLElement) {
   let rascunhos: Respostas = {};
 
   // O segundo clique de um clique duplo cairia no que acabou de aparecer no mesmo lugar: outra opção, ou o
-  // link do WhatsApp. Só o primeiro vale. O iPhone manda os dois com detail 1, e aí contam o tempo e o lugar.
-  // O teclado manda detail 0 e passa sempre; escrever entre um clique e outro também libera o segundo.
+  // link do WhatsApp. Só o primeiro vale, desde que tenha acionado um botão ou o link: um toque no vão não conta.
+  // O iPhone manda os dois com detail 1, e aí contam o tempo e o lugar. O teclado manda detail 0 e passa sempre;
+  // escrever entre um clique e outro também libera o segundo.
   let ultimo: MouseEvent | null = null;
   cartao.addEventListener(
     'click',
     (evento) => {
-      const repetido =
+      const perto =
         ultimo !== null &&
-        evento.detail === 1 &&
         evento.timeStamp - ultimo.timeStamp < TEMPO_DO_TOQUE_DUPLO &&
         Math.hypot(evento.clientX - ultimo.clientX, evento.clientY - ultimo.clientY) <
           DISTANCIA_DO_TOQUE_DUPLO;
-      if (evento.detail < 2 && !repetido) {
-        ultimo = evento.detail === 1 ? evento : null;
+      if (ultimo && (evento.detail > 1 || (evento.detail === 1 && perto))) {
+        evento.preventDefault();
+        evento.stopPropagation();
         return;
       }
-      evento.preventDefault();
-      evento.stopPropagation();
+      const acionou = evento.detail > 0 && (evento.target as Element).closest('button, a');
+      ultimo = acionou ? evento : null;
     },
     { capture: true },
   );
   cartao.addEventListener('input', () => {
     ultimo = null;
   });
+
+  // Ao girar o celular, o mesmo texto passa a ocupar outra quantidade de linhas.
+  addEventListener('resize', ajustarCampo);
 
   recomecar();
   cartao.dataset.ligada = '';
@@ -99,6 +103,10 @@ export function ligarConversa(cartao: HTMLElement) {
     else if (direto) partes.push(direto);
 
     cartao.replaceChildren(...partes);
+    ajustarCampo();
+  }
+
+  function ajustarCampo() {
     const campo = cartao.querySelector('textarea');
     // Vazio, o campo já tem a altura do CSS: a primeira montagem não depende de medir a página.
     if (campo?.value) ajustarAltura(campo);
@@ -243,6 +251,9 @@ export function ligarConversa(cartao: HTMLElement) {
       // celular o teclado abriria por cima das opções.
       avisar(null);
       avisar(r);
+      // O aviso pode nascer fora da tela, e o envio pareceria não funcionar. A página rola só o que falta, abaixo
+      // do cabeçalho (scroll-padding) e na parte que o teclado deixa à vista. O modo é o do CSS da página.
+      aviso.scrollIntoView({ block: 'nearest' });
     });
 
     return formulario;
