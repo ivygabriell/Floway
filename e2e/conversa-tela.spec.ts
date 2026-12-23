@@ -215,54 +215,54 @@ test('R-13: com cores forçadas, as opções, o campo e o botão de enviar mant�
   await expect(enviar(page)).toHaveCSS('border-top-style', 'solid');
 });
 
-/** Soma os saltos de layout, inclusive os que vêm logo depois de um toque, que a medida oficial perdoa. */
+/** Soma os saltos de layout daqui em diante, inclusive os que vêm logo depois de um toque, que a medida oficial perdoa. */
 async function vigiarSaltos(page: Page) {
-  await page.addInitScript(() => {
+  await page.evaluate(() => {
     const janela = window as unknown as { saltos: number };
     janela.saltos = 0;
     new PerformanceObserver((lista) => {
       for (const e of lista.getEntries() as unknown as { value: number }[]) janela.saltos += e.value;
-    }).observe({ type: 'layout-shift', buffered: true });
+    }).observe({ type: 'layout-shift' });
   });
 }
 
-for (const [aparelho, tela] of Object.entries({
-  celular: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
-  computador: { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false },
-})) {
-  test.describe(`a troca pela conversa, no ${aparelho}`, () => {
-    test.use(tela);
+// As larguras em que as opções passam a ocupar outra quantidade de linhas, com mouse e com toque: a altura
+// reservada para a conversa muda junto.
+for (const largura of [320, 345, 360, 375, 390, 430, 480, 540, 600, 700, 767, 768, 1024, 1440]) {
+  for (const toque of [false, true]) {
+    test.describe(`a troca pela conversa em ${largura} px, ${toque ? 'com toque' : 'com mouse'}`, () => {
+      test.use({ viewport: { width: largura, height: 844 }, hasTouch: toque, isMobile: toque });
 
-    test('R-06: o código atrasado troca o link pela conversa sem mudar o tamanho do cartão', async ({
-      page,
-    }) => {
-      const alturaDoCartao = () => cartao(page).evaluate((c) => c.getBoundingClientRect().height);
-      let soltar = () => {};
-      const solto = new Promise<void>((s) => {
-        soltar = s;
-      });
-      await page.route('**/assets/*.js', async (rota) => {
-        await solto;
-        await rota.continue();
-      });
-      await vigiarSaltos(page);
-      await page.goto('/#conversa', { waitUntil: 'commit' });
-      await expect(cartao(page).getByRole('link', { name: 'Abrir o WhatsApp' })).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      const antes = await alturaDoCartao();
-      await page.evaluate(() => {
-        (window as unknown as { saltos: number }).saltos = 0;
-      });
+      test('R-06: o código atrasado troca o link pela conversa sem mudar o cartão de tamanho', async ({
+        page,
+      }) => {
+        const alturaDoCartao = () => cartao(page).evaluate((c) => c.getBoundingClientRect().height);
+        let soltar = () => {};
+        const solto = new Promise<void>((s) => {
+          soltar = s;
+        });
+        await page.route('**/assets/*.js', async (rota) => {
+          await solto;
+          await rota.continue();
+        });
+        await page.goto('/#conversa', { waitUntil: 'commit' });
+        await expect(cartao(page).getByRole('link', { name: 'Abrir o WhatsApp' })).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const antes = await alturaDoCartao();
+        await vigiarSaltos(page);
 
-      soltar();
-      await expect(pergunta(page)).toHaveText('O que mais toma tempo da recepção hoje?');
-      await page.waitForTimeout(300);
+        soltar();
+        await expect(pergunta(page)).toHaveText('O que mais toma tempo da recepção hoje?');
+        await page.waitForTimeout(300);
 
-      // Menos de 1 px: a altura reservada é inteira, e a da conversa tem fração, pelas linhas de texto.
-      expect(Math.abs((await alturaDoCartao()) - antes)).toBeLessThan(1);
-      expect(await page.evaluate(() => (window as unknown as { saltos: number }).saltos)).toBeLessThan(0.001);
+        // Menos de 1 px: a altura reservada é inteira, e a da conversa tem fração, pelas linhas de texto.
+        expect(Math.abs((await alturaDoCartao()) - antes)).toBeLessThan(1);
+        expect(await page.evaluate(() => (window as unknown as { saltos: number }).saltos)).toBeLessThan(
+          0.001,
+        );
+      });
     });
-  });
+  }
 }
 
 test('R-06: com a pergunta à vista, responder não rola a página nem move o cartão', async ({ page }) => {
@@ -305,6 +305,29 @@ test('R-06: depois de uma resposta de 300 caracteres, a pergunta nova e o campo 
   await exigirInteiroNaTela(pergunta(page));
   await expect(enviar(page)).toBeInViewport({ ratio: 1 });
   expect((await pergunta(page).boundingBox())?.y).toBeGreaterThanOrEqual(72);
+});
+
+// Com o rodapé embaixo, há página para rolar demais: ela rola só o que falta para a pergunta.
+test('R-06: com a pergunta quase atrás do cabeçalho, a página volta só o que falta', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.locator('main').evaluate((m) => {
+    const fim = document.createElement('div');
+    fim.style.height = '2000px';
+    m.after(fim);
+  });
+  await opcao(page, 'Confirmar consultas').click();
+  await cartao(page).evaluate((c) =>
+    scrollBy({ top: c.getBoundingClientRect().top - 40, behavior: 'instant' }),
+  );
+
+  // Clique direto no elemento: o do Playwright rolaria a página antes.
+  await cartao(page)
+    .getByRole('button', { name: /^Mudar resposta/ })
+    .evaluate((b: HTMLElement) => b.click());
+
+  await expect(pergunta(page)).toHaveText('O que mais toma tempo da recepção hoje?');
+  expect(Math.round((await pergunta(page).boundingBox())?.y ?? 0)).toBe(120);
 });
 
 test('R-06: ao mudar a primeira resposta no fim, a pergunta dela fica à vista', async ({ page }) => {

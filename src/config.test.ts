@@ -21,12 +21,21 @@ test('o número com espaço é recusado', () => {
   expect(() => lerWhatsapp('55 00000000000')).toThrow('VITE_WHATSAPP');
 });
 
-test('o número com mais de 15 dígitos é recusado', () => {
+test('o número com dígitos demais é recusado', () => {
   expect(() => lerWhatsapp('5500000000000000')).toThrow('VITE_WHATSAPP');
 });
 
-test('o número sem o código do país é recusado', () => {
-  expect(() => lerWhatsapp('000000000')).toThrow('VITE_WHATSAPP');
+// Um celular de Goiânia só com o DDD viraria um número da Indonésia, que usa o código 62.
+test('o celular só com o DDD, sem o 55, é recusado', () => {
+  expect(() => lerWhatsapp('62000000000')).toThrow('VITE_WHATSAPP');
+});
+
+test('o fixo só com o DDD, sem o 55, é recusado', () => {
+  expect(() => lerWhatsapp('6200000000')).toThrow('VITE_WHATSAPP');
+});
+
+test('o celular do DDD 55 sem o código do país é recusado', () => {
+  expect(() => lerWhatsapp('55000000000')).toThrow('VITE_WHATSAPP');
 });
 
 // O valor entra num endereço dentro do HTML: nada além de dígitos pode passar.

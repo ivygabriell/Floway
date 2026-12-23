@@ -37,12 +37,60 @@
 }
 
 /* Enquanto o código não troca o link direto pela conversa, o cartão já tem a altura da primeira pergunta:
-   a troca não empurra o que vem depois. */
+   a troca não empurra o que vem depois. As larguras são as em que as opções, a pergunta ou a ajuda passam a
+   ocupar outra quantidade de linhas; a ajuda só existe fora do toque. O e2e/conversa-tela.spec.ts confere. */
+.chat {
+  --conversa-altura: 465px;
+  --conversa-ajuda: 48px;
+}
+
+@media (min-width: 330px) {
+  .chat {
+    --conversa-altura: 437px;
+  }
+}
+
+@media (min-width: 333px) {
+  .chat {
+    --conversa-ajuda: 27px;
+  }
+}
+
+@media (min-width: 362px) {
+  .chat {
+    --conversa-altura: 385px;
+  }
+}
+
+@media (min-width: 450px) {
+  .chat {
+    --conversa-altura: 333px;
+  }
+}
+
+@media (min-width: 533px) {
+  .chat {
+    --conversa-altura: 306px;
+  }
+}
+
+@media (min-width: 768px) {
+  .chat {
+    --conversa-altura: 318px;
+  }
+}
+
+@media (pointer: coarse) {
+  .chat {
+    --conversa-ajuda: 0px;
+  }
+}
+
 @media (scripting: enabled) {
   .chat:not([data-ligada]) {
     display: grid;
     align-content: center;
-    min-height: 385px;
+    min-height: calc(var(--conversa-altura) + var(--conversa-ajuda));
   }
 }
 
@@ -200,12 +248,6 @@
 @media (min-width: 768px) {
   .chat {
     padding: 26px;
-  }
-
-  @media (scripting: enabled) {
-    .chat:not([data-ligada]) {
-      min-height: 345px;
-    }
   }
 }
 

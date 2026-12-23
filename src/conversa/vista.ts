@@ -9,6 +9,9 @@ const ALTURA_DE_UMA_LINHA = 44;
 const ALTURA_DE_CINCO_LINHAS = 140;
 /** Onde a pergunta para quando a página precisa rolar até ela, abaixo do cabeçalho fixo. */
 const ALTO_DA_PERGUNTA = 120;
+/** Um toque duplo: o segundo vem até este tempo depois do primeiro, em ms, e até esta distância dele, em px. */
+const TEMPO_DO_TOQUE_DUPLO = 350;
+const DISTANCIA_DO_TOQUE_DUPLO = 24;
 
 function novo<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -42,19 +45,36 @@ export function ligarConversa(cartao: HTMLElement) {
   const rascunhos: Respostas = {};
 
   // O segundo clique de um clique duplo cairia no que acabou de aparecer no mesmo lugar: outra opção, ou o
-  // link do WhatsApp. Só o primeiro vale.
+  // link do WhatsApp. Só o primeiro vale. O iPhone manda os dois com detail 1, e aí contam o tempo e o lugar.
+  // O teclado manda detail 0 e passa sempre; escrever entre um clique e outro também libera o segundo.
+  let ultimo: MouseEvent | null = null;
   cartao.addEventListener(
     'click',
     (evento) => {
-      if (evento.detail < 2) return;
+      const repetido =
+        ultimo !== null &&
+        evento.detail === 1 &&
+        evento.timeStamp - ultimo.timeStamp < TEMPO_DO_TOQUE_DUPLO &&
+        Math.hypot(evento.clientX - ultimo.clientX, evento.clientY - ultimo.clientY) <
+          DISTANCIA_DO_TOQUE_DUPLO;
+      if (evento.detail < 2 && !repetido) {
+        ultimo = evento.detail === 1 ? evento : null;
+        return;
+      }
       evento.preventDefault();
       evento.stopPropagation();
     },
     { capture: true },
   );
+  cartao.addEventListener('input', () => {
+    ultimo = null;
+  });
 
+  // Quem já estava com o foco no link direto continua no cartão, em vez de voltar ao começo da página.
+  const focoNoLink = direto.contains(document.activeElement);
   mostrar(proximoPasso(respostas));
   cartao.dataset.ligada = '';
+  if (focoNoLink) cartao.querySelector('h3')?.focus({ preventScroll: true });
 
   /** Monta tudo fora da página e troca de uma vez. Sem pergunta, a conversa acabou. */
   function mostrar(passo: Passo | null, mudando = false) {
@@ -67,7 +87,8 @@ export function ligarConversa(cartao: HTMLElement) {
 
     cartao.replaceChildren(...partes);
     const campo = cartao.querySelector('textarea');
-    if (campo) ajustarAltura(campo);
+    // Vazio, o campo já tem a altura do CSS: a primeira montagem não depende de medir a página.
+    if (campo?.value) ajustarAltura(campo);
   }
 
   /** Mostra o próximo passo e leva o foco ao título dele, para o leitor de tela o ler. */
@@ -80,8 +101,9 @@ export function ligarConversa(cartao: HTMLElement) {
     // direto, é o do CSS da página, que respeita o movimento reduzido.
     const alto = titulo.getBoundingClientRect().top;
     const fim = cartao.getBoundingClientRect().bottom;
-    if (alto < ALTO_DA_PERGUNTA || fim > innerHeight)
-      scrollBy({ top: Math.min(fim - innerHeight + 24, alto - ALTO_DA_PERGUNTA) });
+    const falta = alto - ALTO_DA_PERGUNTA;
+    if (falta < 0) scrollBy({ top: falta });
+    else if (fim > innerHeight) scrollBy({ top: Math.min(fim - innerHeight + 24, falta) });
   }
 
   function guardar(id: PassoDeTexto, novas: Respostas) {
@@ -136,11 +158,14 @@ export function ligarConversa(cartao: HTMLElement) {
     const campo = novo('textarea', {
       id: 'conversa-resposta',
       rows: '1',
-      autocomplete: passo.autocompletar,
       'aria-describedby': toque ? 'conversa-aviso' : 'conversa-aviso conversa-ajuda',
     });
     const dada = respostas[passo.id] ?? '';
     campo.value = rascunhos[passo.id] ?? (passo.opcoes.includes(dada) ? '' : dada);
+    // Vazio, o campo diz ao navegador que dado ele pode sugerir. Com algo escrito, "off": senão o Firefox
+    // guarda o texto em disco, para restaurar a sessão (SessionStoreUtils.cpp, no código dele).
+    const autocompletar = () =>
+      campo.setAttribute('autocomplete', campo.value === '' ? passo.autocompletar : 'off');
 
     const aviso = novo('p', { id: 'conversa-aviso', class: 'aviso', role: 'alert' });
     const formulario = novo(
@@ -170,11 +195,18 @@ export function ligarConversa(cartao: HTMLElement) {
       else campo.removeAttribute('aria-invalid');
     };
 
+    const conferirTamanho = () => {
+      autocompletar();
+      const r = responder(respostas, passo.id, campo.value);
+      avisar(!r.ok && r.erro === 'longa' ? r : null);
+    };
+    // Um rascunho que voltou ao campo pode já passar do limite.
+    conferirTamanho();
+
     campo.addEventListener('input', () => {
       ajustarAltura(campo);
       rascunhos[passo.id] = campo.value;
-      const r = responder(respostas, passo.id, campo.value);
-      avisar(!r.ok && r.erro === 'longa' ? r : null);
+      conferirTamanho();
     });
 
     campo.addEventListener('keydown', (evento) => {
@@ -183,7 +215,8 @@ export function ligarConversa(cartao: HTMLElement) {
       const compondo = evento.isComposing || evento.keyCode === 229;
       if (evento.key !== 'Enter' || evento.shiftKey || compondo || toque) return;
       evento.preventDefault();
-      formulario.requestSubmit();
+      // Segurar o Enter não envia de novo: o aviso seria lido a cada repetição.
+      if (!evento.repeat) formulario.requestSubmit();
     });
 
     formulario.addEventListener('submit', (evento) => {

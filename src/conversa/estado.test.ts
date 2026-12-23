@@ -33,6 +33,14 @@ test('R-06: a resposta só com espaços e quebras de linha é recusada como vazi
   expect(responder({}, 'nome', ' \n\t ')).toEqual({ ok: false, erro: 'vazia', tamanho: 0 });
 });
 
+test('R-06: a resposta só com caracteres invisíveis é recusada como vazia', () => {
+  expect(responder({}, 'nome', '\u200b\u2060 \u00a0')).toEqual({ ok: false, erro: 'vazia', tamanho: 0 });
+});
+
+test('R-06: o caractere invisível que junta um emoji fica na resposta', () => {
+  expect(responder({}, 'nome', 'Ana 👩\u200d⚕️')).toEqual({ ok: true, respostas: { nome: 'Ana 👩\u200d⚕️' } });
+});
+
 test('R-06: os espaços das pontas saem, e os do meio e as quebras de linha ficam', () => {
   expect(responder({}, 'dor', '  duas\nlinhas aqui \n')).toEqual({
     ok: true,

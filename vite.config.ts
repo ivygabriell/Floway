@@ -13,13 +13,16 @@ const cabecalhos = Object.fromEntries(
 );
 
 export default defineConfig(({ command, mode }) => {
-  // O index.html usa %VITE_WHATSAPP%. O número é conferido aqui, antes de o Vite ler as variáveis: ausente,
-  // vale o de teste, com aviso; malformado, a construção para.
+  // O index.html usa %VITE_WHATSAPP%. O número é conferido aqui: ausente, vale o de teste, com aviso;
+  // malformado, a construção para.
   // Fonte: https://vite.dev/guide/env-and-mode#html-constant-replacement
   const whatsapp = lerWhatsapp(loadEnv(mode, process.cwd()).VITE_WHATSAPP);
-  process.env.VITE_WHATSAPP = whatsapp;
   if (command === 'build' && whatsapp === WHATSAPP_DE_TESTE)
     console.warn('VITE_WHATSAPP: construção com o número de teste, que não existe. Não serve para o site final.');
 
-  return { appType: 'mpa', preview: { headers: cabecalhos } };
+  return {
+    appType: 'mpa',
+    define: { 'import.meta.env.VITE_WHATSAPP': JSON.stringify(whatsapp) },
+    preview: { headers: cabecalhos },
+  };
 });

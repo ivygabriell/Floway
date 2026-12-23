@@ -241,3 +241,24 @@ test('R-06: ao recarregar, o que estava escrito no campo não reaparece', async 
 
   await expect(page.locator('#conversa textarea')).toHaveValue('');
 });
+
+// Para restaurar a sessão, o navegador guarda em disco o texto dos campos, menos os com autocomplete="off"
+// (no Firefox, toolkit/components/sessionstore/SessionStoreUtils.cpp). O campo só sugere o nome enquanto está
+// vazio; com algo escrito, sai dessa conta.
+test('R-06: com algo escrito, o campo do nome sai do que o navegador guarda da sessão', async ({ page }) => {
+  await page.goto('/');
+  const conversa = page.locator('#conversa .chat');
+  const campo = conversa.getByRole('textbox');
+  await conversa.getByRole('button', { name: 'Outra coisa' }).click();
+  await conversa.getByRole('button', { name: 'As duas' }).click();
+  await expect(campo).toHaveAttribute('autocomplete', 'organization');
+
+  await campo.fill('SEGREDO6');
+  await expect(campo).toHaveAttribute('autocomplete', 'off');
+  await campo.press('Enter');
+  await expect(campo).toHaveAttribute('autocomplete', 'given-name');
+  await conversa.getByRole('button', { name: 'Mudar resposta: Clínica' }).click();
+
+  await expect(campo).toHaveValue('SEGREDO6');
+  await expect(campo).toHaveAttribute('autocomplete', 'off');
+});

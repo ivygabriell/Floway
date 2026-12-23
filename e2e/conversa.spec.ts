@@ -288,6 +288,40 @@ test.describe('R-06: os erros', () => {
     await expect(enviar(page)).toBeFocused();
   });
 
+  test('segurar o Enter no campo vazio não repete o aviso', async ({ page }) => {
+    await page.goto('/');
+    await campo(page).focus();
+    await aviso(page).evaluate((el) => {
+      const janela = window as unknown as { avisos: number };
+      janela.avisos = 0;
+      new MutationObserver(() => {
+        if (el.textContent) janela.avisos++;
+      }).observe(el, { childList: true });
+    });
+
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+
+    await expect(aviso(page)).toHaveText('Escreva uma resposta ou toque numa opção.');
+    expect(await page.evaluate(() => (window as unknown as { avisos: number }).avisos)).toBe(1);
+    await expect(campo(page)).toHaveValue('');
+  });
+
+  test('o texto acima do limite que volta ao campo volta com o aviso', async ({ page }) => {
+    await page.goto('/');
+    await opcao(page, 'Outra coisa').click();
+    await campo(page).fill('a'.repeat(350));
+
+    await mudar(page, 'O que mais toma tempo').click();
+    await opcao(page, 'Organizar a agenda').click();
+
+    await expect(campo(page)).toHaveValue('a'.repeat(350));
+    await expect(aviso(page)).toHaveText('São até 300 caracteres. Você escreveu 350.');
+    await expect(campo(page)).toHaveAttribute('aria-invalid', 'true');
+  });
+
   test('300 caracteres passam inteiros', async ({ page }) => {
     await page.goto('/');
 
@@ -458,6 +492,26 @@ test.describe('R-06: o clique duplo', () => {
 
     await expect(pergunta(page)).toHaveText(PERGUNTAS.tipo);
     await expect(dadas(page)).toHaveText(['Outra coisa']);
+  });
+
+  // No iPhone, cada toque de um toque duplo chega como um clique separado, sempre com detail 1.
+  test('dois toques seguidos no mesmo ponto, como o iPhone manda, respondem só a uma pergunta', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    await page.evaluate(() => {
+      const tocar = (alvo: Element, x: number, y: number) =>
+        alvo.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }),
+        );
+      const primeira = document.querySelectorAll('#conversa .chip')[0];
+      tocar(primeira, 100, 300);
+      const segunda = document.querySelectorAll('#conversa .chip')[0];
+      tocar(segunda, 103, 302);
+    });
+
+    await expect(pergunta(page)).toHaveText(PERGUNTAS.tipo);
   });
 
   test('em "Enviar resposta", não acusa vazia a pergunta seguinte', async ({ page }) => {
