@@ -141,6 +141,14 @@ async function conversarInteiro(page: Page) {
   ]);
 }
 
+/** Passa o mouse e põe o foco no link que leva as respostas, sem tocar nele: nada pode sair por isso. */
+async function passarPeloLink(page: Page) {
+  const link = page.locator('#conversa').getByRole('link', { name: 'Abrir no WhatsApp' });
+  await link.hover();
+  await link.focus();
+  await expect(link).toBeFocused();
+}
+
 test('R-06: a conversa inteira não faz requisição, navegação, janela nem mudança de endereço', async ({
   page,
   context,
@@ -192,6 +200,7 @@ test('R-06: a conversa inteira não faz requisição, navegação, janela nem mu
   const antes = await marcas();
 
   await conversarInteiro(page);
+  await passarPeloLink(page);
   // Um relógio pode mandar a resposta bem depois dela: adianta um minuto. O que ele disparar ainda leva um
   // instante de verdade para sair.
   await page.clock.runFor(60_000);
@@ -210,6 +219,7 @@ test('R-06: depois da conversa, a página continua sem pedir conexão antecipada
   await page.goto('/');
 
   await conversarInteiro(page);
+  await passarPeloLink(page);
   await page.clock.runFor(60_000);
 
   expect(await conexoesAntecipadas(page, baseURL)).toEqual([]);
