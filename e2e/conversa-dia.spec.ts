@@ -587,6 +587,17 @@ test.describe('R-07: a página aberta de um dia para o outro', () => {
     await exigirOutroDia(page);
   });
 
+  test('o menu do toque longo, que não passa por um clique, também não vem', async ({ page }) => {
+    await deixarVencerNoResumo(page);
+
+    const abriria = await link(page).evaluate((a) =>
+      a.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+    );
+
+    expect(abriria).toBe(false);
+    await exigirOutroDia(page);
+  });
+
   test('"Copiar mensagem" com o dia vencido não copia', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await deixarVencerNoResumo(page);
