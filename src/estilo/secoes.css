@@ -80,6 +80,17 @@
   }
 }
 
+/* Com o JavaScript disponível, o cabeçalho abre transparente desde o primeiro quadro, antes de o script
+   chegar, e o observador dele assume depois. @media (scripting: enabled) existe no Chrome 120, no Firefox 113
+   e no Safari 17 (https://developer.mozilla.org/docs/Web/CSS/Reference/At-rules/@media/scripting). Quem não
+   a conhece não casa a consulta (https://www.w3.org/TR/mediaqueries-5/#evaluating) e fica com a regra por
+   data-js, que espera o script ligar. */
+@media (scripting: enabled) {
+  .cabecalho:not([data-rolado="sim"])::before {
+    opacity: 0;
+  }
+}
+
 :root[data-js] .cabecalho:not([data-rolado="sim"])::before {
   opacity: 0;
 }
@@ -105,9 +116,17 @@
     visibility var(--transicao-cabecalho-rolado);
 }
 
-/* O chamado some na abertura, que já tem um, e dentro da conversa. Com o JavaScript ligado, fica escondido
-   até a primeira medida dizer que pode aparecer. Com o foco nele, não some: o foco nunca fica num
-   chamado escondido. */
+/* O chamado some na abertura, que já tem um, e dentro da conversa. Com o JavaScript disponível, fica
+   escondido desde o primeiro quadro até a primeira medida dizer que pode aparecer; nos navegadores sem
+   @media (scripting), desde que o script liga. Com o foco nele, não some: o foco nunca fica num chamado
+   escondido. */
+@media (scripting: enabled) {
+  .cabecalho:not([data-chamado="visivel"]) .cabecalho-chamado:not(:focus) {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 :root[data-js] .cabecalho:not([data-chamado="visivel"]) .cabecalho-chamado:not(:focus) {
   opacity: 0;
   visibility: hidden;

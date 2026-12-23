@@ -5,6 +5,7 @@
 // ainda vão chegar.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { exigirInteiroNaTela } from './visivel';
 
 const cabecalho = (page: Page) => page.getByRole('banner');
 // Pelo destino, e não pelo nome: escondido, o chamado sai da árvore de acessibilidade e o nome some junto.
@@ -97,7 +98,33 @@ test('R-09: fora da abertura e da conversa, o chamado do cabeçalho aparece', as
 
   await rolarAteOMeio(page);
 
-  await expect(chamadoDoCabecalho(page)).toBeVisible();
+  await exigirInteiroNaTela(chamadoDoCabecalho(page));
+});
+
+test('R-09: logo depois que os chamados da abertura saem da tela, o do cabeçalho aparece', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await espacoAntes(page, '#conversa', 2000);
+
+  await page
+    .locator('.abertura-acoes')
+    .evaluate((acoes) =>
+      window.scrollTo({ top: acoes.getBoundingClientRect().bottom + scrollY - 60 + 10, behavior: 'instant' }),
+    );
+
+  await exigirInteiroNaTela(chamadoDoCabecalho(page));
+});
+
+test('R-09: com os cases no topo da tela, o chamado do cabeçalho aparece', async ({ page }) => {
+  await page.goto('/');
+  await espacoAntes(page, '#conversa', 2000);
+
+  await page
+    .locator('#cases')
+    .evaluate((cases: HTMLElement) => window.scrollTo({ top: cases.offsetTop, behavior: 'instant' }));
+
+  await exigirInteiroNaTela(chamadoDoCabecalho(page));
 });
 
 test('R-09: dentro da conversa, o chamado do cabeçalho some', async ({ page }) => {
@@ -154,6 +181,7 @@ test('R-09: no celular, o logo é só o símbolo, com 24 px de altura', async ({
     '/marca/floway-simbolo-fundo-claro.svg',
   );
   await expect(logo).toHaveCSS('height', '24px');
+  await exigirInteiroNaTela(logo);
 });
 
 test('R-09: no computador, o logo é a assinatura, com 24 px de altura', async ({ page }) => {
@@ -166,6 +194,7 @@ test('R-09: no computador, o logo é a assinatura, com 24 px de altura', async (
     '/marca/floway-assinatura-horizontal-fundo-claro.svg',
   );
   await expect(logo).toHaveCSS('height', '24px');
+  await exigirInteiroNaTela(logo);
 });
 
 test('R-09: os arquivos do logo chegam do próprio site', async ({ request }) => {
@@ -192,31 +221,43 @@ test('R-09: os destinos dos links têm os títulos aprovados', async ({ page }) 
   await expect(page.locator('#conversa h2')).toHaveText('Conte o que a sua clínica precisa.');
 });
 
-test('R-09: o chamado da abertura leva o foco do teclado ao título da conversa', async ({ page }) => {
+// O título começa fora da tela: com o foco nele, ele também precisa chegar à vista.
+test('R-09: o chamado da abertura leva o foco do teclado ao título da conversa, à vista', async ({
+  page,
+}) => {
   await page.goto('/');
+  await espacoAntes(page, '#conversa', 1000);
 
   await page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' }).click();
 
   await expect(page.locator('#conversa h2')).toBeFocused();
   await expect(page).toHaveURL(/#conversa$/);
+  await exigirInteiroNaTela(page.locator('#conversa h2'));
 });
 
-test('R-09: o chamado do cabeçalho leva o foco do teclado ao título da conversa', async ({ page }) => {
+test('R-09: o chamado do cabeçalho leva o foco do teclado ao título da conversa, à vista', async ({
+  page,
+}) => {
   await page.goto('/');
   await rolarAteOMeio(page);
 
   await chamadoDoCabecalho(page).click();
 
   await expect(page.locator('#conversa h2')).toBeFocused();
+  await exigirInteiroNaTela(page.locator('#conversa h2'));
 });
 
-test('R-09: pelo teclado, o Enter no chamado leva o foco ao título da conversa', async ({ page }) => {
+test('R-09: pelo teclado, o Enter no chamado leva o foco ao título da conversa, à vista', async ({
+  page,
+}) => {
   await page.goto('/');
+  await espacoAntes(page, '#conversa', 1000);
   await page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' }).focus();
 
   await page.keyboard.press('Enter');
 
   await expect(page.locator('#conversa h2')).toBeFocused();
+  await exigirInteiroNaTela(page.locator('#conversa h2'));
 });
 
 test('R-09: ao chegar à conversa, o título dela não fica atrás do cabeçalho', async ({ page }) => {
@@ -375,14 +416,176 @@ test('R-13: o cabeçalho rolado, sobre o conteúdo, não tem violação crítica
   expect(graves).toEqual([]);
 });
 
+// Revisão do PR #30: com o quadro lento, o marco do topo sai e volta antes de o observador avisar, e o aviso
+// chega com duas entradas, a mais velha primeiro. Esse atraso não se força de modo estável no navegador: o
+// teste guarda o aviso de cada observador da página e o chama com as duas entradas, na ordem do navegador.
+async function guardarObservadores(page: Page) {
+  await page.addInitScript(() => {
+    const Original = window.IntersectionObserver;
+    const guardados: { aviso: IntersectionObserverCallback; alvos: Element[] }[] = [];
+    (window as unknown as { observadores: typeof guardados }).observadores = guardados;
+    window.IntersectionObserver = class extends Original {
+      constructor(aviso: IntersectionObserverCallback, opcoes?: IntersectionObserverInit) {
+        super(aviso, opcoes);
+        guardados.push({ aviso, alvos: [] });
+      }
+      observe(alvo: Element) {
+        (window as unknown as { observadores: typeof guardados }).observadores.at(-1)?.alvos.push(alvo);
+        super.observe(alvo);
+      }
+    };
+  });
+}
+
+/** Chama o aviso do observador que olha o alvo, com uma entrada por estado, da mais velha à mais nova. */
+async function avisarEmSequencia(page: Page, seletor: string, estados: boolean[]) {
+  await page.evaluate(
+    ({ seletor, estados }) => {
+      const alvo = document.querySelector(seletor);
+      const guardados = (
+        window as unknown as { observadores: { aviso: IntersectionObserverCallback; alvos: Element[] }[] }
+      ).observadores;
+      const dono = guardados.find((o) => alvo && o.alvos.includes(alvo));
+      if (!alvo || !dono) throw new Error(`nenhum observador olha ${seletor}`);
+      const entradas = estados.map((visto) => ({ target: alvo, isIntersecting: visto }));
+      dono.aviso(entradas as unknown as IntersectionObserverEntry[], {} as IntersectionObserver);
+    },
+    { seletor, estados },
+  );
+}
+
+test('R-09: o marco sai e volta antes do aviso, e o cabeçalho fica no topo, pela entrada mais nova', async ({
+  page,
+}) => {
+  await guardarObservadores(page);
+  await page.goto('/');
+  await esperarQuadros(page);
+
+  await avisarEmSequencia(page, '.abertura-marco', [false, true]);
+
+  await expect(cabecalho(page)).toHaveAttribute('data-rolado', 'nao');
+});
+
+test('R-09: o marco volta e sai antes do aviso, e o cabeçalho fica rolado, pela entrada mais nova', async ({
+  page,
+}) => {
+  await guardarObservadores(page);
+  await page.goto('/');
+  await esperarQuadros(page);
+
+  await avisarEmSequencia(page, '.abertura-marco', [true, false]);
+
+  await expect(cabecalho(page)).toHaveAttribute('data-rolado', 'sim');
+});
+
+test('R-09: os chamados da abertura saem e voltam antes do aviso, e o do cabeçalho fica escondido', async ({
+  page,
+}) => {
+  await guardarObservadores(page);
+  await page.goto('/');
+  await esperarQuadros(page);
+
+  await avisarEmSequencia(page, '.abertura-acoes', [false, true]);
+
+  await expect(cabecalho(page)).toHaveAttribute('data-chamado', 'escondido');
+});
+
+// Revisão do PR #30: antes de o JavaScript chegar, a abertura já abre como fica depois dele, sem o vidro e
+// sem o segundo chamado. O estado inicial vem do CSS, por @media (scripting: enabled).
+test('R-09: com o script atrasado, a abertura já abre sem o vidro e sem o chamado do cabeçalho', async ({
+  page,
+}) => {
+  await page.route('**/assets/*.js', async (rota) => {
+    await new Promise((pronto) => setTimeout(pronto, 1_500));
+    await rota.continue();
+  });
+
+  await page.goto('/', { waitUntil: 'commit' });
+  // O estilo já chegou: o corpo tem o fundo de papel. O script ainda não.
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(247, 247, 245)');
+
+  // Uma leitura só, no mesmo instante: uma asserção que espera acabaria esperando o script chegar.
+  const antesDoScript = await page.evaluate(() => {
+    const cabecalho = document.querySelector('header');
+    const chamado = cabecalho?.querySelector('a[href="#conversa"]');
+    return {
+      script: document.documentElement.dataset.js ?? 'ainda não rodou',
+      chamado: chamado ? getComputedStyle(chamado).visibility : 'sem chamado',
+      vidro: cabecalho ? getComputedStyle(cabecalho, '::before').opacity : 'sem cabeçalho',
+    };
+  });
+
+  expect(antesDoScript).toEqual({ script: 'ainda não rodou', chamado: 'hidden', vidro: '0' });
+});
+
+// Se o script falhar ao carregar, o cabeçalho fica como no topo: transparente, com o logo e sem o chamado.
+// A abertura continua legível, e os chamados dela funcionam, porque são links.
+test('R-01: se o script falhar ao carregar, os chamados da abertura levam aos destinos', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/assets/*.js', (rota) => rota.abort());
+  await page.goto('/');
+  await exigirInteiroNaTela(page.locator('h1'));
+  await exigirInteiroNaTela(cabecalho(page).getByRole('link', { name: 'Floway, início' }));
+
+  await page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' }).click();
+
+  await expect(page).toHaveURL(/#conversa$/);
+  await exigirInteiroNaTela(page.locator('#conversa h2'));
+});
+
+test('R-01: se o script falhar ao carregar, "Ver os cases" leva aos cases', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/assets/*.js', (rota) => rota.abort());
+  await page.goto('/');
+
+  await page.locator('.abertura').getByRole('link', { name: 'Ver os cases' }).click();
+
+  await expect(page).toHaveURL(/#cases$/);
+  await exigirInteiroNaTela(page.locator('#cases h2'));
+});
+
+// Revisão do PR #30: Cmd, Ctrl ou Shift + clique abre o destino em outra aba ou janela. Esta aba fica como
+// está, sem o foco mudar de lugar.
+test('R-09: Cmd ou Ctrl + clique num chamado abre outra aba e não move o foco desta', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  const chamado = page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' });
+
+  const outraAba = context.waitForEvent('page');
+  await chamado.click({ modifiers: ['ControlOrMeta'] });
+  await outraAba;
+  await page.waitForTimeout(300);
+
+  await expect(page.locator('#conversa h2')).not.toBeFocused();
+  await expect(page).not.toHaveURL(/#conversa$/);
+});
+
+test('R-09: Shift + clique num chamado abre outra janela e não move o foco desta', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  const chamado = page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' });
+
+  const outraJanela = context.waitForEvent('page');
+  await chamado.click({ modifiers: ['Shift'] });
+  await outraJanela;
+  await page.waitForTimeout(300);
+
+  await expect(page.locator('#conversa h2')).not.toBeFocused();
+  await expect(page).not.toHaveURL(/#conversa$/);
+});
+
 test.describe('com o JavaScript bloqueado', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('R-09: o cabeçalho e o chamado dele aparecem', async ({ page }) => {
+  test('R-09: o cabeçalho, com o logo e o chamado, aparece inteiro', async ({ page }) => {
     await page.goto('/');
 
-    await expect(cabecalho(page)).toBeVisible();
-    await expect(chamadoDoCabecalho(page)).toBeVisible();
+    await exigirInteiroNaTela(cabecalho(page).getByRole('link', { name: 'Floway, início' }));
+    await exigirInteiroNaTela(chamadoDoCabecalho(page));
   });
 
   test('R-09: o cabeçalho fica de vidro, para o texto que passa por baixo não confundir', async ({
@@ -400,7 +603,7 @@ test.describe('com o JavaScript bloqueado', () => {
     await chamadoDoCabecalho(page).click();
 
     await expect(page).toHaveURL(/#conversa$/);
-    await expect(page.locator('#conversa h2')).toBeInViewport();
+    await exigirInteiroNaTela(page.locator('#conversa h2'));
   });
 
   test('R-09: o chamado da abertura leva à conversa', async ({ page }) => {
@@ -410,7 +613,7 @@ test.describe('com o JavaScript bloqueado', () => {
     await page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' }).click();
 
     await expect(page).toHaveURL(/#conversa$/);
-    await expect(page.locator('#conversa h2')).toBeInViewport();
+    await exigirInteiroNaTela(page.locator('#conversa h2'));
   });
 
   test('R-09: depois do chamado, o próximo Tab segue dentro da conversa, e não volta ao topo', async ({
@@ -432,6 +635,6 @@ test.describe('com o JavaScript bloqueado', () => {
     await page.locator('.abertura').getByRole('link', { name: 'Ver os cases' }).click();
 
     await expect(page).toHaveURL(/#cases$/);
-    await expect(page.locator('#cases h2')).toBeInViewport();
+    await exigirInteiroNaTela(page.locator('#cases h2'));
   });
 });

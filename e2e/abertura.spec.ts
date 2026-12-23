@@ -3,6 +3,7 @@
 // o anel e os cartões soltos chegam nas issues #12 e #13: o espaço do anel já fica reservado aqui.
 import { expect, type Page, test } from '@playwright/test';
 import { piorContrasteDoTexto } from './pixels';
+import { exigirInteiroNaTela } from './visivel';
 
 /** A caixa de um elemento e a altura do cabeçalho, para conferir que ele está inteiro na primeira tela. */
 async function posicaoNaPrimeiraTela(page: Page, seletor: string) {
@@ -69,6 +70,10 @@ test('R-01: o título, o apoio e os dois chamados estão inteiros na primeira te
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
+  await exigirInteiroNaTela(page.locator('h1'));
+  await exigirInteiroNaTela(page.locator('.abertura p'));
+  await exigirInteiroNaTela(page.locator('.abertura .botao:not(.secundario)'));
+  await exigirInteiroNaTela(page.locator('.abertura .botao.secundario'));
   expect(await posicaoNaPrimeiraTela(page, 'h1')).toEqual(INTEIRO);
   expect(await posicaoNaPrimeiraTela(page, '.abertura p')).toEqual(INTEIRO);
   expect(await posicaoNaPrimeiraTela(page, '.abertura .botao:not(.secundario)')).toEqual(INTEIRO);
@@ -81,6 +86,10 @@ test('R-01: o título, o apoio e os dois chamados estão inteiros na primeira te
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
 
+  await exigirInteiroNaTela(page.locator('h1'));
+  await exigirInteiroNaTela(page.locator('.abertura p'));
+  await exigirInteiroNaTela(page.locator('.abertura .botao:not(.secundario)'));
+  await exigirInteiroNaTela(page.locator('.abertura .botao.secundario'));
   expect(await posicaoNaPrimeiraTela(page, 'h1')).toEqual(INTEIRO);
   expect(await posicaoNaPrimeiraTela(page, '.abertura p')).toEqual(INTEIRO);
   expect(await posicaoNaPrimeiraTela(page, '.abertura .botao:not(.secundario)')).toEqual(INTEIRO);
@@ -132,10 +141,10 @@ test.describe('com o JavaScript bloqueado', () => {
   test('R-01: o título, o apoio e os dois chamados continuam visíveis na primeira tela', async ({ page }) => {
     await page.goto('/');
 
-    await expect(page.locator('h1')).toBeInViewport();
-    await expect(page.locator('.abertura p')).toBeInViewport();
-    await expect(page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' })).toBeInViewport();
-    await expect(page.locator('.abertura').getByRole('link', { name: 'Ver os cases' })).toBeInViewport();
+    await exigirInteiroNaTela(page.locator('h1'));
+    await exigirInteiroNaTela(page.locator('.abertura p'));
+    await exigirInteiroNaTela(page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' }));
+    await exigirInteiroNaTela(page.locator('.abertura').getByRole('link', { name: 'Ver os cases' }));
   });
 });
 
@@ -168,16 +177,11 @@ test('R-10: o texto de "Ver os cases" passa de 4,5:1 sobre o fundo real, pixel a
   expect(await piorContrasteDoTexto(page, '.abertura .botao.secundario')).toBeGreaterThanOrEqual(4.5);
 });
 
-// R-13: sem rolagem lateral. Cada elemento da página cabe na largura da tela.
-async function elementosForaDaLargura(page: Page) {
-  return page.evaluate(() =>
-    [...document.body.querySelectorAll('*')]
-      .filter((el) => {
-        const caixa = el.getBoundingClientRect();
-        return caixa.width > 0 && (caixa.left < -0.5 || caixa.right > innerWidth + 0.5);
-      })
-      .map((el) => `${el.tagName.toLowerCase()}${el.className ? `.${el.className}` : ''}`),
-  );
+// R-13: sem rolagem lateral. A largura que a página pede (scrollWidth) não passa da tela: pega também texto
+// sem quebra e pseudo-elemento. O overflow-x: clip do html corta a rolagem, mas não muda essa medida. Um
+// enfeite recortado pelo próprio contêiner, como a rede (#12) e o anel (#13), não alarga a página e não conta.
+async function larguraAMais(page: Page) {
+  return page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 }
 
 test('R-13: nada passa da largura da tela em 320 px', async ({ page }) => {
@@ -185,7 +189,7 @@ test('R-13: nada passa da largura da tela em 320 px', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
 
-  expect(await elementosForaDaLargura(page)).toEqual([]);
+  expect(await larguraAMais(page)).toBeLessThanOrEqual(0);
 });
 
 test('R-13: nada passa da largura da tela em 768 px', async ({ page }) => {
@@ -193,7 +197,7 @@ test('R-13: nada passa da largura da tela em 768 px', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
 
-  expect(await elementosForaDaLargura(page)).toEqual([]);
+  expect(await larguraAMais(page)).toBeLessThanOrEqual(0);
 });
 
 test('R-13: nada passa da largura da tela em 1024 px', async ({ page }) => {
@@ -201,7 +205,7 @@ test('R-13: nada passa da largura da tela em 1024 px', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
 
-  expect(await elementosForaDaLargura(page)).toEqual([]);
+  expect(await larguraAMais(page)).toBeLessThanOrEqual(0);
 });
 
 // Zoom de 200% numa tela de 1440 × 900: a página passa a ter metade da largura e da altura em CSS.
@@ -210,7 +214,7 @@ test('R-13: nada passa da largura da tela com zoom de 200%, em 1440 × 900', asy
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
 
-  expect(await elementosForaDaLargura(page)).toEqual([]);
+  expect(await larguraAMais(page)).toBeLessThanOrEqual(0);
 });
 
 test('R-13: com zoom de 200%, o título não fica atrás do cabeçalho', async ({ page }) => {
