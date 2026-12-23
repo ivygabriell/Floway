@@ -311,8 +311,9 @@ test.describe('R-08: mudar pelo resumo', () => {
 
 test.describe('R-08: copiar', () => {
   /**
-   * Guarda o que o leitor de tela leria: cada texto novo da região viva. Se a região sai da página e volta, o
-   * leitor pode repetir o texto ou perdê-lo, e isso também fica guardado.
+   * Guarda cada texto por que a região viva passa. Para o leitor de tela ler de novo o mesmo recado, ela se
+   * esvazia antes. Se a região sai da página e volta, o leitor pode repetir o texto ou perdê-lo, e isso também
+   * fica guardado.
    */
   const ouvirRecados = (page: Page) =>
     recado(page).evaluate((el) => {
@@ -320,7 +321,7 @@ test.describe('R-08: copiar', () => {
       janela.lidos = [];
       new MutationObserver((mudancas) => {
         if (mudancas.some((m) => [...m.removedNodes].includes(el))) janela.lidos.push('a região saiu');
-        if (mudancas.some((m) => m.target === el) && el.textContent) janela.lidos.push(el.textContent);
+        if (mudancas.some((m) => m.target === el)) janela.lidos.push(el.textContent);
       }).observe(document.body, { childList: true, subtree: true });
     });
   const lidos = (page: Page) => page.evaluate(() => (window as unknown as { lidos: string[] }).lidos);
@@ -364,7 +365,7 @@ test.describe('R-08: copiar', () => {
       expect(await lidos(page)).toEqual(['Mensagem copiada.']);
       await page.keyboard.press('Enter');
 
-      await expect.poll(() => lidos(page)).toEqual(['Mensagem copiada.', 'Mensagem copiada.']);
+      await expect.poll(() => lidos(page)).toEqual(['Mensagem copiada.', '', 'Mensagem copiada.']);
       await expect(copiar(page)).toBeFocused();
       await expect(cartao(page).locator('[aria-live], [role="alert"], [role="status"]')).toHaveCount(1);
     });
@@ -433,6 +434,7 @@ test.describe('R-08: copiar', () => {
       .poll(() => lidos(page))
       .toEqual([
         'Não deu para copiar. Selecione o texto abaixo.',
+        '',
         'Não deu para copiar. Selecione o texto abaixo.',
       ]);
     await expect(textoParaSelecionar(page)).toHaveCount(1);
