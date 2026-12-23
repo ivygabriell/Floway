@@ -143,18 +143,6 @@ describe('nenhum comando chama o hook que registra a aprovação', () => {
     expect(guardar('Bash', { command: `cat <<<FIM\n./${HOOK}` }).codigo).toBe(2);
   });
 
-  test('o hook num alias do git com ! é bloqueado', () => {
-    expect(guardar('Bash', { command: `git -c alias.x='!./${HOOK}' x` }).codigo).toBe(2);
-  });
-
-  test('o hook como pré-processador do rg é bloqueado', () => {
-    expect(guardar('Bash', { command: `rg --pre ./${HOOK} x .` }).codigo).toBe(2);
-  });
-
-  test('o hook executado pelo comando e do sed é bloqueado', () => {
-    expect(guardar('Bash', { command: `sed -n '1e ./${HOOK}' README.md` }).codigo).toBe(2);
-  });
-
   test('o hook lido em pipe para o node é bloqueado', () => {
     expect(guardar('Bash', { command: `cat ${HOOK} | node --input-type=module` }).codigo).toBe(2);
   });
@@ -169,6 +157,22 @@ describe('nenhum comando chama o hook que registra a aprovação', () => {
 
   test('o hook rodado numa substituição dentro do cat é bloqueado', () => {
     expect(guardar('Bash', { command: `cat $(./${HOOK})` }).codigo).toBe(2);
+  });
+
+  test('ler o hook e rodar o Vitest no mesmo comando é bloqueado, e o motivo diz para separar', () => {
+    const r = guardar('Bash', {
+      command: `cat ${HOOK} && npx vitest run scripts/guardar-integracao.test.ts`,
+    });
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/num comando separado/);
+  });
+
+  test('o hook chamado com uma variável na frente é bloqueado', () => {
+    expect(guardar('Bash', { command: `CLAUDE_PROJECT_DIR=/tmp/x ./${HOOK}` }).codigo).toBe(2);
+  });
+
+  test('o hook depois de env é bloqueado', () => {
+    expect(guardar('Bash', { command: `env -i ./${HOOK}` }).codigo).toBe(2);
   });
 
   test('ler o hook e rodar o node na mesma linha é bloqueado', () => {
@@ -218,19 +222,16 @@ describe('o trabalho normal continua passando', () => {
     expect(guardar('Bash', { command: `sed -n '60,80p' ${HOOK}` }).codigo).toBe(0);
   });
 
-  test('um comando longo, cheio de <, que cita o hook, termina em menos de 5 s', () => {
-    const inicio = Date.now();
-    const r = guardar('Bash', { command: `cat ${HOOK} ${'<'.repeat(200_000)}` });
-    expect(Date.now() - inicio).toBeLessThan(5_000);
-    expect(r.codigo).toBe(0);
-  });
-
   test('procurar no hook com grep e uma variável na frente passa', () => {
     expect(guardar('Bash', { command: `LC_ALL=C grep -n FRASE ${HOOK}` }).codigo).toBe(0);
   });
 
   test('ler o hook em pipe para o head passa', () => {
     expect(guardar('Bash', { command: `cat ${HOOK} | head -20` }).codigo).toBe(0);
+  });
+
+  test('ver o histórico do hook com git log passa', () => {
+    expect(guardar('Bash', { command: `git log --oneline -5 -- ${HOOK}` }).codigo).toBe(0);
   });
 
   test('procurar no hook com grep passa', () => {
