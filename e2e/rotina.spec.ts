@@ -10,7 +10,10 @@ async function centralizar(alvo: Locator) {
   await alvo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
 }
 
-/** A diferença de cor, no canal que mais muda, logo acima e logo abaixo do começo de uma seção. */
+/**
+ * A maior diferença de cor, no canal que mais muda, entre pixels vizinhos de 2 px acima a 1 px abaixo do começo
+ * de uma seção: pega o degrau de cor e também uma linha de 1 px bem na divisa.
+ */
 async function saltoDeCorNoComeco(page: Page, seletor: string) {
   await page.evaluate(async (seletor) => {
     const secao = document.querySelector(seletor);
@@ -22,9 +25,19 @@ async function saltoDeCorNoComeco(page: Page, seletor: string) {
   const topo = await page.locator(seletor).evaluate((el) => Math.round(el.getBoundingClientRect().top));
   // A 4 px da borda esquerda, fora do conteúdo: a margem lateral nunca tem menos de 20 px.
   const canais = (cor: string) => (cor.match(/\d+/g) ?? []).map(Number);
-  const acima = canais(await corNoPonto(page, 4, topo - 2));
-  const abaixo = canais(await corNoPonto(page, 4, topo + 1));
-  return Math.max(...acima.map((c, i) => Math.abs(c - abaixo[i])));
+  const cores = [
+    canais(await corNoPonto(page, 4, topo - 2)),
+    canais(await corNoPonto(page, 4, topo - 1)),
+    canais(await corNoPonto(page, 4, topo)),
+    canais(await corNoPonto(page, 4, topo + 1)),
+  ];
+  const diferenca = (a: number[], b: number[]) => Math.max(...a.map((c, i) => Math.abs(c - b[i])));
+  return Math.max(
+    diferenca(cores[0], cores[1]),
+    diferenca(cores[1], cores[2]),
+    diferenca(cores[2], cores[3]),
+    diferenca(cores[0], cores[3]),
+  );
 }
 
 test('R-02: o leitor de tela ouve o rótulo, o título e, em cada cartão, só a tarefa e o que muda no dia', async ({
@@ -92,26 +105,31 @@ test('R-02: os cartões são de vidro: papel a 62%, com desfoque de 16 px', asyn
   await expect(cartao).toHaveCSS('backdrop-filter', 'blur(16px)');
 });
 
-test('R-02: no computador, os três cartões ficam lado a lado', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
+// O estado parado é o do movimento reduzido: a subida dos cartões da #11 não entra nestas medidas.
+test.describe('a disposição, parada, com movimento reduzido', () => {
+  test.use({ reducedMotion: 'reduce' });
 
-  const topos = await page
-    .locator('#rotina li')
-    .evaluateAll((cartoes) => cartoes.map((c) => Math.round(c.getBoundingClientRect().top)));
+  test('R-02: no computador, os três cartões ficam lado a lado', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
 
-  expect(new Set(topos).size).toBe(1);
-});
+    const topos = await page
+      .locator('#rotina li')
+      .evaluateAll((cartoes) => cartoes.map((c) => Math.round(c.getBoundingClientRect().top)));
 
-test('R-02: no celular, os três cartões ficam um embaixo do outro', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+    expect(new Set(topos).size).toBe(1);
+  });
 
-  const esquerdas = await page
-    .locator('#rotina li')
-    .evaluateAll((cartoes) => cartoes.map((c) => Math.round(c.getBoundingClientRect().left)));
+  test('R-02: no celular, os três cartões ficam um embaixo do outro', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
 
-  expect(esquerdas).toEqual([20, 20, 20]);
+    const esquerdas = await page
+      .locator('#rotina li')
+      .evaluateAll((cartoes) => cartoes.map((c) => Math.round(c.getBoundingClientRect().left)));
+
+    expect(esquerdas).toEqual([20, 20, 20]);
+  });
 });
 
 test('R-02: o título da rotina tem 48 px no computador', async ({ page }) => {
@@ -147,7 +165,15 @@ test('R-10: da abertura para a rotina, a cor do fundo passa sem corte', async ({
 test.describe('com o JavaScript bloqueado', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('R-02: os três cartões aparecem inteiros', async ({ page }) => {
+  test('R-02: o rótulo e o título aparecem inteiros', async ({ page }) => {
+    await page.goto('/');
+
+    await centralizar(page.locator('#t-rotina'));
+    await exigirInteiroNaTela(page.locator('#rotina .rotulo'));
+    await exigirInteiroNaTela(page.locator('#t-rotina'));
+  });
+
+  test('R-02: os três cartões aparecem inteiros, com as tarefas', async ({ page }) => {
     await page.goto('/');
     const cartoes = page.locator('#rotina li');
 
@@ -157,6 +183,9 @@ test.describe('com o JavaScript bloqueado', () => {
     await exigirInteiroNaTela(cartoes.nth(1));
     await centralizar(cartoes.nth(2));
     await exigirInteiroNaTela(cartoes.nth(2));
+    await exigirInteiroNaTela(cartoes.nth(0).locator('h3'));
+    await exigirInteiroNaTela(cartoes.nth(1).locator('h3'));
+    await exigirInteiroNaTela(cartoes.nth(2).locator('h3'));
   });
 });
 
@@ -172,15 +201,21 @@ const TEXTOS: [string, string, number][] = [
   ['o que muda no terceiro cartão', '#rotina li:nth-child(3) p', 4.5],
 ];
 
-for (const [nome, seletor, minimo] of TEXTOS) {
-  test(`R-10: ${nome} da rotina passa de ${minimo}:1 sobre o fundo real, pixel a pixel`, async ({ page }) => {
-    await page.goto('/');
-    await page.evaluate(() => document.fonts.ready);
-    await page.locator(seletor).scrollIntoViewIfNeeded();
+test.describe('o contraste, parada, com movimento reduzido', () => {
+  test.use({ reducedMotion: 'reduce' });
 
-    expect(await piorContrasteDoTexto(page, seletor)).toBeGreaterThanOrEqual(minimo);
-  });
-}
+  for (const [nome, seletor, minimo] of TEXTOS) {
+    test(`R-10: ${nome} da rotina passa de ${minimo}:1 sobre o fundo real, pixel a pixel`, async ({
+      page,
+    }) => {
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator(seletor).scrollIntoViewIfNeeded();
+
+      expect(await piorContrasteDoTexto(page, seletor)).toBeGreaterThanOrEqual(minimo);
+    });
+  }
+});
 
 // Revisão do PR #31: com a fonte padrão do navegador maior, a cena cresce junto e não invade a tarefa.
 test('R-13: com a fonte do navegador em 24 px, a agenda da cena não invade "Organizar a agenda"', async ({

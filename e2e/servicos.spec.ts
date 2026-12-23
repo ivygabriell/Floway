@@ -14,7 +14,10 @@ async function centralizar(alvo: Locator) {
   await alvo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
 }
 
-/** A diferença de cor, no canal que mais muda, logo acima e logo abaixo do começo de uma seção. */
+/**
+ * A maior diferença de cor, no canal que mais muda, entre pixels vizinhos de 2 px acima a 1 px abaixo do começo
+ * de uma seção: pega o degrau de cor e também uma linha de 1 px bem na divisa.
+ */
 async function saltoDeCorNoComeco(page: Page, seletor: string) {
   await page.evaluate(async (seletor) => {
     const secao = document.querySelector(seletor);
@@ -26,9 +29,19 @@ async function saltoDeCorNoComeco(page: Page, seletor: string) {
   const topo = await page.locator(seletor).evaluate((el) => Math.round(el.getBoundingClientRect().top));
   // A 4 px da borda esquerda, fora do conteúdo: a margem lateral nunca tem menos de 20 px.
   const canais = (cor: string) => (cor.match(/\d+/g) ?? []).map(Number);
-  const acima = canais(await corNoPonto(page, 4, topo - 2));
-  const abaixo = canais(await corNoPonto(page, 4, topo + 1));
-  return Math.max(...acima.map((c, i) => Math.abs(c - abaixo[i])));
+  const cores = [
+    canais(await corNoPonto(page, 4, topo - 2)),
+    canais(await corNoPonto(page, 4, topo - 1)),
+    canais(await corNoPonto(page, 4, topo)),
+    canais(await corNoPonto(page, 4, topo + 1)),
+  ];
+  const diferenca = (a: number[], b: number[]) => Math.max(...a.map((c, i) => Math.abs(c - b[i])));
+  return Math.max(
+    diferenca(cores[0], cores[1]),
+    diferenca(cores[1], cores[2]),
+    diferenca(cores[2], cores[3]),
+    diferenca(cores[0], cores[3]),
+  );
 }
 
 /** O topo e a esquerda de cada serviço, arredondados. */
@@ -128,6 +141,22 @@ test('R-03: os seis exemplos levam a etiqueta "Exemplo", na tela', async ({ page
   await expect(etiquetas.first()).toHaveCSS('text-transform', 'uppercase');
 });
 
+// "Ver" e "Conhecer" imitam botões: ficam na tela, com estes textos, e escondidos do leitor de tela.
+test('R-03: o app de exemplo mostra "Ver", escondido do leitor de tela', async ({ page }) => {
+  await page.goto('/');
+  const ver = page.locator('#servicos li:nth-child(4) .linha:last-child [aria-hidden="true"]');
+
+  await expect(ver).toHaveText('Ver');
+});
+
+test('R-03: o site de exemplo mostra "Conhecer", escondido do leitor de tela', async ({ page }) => {
+  await page.goto('/');
+  const conhecer = page.locator('#servicos .site .mini');
+
+  await expect(conhecer).toHaveText('Conhecer');
+  await expect(conhecer).toHaveAttribute('aria-hidden', 'true');
+});
+
 test('R-03: os exemplos são desenhados em HTML e CSS, sem imagem', async ({ page }) => {
   await page.goto('/');
 
@@ -164,37 +193,42 @@ test('R-03: o nome do serviço é azul, em 32 px', async ({ page }) => {
   await expect(nome).toHaveCSS('font-size', '32px');
 });
 
-test('R-03: no computador, os seis ficam numa grade de três colunas', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
+// A grade é o estado do movimento reduzido: a cena presa da #14 só vale com movimento, e não entra aqui.
+test.describe('a disposição em grade, com movimento reduzido', () => {
+  test.use({ reducedMotion: 'reduce' });
 
-  const [a, b, c, d, e, f] = await posicoes(page);
+  test('R-03: no computador, os seis ficam numa grade de três colunas', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
 
-  expect([a[0], b[0], c[0]]).toEqual([a[0], a[0], a[0]]);
-  expect([d[0], e[0], f[0]]).toEqual([d[0], d[0], d[0]]);
-  expect([d[1], e[1], f[1]]).toEqual([a[1], b[1], c[1]]);
-  expect(d[0]).toBeGreaterThan(a[0]);
-});
+    const [a, b, c, d, e, f] = await posicoes(page);
 
-test('R-03: em 768 px, os seis ficam numa grade de duas colunas', async ({ page }) => {
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto('/');
+    expect([a[0], b[0], c[0]]).toEqual([a[0], a[0], a[0]]);
+    expect([d[0], e[0], f[0]]).toEqual([d[0], d[0], d[0]]);
+    expect([d[1], e[1], f[1]]).toEqual([a[1], b[1], c[1]]);
+    expect(d[0]).toBeGreaterThan(a[0]);
+  });
 
-  const [a, b, c, d] = await posicoes(page);
+  test('R-03: em 768 px, os seis ficam numa grade de duas colunas', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto('/');
 
-  expect(b[0]).toBe(a[0]);
-  expect(c[1]).toBe(a[1]);
-  expect(d[0]).toBe(c[0]);
-  expect(c[0]).toBeGreaterThan(a[0]);
-});
+    const [a, b, c, d] = await posicoes(page);
 
-test('R-03: no celular, os seis ficam numa coluna só', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+    expect(b[0]).toBe(a[0]);
+    expect(c[1]).toBe(a[1]);
+    expect(d[0]).toBe(c[0]);
+    expect(c[0]).toBeGreaterThan(a[0]);
+  });
 
-  const esquerdas = (await posicoes(page)).map(([, esquerda]) => esquerda);
+  test('R-03: no celular, os seis ficam numa coluna só', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
 
-  expect(esquerdas).toEqual([20, 20, 20, 20, 20, 20]);
+    const esquerdas = (await posicoes(page)).map(([, esquerda]) => esquerda);
+
+    expect(esquerdas).toEqual([20, 20, 20, 20, 20, 20]);
+  });
 });
 
 test('R-03: o fundo dos serviços vai do papel ao céu e volta ao papel', async ({ page }) => {
@@ -268,8 +302,18 @@ test.describe('com o JavaScript bloqueado', () => {
 const TEXTOS: [string, string, number][] = [
   ['o rótulo', '#t-servicos', 4.5],
   ['o nome do serviço', '#servicos li:nth-child(2) > h3', 3],
-  ['a etiqueta "Exemplo"', '#servicos li:nth-child(1) figcaption', 4.5],
-  ['a frase do serviço', '#servicos li:nth-child(2) .painel > p', 4.5],
+  ['a etiqueta "Exemplo" da IA', '#servicos li:nth-child(1) figcaption', 4.5],
+  ['a etiqueta "Exemplo" das Automações', '#servicos li:nth-child(2) figcaption', 4.5],
+  ['a etiqueta "Exemplo" dos Sistemas Web', '#servicos li:nth-child(3) figcaption', 4.5],
+  ['a etiqueta "Exemplo" dos Apps mobile', '#servicos li:nth-child(4) figcaption', 4.5],
+  ['a etiqueta "Exemplo" do SaaS', '#servicos li:nth-child(5) figcaption', 4.5],
+  ['a etiqueta "Exemplo" dos Sites', '#servicos li:nth-child(6) figcaption', 4.5],
+  ['a frase da IA', '#servicos li:nth-child(1) .painel > p', 4.5],
+  ['a frase das Automações', '#servicos li:nth-child(2) .painel > p', 4.5],
+  ['a frase dos Sistemas Web', '#servicos li:nth-child(3) .painel > p', 4.5],
+  ['a frase dos Apps mobile', '#servicos li:nth-child(4) .painel > p', 4.5],
+  ['a frase do SaaS', '#servicos li:nth-child(5) .painel > p', 4.5],
+  ['a frase dos Sites', '#servicos li:nth-child(6) .painel > p', 4.5],
   ['o balão claro', '#servicos .balao.claro', 4.5],
   ['o balão translúcido', '#servicos .balao.fraco', 4.5],
   ['a linha translúcida', '#servicos li:nth-child(2) .linha:first-child b', 4.5],
@@ -280,40 +324,86 @@ const TEXTOS: [string, string, number][] = [
   ['o botão do site', '#servicos .site .mini', 4.5],
 ];
 
-for (const [nome, seletor, minimo] of TEXTOS) {
-  test(`R-10: ${nome} passa de ${minimo}:1 sobre o fundo real, pixel a pixel`, async ({ page }) => {
+test.describe('os textos em grade, com movimento reduzido', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  for (const [nome, seletor, minimo] of TEXTOS) {
+    test(`R-10: ${nome} passa de ${minimo}:1 sobre o fundo real, pixel a pixel`, async ({ page }) => {
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator(seletor).scrollIntoViewIfNeeded();
+
+      expect(await piorContrasteDoTexto(page, seletor)).toBeGreaterThanOrEqual(minimo);
+    });
+  }
+
+  // A etiqueta de cada um dos seis está na tela, inteira, sem recorte nem transparência.
+  test('R-03: as seis etiquetas "Exemplo" aparecem inteiras', async ({ page }) => {
+    await page.goto('/');
+    const etiquetas = page.locator('#servicos figcaption');
+
+    await centralizar(etiquetas.nth(0));
+    await exigirInteiroNaTela(etiquetas.nth(0));
+    await centralizar(etiquetas.nth(1));
+    await exigirInteiroNaTela(etiquetas.nth(1));
+    await centralizar(etiquetas.nth(2));
+    await exigirInteiroNaTela(etiquetas.nth(2));
+    await centralizar(etiquetas.nth(3));
+    await exigirInteiroNaTela(etiquetas.nth(3));
+    await centralizar(etiquetas.nth(4));
+    await exigirInteiroNaTela(etiquetas.nth(4));
+    await centralizar(etiquetas.nth(5));
+    await exigirInteiroNaTela(etiquetas.nth(5));
+  });
+
+  // Na tela mais estreita, nada do painel fica cortado por ele mesmo.
+  test('R-13: em 320 px, os seis painéis aparecem inteiros, sem texto cortado', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
-    await page.locator(seletor).scrollIntoViewIfNeeded();
+    const paineis = page.locator('#servicos .painel');
 
-    expect(await piorContrasteDoTexto(page, seletor)).toBeGreaterThanOrEqual(minimo);
+    await centralizar(paineis.nth(0));
+    await exigirInteiroNaTela(paineis.nth(0));
+    await centralizar(paineis.nth(1));
+    await exigirInteiroNaTela(paineis.nth(1));
+    await centralizar(paineis.nth(2));
+    await exigirInteiroNaTela(paineis.nth(2));
+    await centralizar(paineis.nth(3));
+    await exigirInteiroNaTela(paineis.nth(3));
+    await centralizar(paineis.nth(4));
+    await exigirInteiroNaTela(paineis.nth(4));
+    await centralizar(paineis.nth(5));
+    await exigirInteiroNaTela(paineis.nth(5));
   });
-}
 
-// Na tela mais estreita, o título do site não pode cair sobre a lâmina azul da cena.
-test('R-10: em 320 px, o título do site passa de 3:1 sobre o fundo real, pixel a pixel', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto('/');
-  await page.evaluate(() => document.fonts.ready);
-  await page.locator('#servicos .site .grande').scrollIntoViewIfNeeded();
+  // Na tela mais estreita, o título do site não pode cair sobre a lâmina azul da cena.
+  test('R-10: em 320 px, o título do site passa de 3:1 sobre o fundo real, pixel a pixel', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    await page.locator('#servicos .site .grande').scrollIntoViewIfNeeded();
 
-  expect(await piorContrasteDoTexto(page, '#servicos .site .grande')).toBeGreaterThanOrEqual(3);
-});
+    expect(await piorContrasteDoTexto(page, '#servicos .site .grande')).toBeGreaterThanOrEqual(3);
+  });
 
-// Revisão do PR #31: no computador, o título do site de exemplo fica em duas linhas, como na tela aprovada
-// R-13-servicos-movimento-reduzido. De 1280 a 1920 px a grade tem a mesma largura: 1440 vale por todas.
-test('R-03: em 1440 px, o título do site de exemplo fica em duas linhas, como na tela aprovada', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await page.evaluate(() => document.fonts.ready);
+  // Revisão do PR #31: no computador, o título do site de exemplo fica em duas linhas, como na tela aprovada
+  // R-13-servicos-movimento-reduzido. De 1280 a 1920 px a grade tem a mesma largura: 1440 vale por todas.
+  test('R-03: em 1440 px, o título do site de exemplo fica em duas linhas, como na tela aprovada', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
 
-  const linhas = await page
-    .locator('#servicos .site .grande')
-    .evaluate((el) =>
-      Math.round(el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight)),
-    );
+    const linhas = await page
+      .locator('#servicos .site .grande')
+      .evaluate((el) =>
+        Math.round(el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight)),
+      );
 
-  expect(linhas).toBe(2);
+    expect(linhas).toBe(2);
+  });
 });

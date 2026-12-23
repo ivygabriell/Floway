@@ -5,8 +5,9 @@
 import { expect, type Locator } from '@playwright/test';
 
 /**
- * Exige que o elemento e tudo dentro dele estejam visíveis, com opacidade 1 contando os ancestrais, e que a
- * caixa dele caiba inteira na tela, sem corte. Espera as transições assentarem.
+ * Exige que o elemento e tudo dentro dele estejam visíveis, com opacidade 1 contando os ancestrais, sem nada
+ * recortado por dentro (uma caixa que corta o que transborda e tem conteúdo maior do que ela, ou um clip-path), e
+ * que a caixa dele caiba inteira na tela, sem corte. Espera as transições assentarem.
  */
 export async function exigirInteiroNaTela(alvo: Locator) {
   await expect
@@ -22,10 +23,24 @@ export async function exigirInteiroNaTela(alvo: Locator) {
               (e) => getComputedStyle(e).visibility !== 'visible' || getComputedStyle(e).opacity !== '1',
             )
             .map((e) => e.tagName.toLowerCase());
-          return { opacidade, escondidos };
+          // Uma caixa que não deixa transbordar (overflow diferente de visible) e tem conteúdo maior do que
+          // ela corta texto que nenhuma das outras contas vê: a caixa inteira cabe na tela, e o texto, não.
+          const recortados = [el, ...el.querySelectorAll('*')]
+            .filter((e) => getComputedStyle(e).display !== 'none')
+            .filter((e) => {
+              const estilo = getComputedStyle(e);
+              const cortaOQueTransborda = estilo.overflowX !== 'visible' || estilo.overflowY !== 'visible';
+              const transborda = e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight;
+              return (cortaOQueTransborda && transborda) || estilo.clipPath !== 'none';
+            })
+            .map((e) => e.tagName.toLowerCase());
+          return { opacidade, escondidos, recortados };
         }),
-      { message: 'visível, com opacidade 1 contando os ancestrais e os filhos' },
+      {
+        message:
+          'visível, com opacidade 1 contando os ancestrais e os filhos, e sem nada recortado por dentro',
+      },
     )
-    .toEqual({ opacidade: 1, escondidos: [] });
+    .toEqual({ opacidade: 1, escondidos: [], recortados: [] });
   await expect(alvo).toBeInViewport({ ratio: 1 });
 }
