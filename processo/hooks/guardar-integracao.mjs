@@ -2,7 +2,6 @@
 // Hook PreToolUse do Claude Code (decisão 027 do método).
 // Bloqueia merge e push fora da política de integração. Código 2 bloqueia a ação e devolve o motivo à sessão.
 // Decisão 033: o merge também exige o registro das skills e das personas que a política pede.
-import { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPr, conferirSkills, lerEntrada, lerRegistro } from './registro.mjs';
 
 function bloquear(motivo) {
   process.stderr.write(`Política de integração: ${motivo}\n`);
@@ -12,18 +11,23 @@ function bloquear(motivo) {
 // Issue #27: só o código 2 bloqueia (https://code.claude.com/docs/en/hooks#exit-code-2). Um erro solto
 // sairia com 1, e a ação seguiria. Na dúvida, o guarda bloqueia.
 process.on('uncaughtException', (e) => bloquear(`o guarda falhou (${e?.message || e}) e, na dúvida, bloqueia. Avise a Lead.`));
+// O registro.mjs carrega depois do tratador: um import estático falharia antes dele, e o guarda sairia com 1.
+const { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPr, conferirSkills, lerEntrada, lerRegistro } = await import('./registro.mjs');
 
 const entrada = lerEntrada();
 const ferramenta = String(entrada.tool_name || '');
 const dados = entrada.tool_input || {};
 const raiz = process.env.CLAUDE_PROJECT_DIR || entrada.cwd || process.cwd();
+// O nome dos registros é comparado sem a caixa (flags i e u), porque no macOS outra caixa grava no mesmo arquivo.
+const cita = (texto, nome) => new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu').test(texto);
 
 // Issue #27: a frase não passa por nenhuma ferramenta que este guarda confere. O matcher do PreToolUse
 // em .claude/settings.json diz quais: o Bash, o Monitor, as de arquivo e as que levam texto a uma sessão
 // (os agendamentos e as mensagens, que disparam o UserPromptSubmit: https://code.claude.com/docs/en/hooks#userpromptsubmit).
 // Confere todo texto da entrada, menos o old_string, que é o texto que sai do arquivo. Entre a palavra e o #
-// aceita espaços, escapes escritos (\t, \n), aspas, asterisco e barra invertida, com limite de repetição.
-const FRASE = /aprovo(?:\\[tnr]|[\s"'*`\\]){1,20}#\d/i;
+// aceita espaços, escapes escritos (\t, \n, \u0020), aspas, asterisco e barra invertida, com limite de repetição;
+// entre o # e o número, aspas e barra invertida. O limite de 20 é o mesmo do hook que registra.
+const FRASE = /aprovo(?:\\[tnr]|\\u0020|[\s"'*`\\]){1,20}#["'`\\]{0,20}\d/i;
 const textos = (v, chave = '') => {
   if (typeof v === 'string') return chave === 'old_string' ? [] : [v];
   if (Array.isArray(v)) return v.flatMap((x) => textos(x));
@@ -34,28 +38,27 @@ if (textos(dados).some((t) => FRASE.test(t))) bloquear('só a pessoa escreve "ap
 
 if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(ferramenta)) {
   const alvo = String(dados.file_path || dados.notebook_path || '');
-  if (alvo.includes(NOME_REGISTRO)) bloquear('o registro de aprovações só é escrito pelo hook, a partir da mensagem da pessoa.');
-  if (alvo.includes(NOME_SKILLS)) bloquear('o registro de skills só é escrito pelo hook, quando a skill é carregada pela ferramenta Skill.');
+  if (cita(alvo, NOME_REGISTRO)) bloquear('o registro de aprovações só é escrito pelo hook, a partir da mensagem da pessoa.');
+  if (cita(alvo, NOME_SKILLS)) bloquear('o registro de skills só é escrito pelo hook, quando a skill é carregada pela ferramenta Skill.');
   process.exit(0);
 }
 // O Monitor roda um comando, como o Bash, e leva no mesmo campo: https://code.claude.com/docs/en/tools-reference#monitor-tool
 if (!['Bash', 'Monitor'].includes(ferramenta)) process.exit(0);
 
 const cmd = String(dados.command || '');
-if (cmd.includes(NOME_REGISTRO)) bloquear('o registro de aprovações só é escrito pelo hook, a partir da mensagem da pessoa.');
-if (cmd.includes(NOME_SKILLS)) bloquear('o registro de skills só é escrito pelo hook. Para ler, use node processo/scripts/skills-carregadas.mjs.');
+if (cita(cmd, NOME_REGISTRO)) bloquear('o registro de aprovações só é escrito pelo hook, a partir da mensagem da pessoa.');
+if (cita(cmd, NOME_SKILLS)) bloquear('o registro de skills só é escrito pelo hook. Para ler, use node processo/scripts/skills-carregadas.mjs.');
 
 // Issue #27: o hook que registra a aprovação e o código que grava o registro só rodam pelo Claude Code.
-// O comando que cita um deles só passa se for, inteiro, um comando simples de leitura: cat, head, tail, grep,
-// ls, wc, ou git (com -C opcional) seguido de diff, log, show, status, blame ou add, sem ; & | < > crase, $(
-// nem quebra de linha (a barra invertida no fim da linha continua o comando). Reduz o risco, mas não o elimina.
+// O comando que cita um deles só passa se for, inteiro e numa linha só, um comando simples de leitura: cat, head,
+// tail, grep, ls, wc, ou git (com -C opcional) seguido de diff, log, show, status, blame ou add, sem ; & | < >
+// ( ) # crase nem quebra de linha. Só espaço e tabulação separam as palavras. Reduz o risco, mas não o elimina.
 const SENSIVEL = /registrar-aprovacao\.mjs|registro\.mjs|gravarRegistro/i;
-const LEITURA = /^\s*(?:cat|head|tail|grep|ls|wc|git(?:\s+-C\s+[^\s;&|<>`$()'"\\]+)?\s+(?:diff|log|show|status|blame|add))(?:\s+[^;&|<>`\n\r]*)?$/;
-const umaLinha = cmd.replace(/\\\r?\n/g, ' ');
-if (SENSIVEL.test(cmd) && (!LEITURA.test(umaLinha) || umaLinha.includes('$(')))
+const LEITURA = /^[ \t]*(?:cat|head|tail|grep|ls|wc|git(?:[ \t]+-C[ \t]+[^ \t;&|<>`$()'"\\]+)?[ \t]+(?:diff|log|show|status|blame|add))(?:[ \t]+[^;&|<>`\n\r]*)?$/;
+if (SENSIVEL.test(cmd) && (!LEITURA.test(cmd) || /[\n\r()#]/.test(cmd)))
   bloquear('o hook que registra a aprovação e o registro.mjs só rodam pelo Claude Code, a partir da mensagem da pessoa. '
-    + 'Um comando que cita um deles só passa se for um comando simples de leitura: cat, head, tail, grep, ls, wc, ou git diff, log, show, status, blame ou add, sem ; & | < > crase nem $(. '
-    + 'Contornos: para ler, use a ferramenta Read; para o commit, git commit -F com a mensagem num arquivo; e rode o resto (o Vitest, por exemplo) em comandos separados.');
+    + 'Um comando que cita um deles só passa se for um comando simples de leitura, numa linha só: cat, head, tail, grep, ls, wc, ou git diff, log, show, status, blame ou add, sem ; & | < > ( ) # nem crase. '
+    + 'Contornos: para ler, use a ferramenta Read; para o commit, git commit -F com a mensagem num arquivo; o git add numa linha só; e rode o resto (o Vitest, por exemplo) em comandos separados.');
 
 for (const trecho of cmd.split(/&&|\|\||;|\n|\|/)) {
   if (!/\bgit\s+push\b/.test(trecho)) continue;

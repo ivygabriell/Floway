@@ -10,7 +10,8 @@ import { REGISTRO_ILEGIVEL, avaliarPr, lerEntrada, lerRegistro, gravarRegistro }
 
 const entrada = lerEntrada();
 const texto = String(entrada.prompt || '');
-const FRASE = /^aprovo[ \t]+#(\d+)$/i;
+// De 1 a 20 espaços, o mesmo limite do guarda: com mais, o guarda deixaria passar uma frase que este hook registraria.
+const FRASE = /^aprovo[ \t]{1,20}#(\d+)$/i;
 // Só espaço, tabulação e quebra de linha contam como ponta; o trim() do JavaScript tiraria também invisíveis como o BOM.
 const pontas = (t) => t.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 const linhasDe = (t) => pontas(t).split(/\r?\n/).map(pontas).filter(Boolean);

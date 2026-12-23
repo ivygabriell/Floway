@@ -353,3 +353,11 @@ describe('as configurações do PostCSS e da Vercel são protegidas também numa
     expect(arquivosDaArea(r, 'regras')).toEqual(['site/.vercelignore']);
   });
 });
+
+describe('segunda passada da revisão: a comparação segue a caixa do Unicode', () => {
+  test('o s longo (U+017F) no nome da pasta toca a área de regras', () => {
+    const nome = 'proce\u017Fso/hooks/x.mjs';
+    const r = rodarPolitica({ paginas: [[{ filename: nome, status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual([nome]);
+  });
+});

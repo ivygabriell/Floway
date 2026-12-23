@@ -25,9 +25,10 @@ function sair(codigo, mensagem) {
 }
 
 // Issue #27, revisão do PR #29: a comparação ignora maiúsculas (no macOS, processo/Hooks é a mesma pasta),
-// o ** casa nome com quebra de linha (flag s) e "X/**" casa também o próprio X (um symlink ou submódulo).
+// o ** casa nome com quebra de linha (flag s), a caixa segue o Unicode (flag u: o s longo, U+017F, é um s) e
+// "X/**" casa também o próprio X (um symlink ou submódulo). Os escapes abaixo só tocam caracteres de sintaxe, válidos com a flag u.
 function globParaRegex(glob) {
-  if (glob.endsWith('/**')) return new RegExp(`${globParaRegex(glob.slice(0, -3)).source.slice(0, -1)}(?:/.*)?$`, 'is');
+  if (glob.endsWith('/**')) return new RegExp(`${globParaRegex(glob.slice(0, -3)).source.slice(0, -1)}(?:/.*)?$`, 'isu');
   let r = '';
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
@@ -39,7 +40,7 @@ function globParaRegex(glob) {
     } else if (c === '?') r += '[^/]';
     else r += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(`^${r}$`, 'is');
+  return new RegExp(`^${r}$`, 'isu');
 }
 
 function normalizarTrilha(t) {

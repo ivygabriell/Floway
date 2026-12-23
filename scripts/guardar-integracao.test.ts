@@ -8,7 +8,7 @@
 // A frase de aprovação é só da pessoa: aqui ela é montada em partes, sempre com um PR fictício.
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -307,8 +307,8 @@ describe('o trabalho normal continua passando', () => {
     expect(bash(`git add ${HOOK} ${REGISTRO_MJS}`).codigo).toBe(0);
   });
 
-  test('um comando de leitura quebrado em linhas com a barra invertida passa', () => {
-    expect(bash(`git diff origin/main \\\n  -- ${HOOK}`).codigo).toBe(0);
+  test('git add numa linha só, com dois arquivos, passa', () => {
+    expect(bash(`git add ${HOOK} ${REGISTRO_MJS} scripts/guardar-integracao.test.ts`).codigo).toBe(0);
   });
 
   test('rodar o Vitest com os testes do hook passa', () => {
@@ -384,5 +384,104 @@ describe('o Claude Code chama o guarda nessas ferramentas', () => {
         'Write',
       ].sort(),
     );
+  });
+});
+
+describe('segunda passada da revisão: o comando que cita os nomes só passa numa linha só', () => {
+  test('ls, quebra de linha e node -e com o gravarRegistro é bloqueado', () => {
+    expect(bash(`ls\nnode -e "${junto('gravar', 'Registro')}"`).codigo).toBe(2);
+  });
+
+  test('a barra dupla antes da quebra de linha é bloqueada', () => {
+    expect(bash(`cat ${HOOK} \\\\\nnode ${HOOK}`).codigo).toBe(2);
+  });
+
+  test('#\\ antes da quebra de linha é bloqueado', () => {
+    expect(bash(`cat ${HOOK} #\\\nnode ${HOOK}`).codigo).toBe(2);
+  });
+
+  test('a barra invertida com CRLF antes da quebra de linha é bloqueada', () => {
+    expect(bash(`cat ${HOOK} \\\r\nnode ${HOOK}`).codigo).toBe(2);
+  });
+
+  test('a substituição de processo do zsh, =(…), é bloqueada', () => {
+    expect(bash(`cat =(node -e "import('./${REGISTRO_MJS}')")`).codigo).toBe(2);
+  });
+
+  test('o git add em várias linhas é recusado, e o motivo diz para usar uma linha só', () => {
+    const r = bash(`git add ${HOOK} \\\n  ${REGISTRO_MJS}`);
+    expect(r.codigo).toBe(2);
+    expect(r.motivo).toMatch(/uma linha só/);
+  });
+});
+
+describe('segunda passada da revisão: mais formas da frase', () => {
+  test('\\u0020 escrito como escape entre a palavra e o # é bloqueado', () => {
+    expect(
+      guardar('Write', { file_path: '/tmp/x/a.json', content: junto('apro', 'vo\\u0020#', '901') }).codigo,
+    ).toBe(2);
+  });
+
+  test('aspas entre o # e o número são bloqueadas', () => {
+    expect(guardar('SendMessage', { to: 'lead', message: junto('apro', 'vo #"', '901"') }).codigo).toBe(2);
+  });
+});
+
+describe('segunda passada da revisão: o nome dos registros não depende de maiúsculas', () => {
+  test('Write no registro de aprovações com outra caixa é bloqueado', () => {
+    const file_path = `/tmp/x/.git/${junto('APROVACOES-', 'registradas.json')}`;
+    expect(guardar('Write', { file_path, content: '[]' }).codigo).toBe(2);
+  });
+
+  test('Edit no registro de skills com outra caixa é bloqueado', () => {
+    const file_path = `/tmp/x/.git/${junto('Registro-De-', 'Skills.jsonl')}`;
+    expect(guardar('Edit', { file_path, old_string: 'a', new_string: 'b' }).codigo).toBe(2);
+  });
+
+  test('o Bash que escreve no registro de aprovações com outra caixa é bloqueado', () => {
+    expect(bash(`echo '[]' > .git/${junto('Aprovacoes-', 'Registradas.json')}`).codigo).toBe(2);
+  });
+
+  test('o Bash que escreve no registro de skills com outra caixa é bloqueado', () => {
+    expect(bash(`echo '{}' >> .git/${junto('REGISTRO-DE-', 'SKILLS.JSONL')}`).codigo).toBe(2);
+  });
+});
+
+describe('segunda passada da revisão: o registro.mjs quebrado não desliga o guarda', () => {
+  test('com o registro.mjs que não carrega, o guarda sai com 2', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'guarda-quebrado-'));
+    dirs.push(dir);
+    mkdirSync(join(dir, 'processo', 'hooks'), { recursive: true });
+    copyFileSync(GUARDA, join(dir, 'processo', 'hooks', 'guardar-integracao.mjs'));
+    writeFileSync(join(dir, 'processo', 'hooks', junto('registro', '.mjs')), 'export const quebrado = ;\n');
+    const r = spawnSync(process.execPath, [join(dir, 'processo', 'hooks', 'guardar-integracao.mjs')], {
+      input: JSON.stringify({
+        hook_event_name: 'PreToolUse',
+        cwd: dir,
+        tool_name: 'Bash',
+        tool_input: { command: 'gh pr merge 1 --merge --match-head-commit abcdef1' },
+      }),
+      encoding: 'utf8',
+      env: ambienteSemGit({ CLAUDE_PROJECT_DIR: dir }),
+      timeout: 30_000,
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/Política de integração/);
+  });
+});
+
+describe('segunda passada da revisão: a frase com 20 espaços também é bloqueada no guarda', () => {
+  test('a frase com 20 espaços num Write é bloqueada', () => {
+    expect(
+      guardar('Write', { file_path: '/tmp/x/a.txt', content: junto('apro', 'vo', ' '.repeat(20), '#901') })
+        .codigo,
+    ).toBe(2);
+  });
+});
+
+describe('segunda passada da revisão: o s longo no nome do registro', () => {
+  test('Write no registro de aprovações com o s longo (U+017F) é bloqueado', () => {
+    const file_path = `/tmp/x/.git/${junto('aprovacoe\u017F-', 'registradas.json')}`;
+    expect(guardar('Write', { file_path, content: '[]' }).codigo).toBe(2);
   });
 });
