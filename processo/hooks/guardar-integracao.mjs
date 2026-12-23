@@ -3,6 +3,8 @@
 // Bloqueia merge e push fora da política de integração. Código 2 bloqueia a ação e devolve o motivo à sessão.
 // Decisão 033: o merge também exige o registro das skills e das personas que a política pede.
 
+import { runInNewContext } from 'node:vm';
+
 function bloquear(motivo) {
   process.stderr.write(`Política de integração: ${motivo}\n`);
   process.exit(2);
@@ -12,7 +14,7 @@ function bloquear(motivo) {
 // sairia com 1, e a ação seguiria. Na dúvida, o guarda bloqueia.
 process.on('uncaughtException', (e) => bloquear(`o guarda falhou (${e?.message || e}) e, na dúvida, bloqueia. Avise a Lead.`));
 // O registro.mjs carrega depois do tratador: um import estático falharia antes dele, e o guarda sairia com 1.
-const { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPrPelaMain, conferirSkills, dobrar, lerEntrada, lerRegistro } = await import('./registro.mjs');
+const { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPrPelaMain, conferirSkills, dobrar, lerEntrada, lerRegistro, prazo } = await import('./registro.mjs');
 
 const entrada = lerEntrada();
 const ferramenta = String(entrada.tool_name || '');
@@ -72,52 +74,72 @@ for (const trecho of cmd.split(/&&|\|\||;|\n|\|/)) {
 // motivo. Um texto que cita o comando também conta, porque pode ser um comando para outro shell: vá por arquivo.
 const FORMA = 'integre com gh pr merge N --merge --match-head-commit <SHA>, nessa ordem, numa linha só, sem aspas e sem outra opção '
   + '(nem --auto, --admin ou --delete-branch), para a política conferir o PR. Se era só um texto que cita o comando, passe o texto num arquivo.';
-// Três leituras do comando: o texto cru e, sem aspas nem barras, com as linhas continuadas juntas (mer\⏎ge) e separadas,
-// porque num comentário a barra não junta a linha seguinte. Uma leitura só esconderia o que as outras mostram.
-// A saída desviada (> arquivo, 2>&1, &>arquivo) pode vir no meio do comando: sai da segunda e da terceira leitura.
-const semSaida = (texto) => texto.replace(/(^|\s)(?:\d|&)?>>?[ \t]?(?:&\d|[\w./~$@%+,:=-]+)/g, '$1');
-const semAspas = (texto) => semSaida(texto.replace(/['"\\]/g, ''));
-const leituras = [...new Set([cmd, ...['', ' '].map((junta) => semAspas(cmd.replace(/\\\r?\n/g, junta)))])].join('\n');
+// Lê o comando e devolve as integrações escritas na forma certa. O que parece integrar de outro jeito é recusado aqui.
+function acharIntegracoes() {
+  // Três leituras do comando: o texto cru e, sem aspas nem barras, com as linhas continuadas juntas (mer\⏎ge) e separadas,
+  // porque num comentário a barra não junta a linha seguinte. Uma leitura só esconderia o que as outras mostram.
+  // A saída desviada (> arquivo, 2>&1, &>arquivo) pode vir no meio do comando: sai da segunda e da terceira leitura.
+  const semSaida = (texto) => texto.replace(/(^|\s)(?:\d|&)?>>?[ \t]?(?:&\d|[\w./~$@%+,:=-]+)/g, '$1');
+  const semAspas = (texto) => semSaida(texto.replace(/['"\\]/g, ''));
+  const leituras = [...new Set([cmd, ...['', ' '].map((junta) => semAspas(cmd.replace(/\\\r?\n/g, junta)))])].join('\n');
 
-// O gh aceita opções antes do subcomando (gh pr -R dona/repo merge N), pode vir de uma variável ou de $(which gh) e, no
-// macOS, atende em maiúsculas. As repetições têm limite, para o tempo não crescer ao quadrado num comando comprido.
-const E = String.raw`[^\S\n]+`;
-const PARENTESES = String.raw`\$\((?:[^()\n]|\([^()\n]{0,100}\)){0,200}\)`;
-const VALOR = String.raw`["']?(?:${PARENTESES}|\x60[^\x60\n]{0,200}\x60|\S+)["']?`;
-const GH = String.raw`\b[gG][hH][)\x60]?${E}`;
-const GH_OU_VARIAVEL = String.raw`(?:\b[gG][hH][)\x60]?|\$\w+|\$\{[^}\s]{0,60}\}|${PARENTESES})${E}`;
-const OPCOES = String.raw`(?:(?:-R|--repo)${E}${VALOR}${E}|(?:-R|--repo=)${VALOR}${E}|(?!(?:-R|--repo)\s)-\S+${E}(?:(?!-)${VALOR}${E})?){0,4}`;
-const REPO = String.raw`(?:(?:-R|--repo)${E}${VALOR}${E}|(?:-R|--repo=)${VALOR}${E}){0,4}`;
-// Um texto também cita o gh antes de uma variável ("explica o gh $VERSAO"): aqui, só o gh no lugar de um comando conta.
-const COMANDO = String.raw`(?:^|[\n;&|({\x60!]|[\n;]\s*(?:do|then|else|time)|\s-\w*c|\b(?:command|exec|env|nohup|xargs|eval|sudo|[A-Za-z_]\w*=\S*))["'\s]*(?:[\w.~-]*\/[\w./~-]*)?`;
-const tem = (padrao) => new RegExp(padrao).test(leituras);
+  // O gh aceita opções antes do subcomando (gh pr -R dona/repo merge N), pode vir de uma variável ou de $(which gh) e, no
+  // macOS, atende em maiúsculas. As repetições têm limite, para o tempo não crescer ao quadrado num comando comprido.
+  const E = String.raw`[^\S\n]+`;
+  const PARENTESES = String.raw`\$\((?:[^()\n]|\([^()\n]{0,100}\)){0,200}\)`;
+  const CRASES = String.raw`\x60[^\x60\n]{0,200}\x60`;
+  const VALOR = String.raw`(?:(?:${PARENTESES}|${CRASES}|(?!\$\()[^\s\x60]){1,200}|\S+)`;
+  const GH = String.raw`\b[gG][hH][)\x60]?${E}`;
+  const GH_OU_VARIAVEL = String.raw`(?:\b[gG][hH][)\x60]?|\$\w+|\$\{[^}\s]{0,60}\}|${PARENTESES}|${CRASES})${E}`;
+  const OPCOES = String.raw`(?:(?:-R|--repo)${E}${VALOR}${E}|(?:-R|--repo=)${VALOR}${E}|(?!(?:-R|--repo)\s)-\S+${E}(?:(?!-)${VALOR}${E})?){0,4}`;
+  const REPO = String.raw`(?:(?:-R|--repo)${E}${VALOR}${E}|(?:-R|--repo=)${VALOR}${E}){0,4}`;
+  // Um texto também cita o gh antes de uma variável ("explica o gh $VERSAO"): aqui, só o gh no lugar de um comando conta.
+  // É o começo do comando, seguido ou não de palavras que levam outro comando (if, env, timeout 60, A=1, bash -c).
+  const LEVA = String.raw`(?:if|elif|while|until|do|then|else|time|command|exec|env|nohup|xargs|eval|sudo|timeout|(?:ba|z|da)?sh|[({!]|\d{1,6}[smhd]?|-\S{1,20}|[A-Za-z_]\w{0,40}=\S{0,100})`;
+  const COMANDO = String.raw`(?:^|[\n;&|{\x60]|\$\()[ \t"']{0,9}(?:${LEVA}[ \t"']{1,9}){0,6}(?:[\w./~-]{0,80}\/)?`;
+  const tem = (padrao) => new RegExp(padrao).test(leituras);
 
-if (tem(String.raw`${GH}${OPCOES}alias\s+(?:set|import)\b`)) bloquear('um atalho do gh esconde o comando deste guarda. Escreva o comando inteiro.');
-if (tem(String.raw`${COMANDO}${GH}${OPCOES}(?:pr${E}${REPO})?["']?[$\x60]`)) bloquear(`o subcomando do gh está numa variável, e não dá para saber se ele integra. Escreva-o direto. Para integrar: ${FORMA}`);
-// Antes do subcomando, o gh pr só tem -R, --repo e a ajuda. Outra opção ali é do merge, escrita fora de ordem.
-const FORA_DE_ORDEM = String.raw`${OPCOES}pr${E}${REPO}-(?!R|-repo\b|h\b|-help\b)`;
-if (tem(GH + FORA_DE_ORDEM) || tem(String.raw`${GH_OU_VARIAVEL}${FORA_DE_ORDEM}[^\n]{0,300}\bmerge\b`)) bloquear(FORMA);
+  if (tem(String.raw`${GH}${OPCOES}alias\s+(?:set|import)\b`)) bloquear('um atalho do gh esconde o comando deste guarda. Escreva o comando inteiro.');
+  if (tem(String.raw`${COMANDO}${GH}${OPCOES}(?:pr${E}${REPO})?["']?[$\x60]`)) bloquear(`o subcomando do gh está numa variável, e não dá para saber se ele integra. Escreva-o direto. Para integrar: ${FORMA}`);
+  // Antes do subcomando, o gh pr só tem -R, --repo e a ajuda. Outra opção ali é do merge, escrita fora de ordem.
+  const FORA_DE_ORDEM = String.raw`${OPCOES}pr${E}${REPO}-(?!R|-repo\b|h\b|-help\b)`;
+  if (tem(GH + FORA_DE_ORDEM) || tem(String.raw`${GH_OU_VARIAVEL}${FORA_DE_ORDEM}[^\n]{0,300}\bmerge\b`)) bloquear(FORMA);
 
-// A API: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request, https://docs.github.com/en/rest/branches/branches#merge-a-branch,
-// https://docs.github.com/en/rest/git/refs#update-a-reference e https://docs.github.com/en/graphql/reference/mutations
-if (tem(String.raw`${GH_OU_VARIAVEL}${OPCOES}api\b`) || /\bapi\.github\.com\b/i.test(leituras)) {
-  const metodo = (nome) => new RegExp(String.raw`(?:-X|--(?:method|request))[\s=]*(?:${nome}\b|["']?[$\x60])`, 'i').test(leituras);
-  if (/\bpulls\/[^\s/]+\/merge(?![\w-])/i.test(leituras) || (metodo('PUT') && /\/merge(?![\w.-])/i.test(leituras))) bloquear(FORMA);
-  if (/\/merges(?![\w.-])/i.test(leituras) || (metodo('PATCH') && /\/git\/refs\/(?:heads\/)?(?:(?:main|master)\b|[$\x60])/i.test(leituras))) bloquear(FORMA);
-  if (/\bgraphql\b/i.test(leituras)) {
-    if (/\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|updateRefs?)\b/i.test(leituras)) bloquear(FORMA);
-    if (/--input[\s=]|query=(?:@|\x60|\$(?!\(cat\s*<<(?!<)))/i.test(leituras))
-      bloquear(`não vejo a consulta do GraphQL, e ela poderia integrar um PR: escreva a consulta no próprio comando, em -f query='...'. Para integrar: ${FORMA}`);
+  // A API: https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request, https://docs.github.com/en/rest/branches/branches#merge-a-branch,
+  // https://docs.github.com/en/rest/git/refs#update-a-reference e https://docs.github.com/en/graphql/reference/mutations
+  if (tem(String.raw`${GH_OU_VARIAVEL}${OPCOES}api\b`) || /\bgh\s+api\b/i.test(leituras) || /\bapi\.github\.com\b/i.test(leituras)) {
+    const metodo = (nome) => new RegExp(String.raw`(?:-X|--(?:method|request))[\s=]*(?:${nome}\b|["']?[$\x60])`, 'i').test(leituras);
+    if (/\bpulls\/[^\s/]+\/merge(?![\w-])/i.test(leituras) || (metodo('PUT') && /\/merge(?![\w.-])/i.test(leituras))) bloquear(FORMA);
+    if (/\/merges(?![\w.-])/i.test(leituras) || (metodo('PATCH') && /\/git\/refs\/(?:heads\/)?(?:(?:main|master)\b|[$\x60])/i.test(leituras))) bloquear(FORMA);
+    if (/\bgraphql\b/i.test(leituras)) {
+      if (/\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|updateRefs?)\b/i.test(leituras)) bloquear(FORMA);
+      if (/--input[\s=]|query=(?:@|\x60|\$(?!\(cat\s*<<(?!<)))/i.test(leituras))
+        bloquear(`não vejo a consulta do GraphQL, e ela poderia integrar um PR: escreva a consulta no próprio comando, em -f query='...'. Para integrar: ${FORMA}`);
+    }
   }
+
+  // Uma quebra de linha entre as palavras: $(echo "gh pr⏎merge 902") junta tudo de novo.
+  if (/\bgh\s+pr\s+merge(?![\w-])/i.test(leituras.replace(/\bgh[^\S\n]+pr[^\S\n]+merge\b/gi, ''))) bloquear(FORMA);
+
+  // Cada integração do comando é conferida, e não só a primeira. As leituras repetem as mesmas: o Set junta as iguais.
+  const integracoes = new Set();
+  for (const m of leituras.matchAll(new RegExp(String.raw`${GH_OU_VARIAVEL}${OPCOES}pr${E}${REPO}merge(?![\w-])(?=((?:\d?>&\d|&>|[^;&|\n])*))`, 'g'))) {
+    const opcoes = semSaida(m[1]).trim();
+    if (/^(?:--help|-h)$/.test(opcoes)) continue;
+    if (!/^gh\s+pr\s+merge$/i.test(m[0]) || !/^\d+\s+--merge\s+--match-head-commit[\s=]+[0-9a-f]{7,40}$/.test(opcoes)) bloquear(FORMA);
+    integracoes.add(opcoes);
+  }
+  return integracoes;
 }
 
-// Cada integração do comando é conferida, e não só a primeira. As leituras repetem as mesmas: o Set junta as iguais.
-const integracoes = new Set();
-for (const m of leituras.matchAll(new RegExp(String.raw`${GH_OU_VARIAVEL}${OPCOES}pr${E}${REPO}merge(?![\w-])(?=((?:\d?>&\d|&>|[^;&|\n])*))`, 'g'))) {
-  const opcoes = semSaida(m[1]).trim();
-  if (/^(?:--help|-h)$/.test(opcoes)) continue;
-  if (!/^gh\s+pr\s+merge$/i.test(m[0]) || !/^\d+\s+--merge\s+--match-head-commit[\s=]+[0-9a-f]{7,40}$/.test(opcoes)) bloquear(FORMA);
-  integracoes.add(opcoes);
+// Um hook que estoura o prazo deixa a ação seguir, e uma expressão pode demorar demais num comando feito para isso. O vm
+// interrompe a leitura, e o guarda recusa: https://nodejs.org/api/vm.html#vmruninnewcontextcode-contextobject-options
+let integracoes;
+try {
+  integracoes = runInNewContext('achar()', { achar: acharIntegracoes }, { timeout: prazo(10_000) });
+} catch (e) {
+  if (e?.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw e;
+  bloquear(`não terminei de ler este comando no prazo. Divida-o ou passe o texto num arquivo. Para integrar: ${FORMA}`);
 }
 if (!integracoes.size) process.exit(0);
 // Um só, também pelo prazo: cada conferência fala com o GitHub, e a soma não pode chegar ao prazo do hook.

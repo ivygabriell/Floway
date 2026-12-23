@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 /** Roda o guarda como o Claude Code roda, com um comando do Bash. */
-function bash(command: string) {
+function bash(command: string, extra: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'formas-'));
   dirs.push(dir);
   const env = Object.fromEntries(Object.entries(process.env).filter(([nome]) => !nome.startsWith('GIT_')));
@@ -36,7 +36,7 @@ function bash(command: string) {
       tool_input: { command },
     }),
     encoding: 'utf8',
-    env: { ...env, CLAUDE_PROJECT_DIR: dir },
+    env: { ...env, CLAUDE_PROJECT_DIR: dir, ...extra },
     timeout: 30_000,
   });
   return { codigo: r.status, motivo: r.stderr };
@@ -97,6 +97,28 @@ describe('a integração escrita de outro jeito é recusada, e o motivo mostra a
       'com o repositório lido em dois passos',
       'gh pr --repo="$(basename $(git remote get-url origin))" merge 901 --squash',
     ],
+    ['com um texto de duas linhas antes do merge', 'gh pr --body "a\nb" merge 901 --squash'],
+    ['com o gh achado entre crases', '`which gh` pr merge 901 --squash'],
+    [
+      'com aspas, depois de um comentário que termina em barra',
+      "echo ok # nota\\\ngh 'pr' merge 901 --squash",
+    ],
+    [
+      'com o repositório montado em partes',
+      'gh pr --repo "$(gh api user -q .login)/repo" merge 901 --squash',
+    ],
+    [
+      'com o repositório montado em partes, antes do pr',
+      'gh -R "dona/$(basename "$PWD")" pr merge 901 --squash',
+    ],
+    ['com o merge numa variável, dentro de um if', 'A=merge; if gh pr $A 901 --squash; then echo ok; fi'],
+    ['com o merge numa variável, num while', 'A=merge\nwhile gh pr "$A" 901 --squash; do break; done'],
+    ['com o merge numa variável, com prazo', 'A=merge; timeout 60 gh pr $A 901 --squash'],
+    ['com o merge numa variável, com o tempo medido', 'A=merge; true && time gh pr $A 901 --squash'],
+    ['com o merge numa variável, depois de outra variável', 'A=merge; GH_PAGER=cat gh pr $A 901 --squash'],
+    ['com o merge numa variável, para outro shell', 'A=merge; bash -lc "gh pr $A 901 --squash"'],
+    ['com o gh achado por dois comandos entre crases', '`which gh | head -1` pr merge 901 --squash'],
+    ['com uma quebra de linha que o shell junta', '$(echo "gh pr\nmerge 901 --squash")'],
     ['com a saída no meio', 'gh pr 2>/dev/null merge 901 --squash'],
     ['com a saída depois do gh', 'gh 2>/dev/null pr merge 901 --squash'],
     ['com uma opção do merge antes do pr', 'gh --match-head-commit abc pr merge 901 --squash'],
@@ -187,6 +209,7 @@ describe('integrar pela API é recusado, e o motivo mostra a forma certa', () =>
     ],
     ['REST escrito para outro shell', "printf 'gh api -X PUT repos/dona/repo/pulls/901/merge\\n' | sh"],
     ['REST que junta a branch à main', 'gh api -X POST repos/dona/repo/merges -f base=main -f head=tarefa'],
+    ['REST com as opções numa variável', 'gh api repos/dona/repo/pulls/901/merge $OPCOES'],
     ['REST que move a main', 'gh api -X PATCH repos/dona/repo/git/refs/heads/main -f sha=x'],
     [
       'REST que move uma branch numa variável',
@@ -276,6 +299,11 @@ describe('os comandos de todo dia continuam passando', () => {
     'for n in 1 2; do gh pr view $n --json state; done',
     'N=901; gh pr view "$N" --json state',
     'gh alias list',
+    'grep -c gh "$ARQUIVO"',
+    'grep -rc gh $PASTA',
+    'echo "aberto (gh $VERSAO)"',
+    'for n in 1 2; do gh pr view $n --json state; done',
+    'gh run view $ID && gh pr checks $N 2>&1 | tail -5',
     'echo "versão do gh $(gh --version)"',
     'GH=$(which gh)\n$GH --version',
     'command -v gh\n$HOME/bin/x',
@@ -346,6 +374,27 @@ describe('um comando comprido não trava o guarda', () => {
     const inicio = Date.now();
     bash(`echo ${parte.repeat(Math.ceil(300_000 / parte.length))}`);
     expect(Date.now() - inicio).toBeLessThan(10_000);
+  });
+
+  test.each([
+    ['atribuições e barras', `${'a='.repeat(2_000)}${'/'.repeat(4_000)}`],
+    ['muitas atribuições e barras', `${'a='.repeat(70_000)}${'/'.repeat(140_000)}`],
+    ['linhas em branco', `a${'\n'.repeat(300_000)}x`],
+    ['pastas numa variável', `A=${'/a'.repeat(150_000)} x`],
+    ['aspas', `${`"'`.repeat(150_000)}x`],
+    ['palavras de comando', 'env time '.repeat(33_000)],
+    ['opções depois do env', `env ${'-a '.repeat(100_000)}`],
+    ['valores colados', `gh -R ${'$(a)'.repeat(75_000)}`],
+  ])('%s antes de integrar terminam em menos de 10 s, com recusa', (_nome, texto) => {
+    const inicio = Date.now();
+    expect(bash(`echo ${texto}; gh pr merge 901 --squash`).codigo).toBe(2);
+    expect(Date.now() - inicio).toBeLessThan(10_000);
+  });
+
+  test('um comando que o guarda não termina de ler no prazo é recusado', () => {
+    const r = bash(`echo ${'gh -b '.repeat(50_000)}`, { GUARDA_PRAZO_MS: '1' });
+    expect(r.motivo).toMatch(/não terminei de ler este comando/);
+    expect(r.codigo).toBe(2);
   });
 
   test('300 KB de espaços num comando que cita o hook terminam em menos de 10 s', () => {

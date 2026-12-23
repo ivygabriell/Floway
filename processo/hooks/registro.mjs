@@ -45,7 +45,7 @@ export function gravarRegistro(raiz, aprovacoes) {
 
 // Os prazos somados ficam bem abaixo dos 600 s do hook, porque um hook que estoura o prazo deixa a ação seguir sem
 // conferência (https://code.claude.com/docs/en/hooks#timeouts). A variável só encurta, e é para os testes.
-const prazo = (ms) => Math.min(ms, Number(process.env.GUARDA_PRAZO_MS) || ms);
+export const prazo = (ms) => Math.min(ms, Number(process.env.GUARDA_PRAZO_MS) || ms);
 const passouDoPrazo = (r) => r.error?.code === 'ETIMEDOUT';
 
 // Issue #32: na hora de integrar, a política, a lista protegida e o mapa de skills vêm da origin/main, como no check do
