@@ -291,6 +291,22 @@ test('R-06: numa tela baixa, a pergunta nova fica à vista, sem o cabeçalho por
   expect((await pergunta(page).boundingBox())?.y).toBeGreaterThanOrEqual(72);
 });
 
+// Uma resposta longa empurra a pergunta seguinte para fora da tela: a página rola só o que falta.
+test('R-06: depois de uma resposta de 300 caracteres, a pergunta nova e o campo ficam à vista', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/');
+  await campo(page).fill('palavra '.repeat(37).trim());
+
+  await enviar(page).click();
+
+  await expect(pergunta(page)).toHaveText('A sua clínica é de quê?');
+  await exigirInteiroNaTela(pergunta(page));
+  await expect(enviar(page)).toBeInViewport({ ratio: 1 });
+  expect((await pergunta(page).boundingBox())?.y).toBeGreaterThanOrEqual(72);
+});
+
 test('R-06: ao mudar a primeira resposta no fim, a pergunta dela fica à vista', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto('/');
