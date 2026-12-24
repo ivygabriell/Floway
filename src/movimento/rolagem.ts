@@ -155,13 +155,15 @@ function topoNaPagina(el: HTMLElement): number {
 }
 
 /**
- * Onde a página para quando um link leva à seção do título: o topo dela, abaixo do cabeçalho. O destino é o
- * título; os cartões embaixo dele seguem chegando com a rolagem, e para eles essa parada não conta.
+ * Onde a página para quando um link leva à seção do elemento: o topo dela, abaixo do cabeçalho. Vale para tudo o que
+ * já se vê ali, o título e os cartões. Numa seção a que nenhum link leva, a página não para sozinha, e cada
+ * cartão chega na sua hora.
  */
 function destinoDoLink(el: HTMLElement): number {
-  const secao = el.matches('h2') ? el.closest('section') : null;
+  const secao = el.closest('section');
+  if (!secao || !document.querySelector(`a[href="#${secao.id}"]`)) return 0;
   const cabecalho = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-  return secao ? topoNaPagina(secao) - cabecalho : 0;
+  return topoNaPagina(secao) - cabecalho;
 }
 
 /** Um elemento que chega. O que decide a hora é o topo do `medido`: numa palavra, o do título inteiro. */
