@@ -140,6 +140,16 @@ for (const tela of TELAS) {
       expect(await caixasForaDaTela(page, '.cases :is(.case, .celular)')).toEqual([]);
     });
 
+    // Numa coluna só, o pé do cartão corta o aparelho: o corte passa entre dois passos, e não no meio das letras.
+    test('R-13: na tela do app, o quarto passo aparece inteiro, sem as letras cortadas', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+      const passo = page.locator('.celular li').nth(3);
+      await passo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+
+      await expect(passo).toHaveText('4 Revisão');
+      await expect(passo).toBeInViewport({ ratio: 1 });
+    });
+
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {
       await abrirComFonteDobrada(page, tela);
       const titulo = '#servicos .site .grande';
@@ -206,6 +216,8 @@ test('R-13: com a fonte do navegador em 32 px, os textos dos cases dobram, inclu
   await expect(page.locator('.etiqueta').first()).toHaveCSS('font-size', '24px');
   await expect(page.locator('.cases .destaque h3')).toHaveCSS('font-size', '60px');
   await expect(page.locator('.cases h3').nth(1)).toHaveCSS('font-size', '48px');
+  await expect(page.locator('.cases .destaque h3 + p')).toHaveCSS('font-size', '32px');
+  await expect(page.locator('.cases h3 + p').nth(1)).toHaveCSS('font-size', '32px');
   await expect(page.locator('.cases .nota').first()).toHaveCSS('font-size', '26px');
   await expect(page.locator('.celular-titulo')).toHaveCSS('font-size', '34px');
   await expect(page.locator('.celular li').first()).toHaveCSS('font-size', '26px');

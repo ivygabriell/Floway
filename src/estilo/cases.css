@@ -15,10 +15,6 @@
   list-style: none;
 }
 
-.case {
-  break-inside: avoid;
-}
-
 /* "Conceito", sempre à vista. */
 .etiqueta {
   width: fit-content;
@@ -28,6 +24,12 @@
   font: 400 0.75rem / 1.5 var(--fonte-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+/* O corpo da página é em px. Aqui, em rem, o texto cresce com a fonte do navegador. */
+.case {
+  break-inside: avoid;
+  font-size: 1rem;
 }
 
 .case h3 {
@@ -71,10 +73,12 @@
 /* A moldura é uma borda, que continua à vista com cores forçadas. O preto puro é o da tela aprovada. Na impressão,
    o aparelho sai com as cores dele, como uma imagem. */
 .celular {
+  /* O que o pé do cartão esconde: o quinto passo, o espaço acima dele e o respiro embaixo. */
+  --passo-cortado: calc(1.375rem + var(--espaco-2) + 1rem);
   justify-self: center;
   width: 13.125rem;
   max-width: 100%;
-  margin-block: 28px -4.375rem;
+  margin-block: 28px calc(-1 * var(--passo-cortado) - var(--espaco-6));
   border: 7px solid #000;
   border-radius: 36px;
   background-color: var(--cor-papel);
