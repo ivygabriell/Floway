@@ -1,0 +1,12 @@
+{
+  "name": "floway-ferramentas-vercel",
+  "private": true,
+  "version": "0.0.0",
+  "description": "A Vercel CLI, separada do site. Só o npm run publicar a usa (CONSTRAINTS.md, exceção E1).",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "vercel": "69.7.0"
+  }
+}

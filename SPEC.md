@@ -45,7 +45,7 @@ O site publicado não leva nenhuma dependência: todas acima são de desenvolvim
 | Construir e testar no navegador | `npm run test:build` |
 | Medir a fluidez, no computador de quem constrói | `npm run fluidez` |
 | Publicar a demonstração, com dados fictícios | `npm run publicar -- --demonstracao` |
-| Publicar o site, com os dados reais | `npm run publicar` |
+| Publicar o site final, com os dados reais | `npm run publicar -- --site-final` |
 
 O que cada um cobra está no [`CONSTRAINTS.md`](CONSTRAINTS.md).
 
@@ -72,13 +72,16 @@ ferramentas/vercel/     a Vercel CLI, separada do resto do projeto
 |---|---|---|
 | `VITE_WHATSAPP` | número da Floway, em formato internacional, só dígitos | `5500000000000`, que não existe |
 | `VITE_SITE` | endereço do site, para o título e a imagem de compartilhamento | `https://exemplo.invalid` |
+| `SITE_DEMONSTRACAO` | endereço que a Vercel deu à demonstração, `https://<nome>.vercel.app`. Opcional, e só a demonstração a usa: vira o `VITE_SITE` dela | sem ela, `https://exemplo.invalid` |
 
 O `VITE_EMAIL` é opcional: sem ele, o rodapé não mostra e-mail.
 
-O `npm run publicar` é o único caminho para publicar. Ele recusa mudança sem commit e commit que não está na `origin/main`, constrói do zero e só então envia. Há dois modos, e um não aceita os dados do outro:
+O `npm run publicar` é o único caminho para publicar. O modo é sempre escrito, com `-- --demonstracao` ou `-- --site-final`: sem ele, com outro ou com os dois, o comando recusa. Ele recusa também mudança sem commit, commit que não está na `origin/main` e o próprio comando diferente do que está no commit. Constrói do zero e só então envia. Um modo não aceita os dados do outro:
 
-- **Site final:** recusa variável obrigatória vazia ou com o valor de teste.
-- **Demonstração:** usa sempre o número de teste, com o endereço que a Vercel der, e acrescenta `noindex`, para o Google não guardar uma página provisória. O teste do script confere também que o site final sai sem ele.
+- **Site final:** recusa variável obrigatória vazia ou com o valor de teste, e endereço `.vercel.app` ou de exemplo (`example.com`, `.net` e `.org`). Recusa também uma página com `noindex` ou um `robots.txt` que feche o site inteiro.
+- **Demonstração:** usa sempre o número de teste, com o endereço que a Vercel der, e acrescenta `noindex`, para o Google não guardar uma página provisória. O teste do script confere também que o site final sai sem ele. Recusa a página que tiver e-mail, CNPJ, outro telefone ou um valor real do computador de quem publica.
+
+Cada modo tem o seu projeto na Vercel, ligado uma vez em `.vercel/demonstracao` e `.vercel/site-final`, que o Git ignora. O comando recusa se faltar o do modo pedido ou se os dois forem o mesmo. Isso evita que uma demonstração tome o lugar do site final, mas o comando só compara as ligações desta pasta. Numa cópia nova do projeto, sem a ligação do site final, ele não percebe se a demonstração for ligada ao projeto errado: quem liga precisa conferir o nome do projeto.
 
 - **O texto mora no HTML.** O JavaScript anima e conduz a conversa, mas não escreve o conteúdo da página.
 - **`src/conversa/`:** `roteiro`, `estado`, `datas` e `mensagem` não conhecem a página. Só `vista.ts` toca na tela.
