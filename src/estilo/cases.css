@@ -1,0 +1,200 @@
+/* Os três cases (R-04), parados, como em R-04-cases-padrao: o primeiro num cartão, com a tela do app, e os outros
+   dois só em texto. Nenhum é link nesta versão, e por isso nada muda com o mouse. O espaço da seção é do secoes.css;
+   o rótulo, o título e a nota, do base.css.
+   As medidas do aparelho são em rem: com a fonte do navegador maior, ele cresce junto com o que está dentro. */
+.cases .rotulo {
+  margin-bottom: var(--espaco-3);
+}
+
+/* O minmax(0, ...) deixa a coluna mais estreita que o aparelho: com a fonte maior, é ele que encolhe. */
+.cases-lista {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espaco-6);
+  margin-top: var(--espaco-8);
+  list-style: none;
+}
+
+.case {
+  break-inside: avoid;
+}
+
+/* "Conceito", sempre à vista. */
+.etiqueta {
+  width: fit-content;
+  padding: 3px var(--espaco-3);
+  border: var(--traco-fino) solid currentColor;
+  border-radius: var(--raio-pilula);
+  font: 400 0.75rem / 1.5 var(--fonte-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.case h3 {
+  margin-block: 10px 2px;
+  font-size: 1.5rem;
+  line-height: 1.5;
+}
+
+.case .nota {
+  margin-top: var(--espaco-1);
+}
+
+/* ---------- O case em destaque: névoa a 62%, raio de 24 px. No celular, o aparelho vem embaixo e o pé do cartão o
+   corta depois do quarto passo, como na tela aprovada. */
+.destaque {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: var(--espaco-2);
+  padding: var(--espaco-6);
+  overflow: clip;
+  border-radius: var(--pagina-raio-case);
+  background-color: color-mix(in srgb, var(--cor-nevoa) 62%, transparent);
+}
+
+.case-texto {
+  max-width: 25rem;
+}
+
+/* De 30 a 44 px, os tamanhos do case no tokens.css, em rem para crescer com a fonte do navegador. */
+.destaque h3 {
+  margin-block: 18px 10px;
+  font-size: clamp(1.875rem, 3.4vw, 2.75rem);
+  line-height: var(--pagina-entrelinha-case);
+  letter-spacing: -0.03em;
+}
+
+.destaque .nota {
+  margin-top: 14px;
+}
+
+/* A moldura é uma borda, que continua à vista com cores forçadas. O preto puro é o da tela aprovada. Na impressão,
+   o aparelho sai com as cores dele, como uma imagem. */
+.celular {
+  justify-self: center;
+  width: 13.125rem;
+  max-width: 100%;
+  margin-block: 28px -4.375rem;
+  border: 7px solid #000;
+  border-radius: 36px;
+  background-color: var(--cor-papel);
+  font-size: 0.8125rem;
+  print-color-adjust: exact;
+}
+
+.celular-tela {
+  position: relative;
+  padding: 2.125rem 15px 1rem;
+}
+
+.celular-tela::before {
+  content: "";
+  position: absolute;
+  top: 0.625rem;
+  left: 50%;
+  width: 3.625rem;
+  height: 0.9375rem;
+  border-radius: var(--raio-pilula);
+  background-color: #000;
+  transform: translateX(-50%);
+}
+
+.celular-titulo,
+.etapa > :nth-child(2) {
+  font: 600 1.0625rem / 1.15 var(--fonte-titulos);
+}
+
+.celular-titulo {
+  line-height: 1.25;
+}
+
+.etapa {
+  display: grid;
+  gap: var(--espaco-1);
+  margin-block: 10px var(--espaco-3);
+  padding: var(--espaco-3);
+  border-radius: 14px;
+  background-color: var(--cor-azul);
+  color: var(--cor-papel);
+}
+
+.etapa > :nth-child(1) {
+  font: 400 0.625rem / 1.4 var(--fonte-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.celular ol {
+  display: grid;
+  gap: var(--espaco-2);
+  list-style: none;
+}
+
+.celular li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.celular li > :first-child {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: var(--raio-pilula);
+  background-color: var(--cor-nevoa);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.celular .feito > :first-child {
+  background-color: var(--cor-azul);
+  color: var(--cor-papel);
+}
+
+.celular .atual {
+  font-weight: 600;
+}
+
+/* 48em são 768 px com a fonte normal. Com a fonte do navegador maior, as colunas só chegam quando cabem. */
+@media (min-width: 48em) {
+  .cases-lista {
+    grid-template-columns: 1fr 1fr;
+    row-gap: var(--espaco-8);
+  }
+
+  /* O aparelho passa um pouco do cartão, em cima e embaixo. */
+  .destaque {
+    grid-column: 1 / -1;
+    grid-template-columns: 1.15fr 1fr;
+    min-height: 21.25rem;
+    margin-bottom: 0;
+    padding: var(--espaco-8);
+    overflow: visible;
+  }
+
+  .case-texto {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .destaque .nota {
+    margin-top: auto;
+    padding-top: var(--espaco-6);
+  }
+
+  .celular {
+    align-self: center;
+    margin-block: -4rem -3.5rem;
+  }
+}
+
+/* Cores forçadas: sem os fundos, o contorno separa o cartão do resto e a etapa do resto do app. */
+@media (forced-colors: active) {
+  .destaque,
+  .etapa {
+    outline: var(--traco-fino) solid currentColor;
+    outline-offset: -1px;
+  }
+}

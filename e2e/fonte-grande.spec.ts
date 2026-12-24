@@ -123,6 +123,23 @@ for (const tela of TELAS) {
       expect(await caixasForaDaTela(page, cartoes)).toEqual([]);
     });
 
+    test('R-13: nos cases, nenhum texto sai da própria caixa, nem dentro da tela do app', async ({
+      page,
+    }) => {
+      await abrirComFonteDobrada(page, tela);
+      const caixas = '.cases :is(h2, .case, h3, p, .celular, .celular-tela, .etapa, .etapa > *, li li)';
+
+      await expect(page.locator(caixas)).toHaveCount(29);
+      expect(await textosForaDaCaixa(page, caixas)).toEqual([]);
+    });
+
+    test('R-13: cada case termina dentro da tela', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+
+      await expect(page.locator('.cases .case')).toHaveCount(3);
+      expect(await caixasForaDaTela(page, '.cases :is(.case, .celular)')).toEqual([]);
+    });
+
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {
       await abrirComFonteDobrada(page, tela);
       const titulo = '#servicos .site .grande';
@@ -179,6 +196,19 @@ test('R-13: com a fonte do navegador em 32 px, os textos das clínicas, dos pass
   await expect(page.locator('.numero').first()).toHaveCSS('font-size', '26px');
   await expect(page.locator('.perguntas summary').first()).toHaveCSS('font-size', '34px');
   await expect(page.locator('.perguntas details p').first()).toHaveCSS('font-size', '30px');
+});
+
+test('R-13: com a fonte do navegador em 32 px, os textos dos cases dobram, inclusive na tela do app', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, { width: 320, height: 640 });
+
+  await expect(page.locator('.etiqueta').first()).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.cases .destaque h3')).toHaveCSS('font-size', '60px');
+  await expect(page.locator('.cases h3').nth(1)).toHaveCSS('font-size', '48px');
+  await expect(page.locator('.cases .nota').first()).toHaveCSS('font-size', '26px');
+  await expect(page.locator('.celular-titulo')).toHaveCSS('font-size', '34px');
+  await expect(page.locator('.celular li').first()).toHaveCSS('font-size', '26px');
 });
 
 // Só na tela mais estreita a palavra não cabe inteira, e aí ela quebra com hífen.
