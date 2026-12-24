@@ -1,6 +1,7 @@
 // Liga as partes da página. Marca que o JavaScript rodou: só então os estados que dependem da rolagem
 // existem, e sem ele tudo aparece pronto.
 import { ligarConversa } from './conversa/vista';
+import { ligarCena } from './movimento/cena';
 import { ligarChegadas } from './movimento/rolagem';
 
 document.documentElement.dataset.js = 'ligado';
@@ -55,4 +56,5 @@ const cartaoDaConversa = document.querySelector<HTMLElement>('#conversa .chat');
 if (cartaoDaConversa) ligarConversa(cartaoDaConversa);
 
 // R-10: o movimento fica por último. Se ele não ligar, a página já funciona inteira, parada e pronta.
+ligarCena();
 ligarChegadas();

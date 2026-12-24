@@ -519,12 +519,19 @@ test('R-13: separar as palavras não muda o que o leitor de tela ouve no título
 });
 
 test.describe('o tamanho da página', () => {
+  // A cena dos serviços ocupa mais altura do que a grade, de propósito (R-03): ela fica de fora, e o que vem depois
+  // é medido a partir da própria seção.
   const medidas = (page: Page) =>
     page.evaluate(async () => {
       await document.fonts.ready;
-      return [...document.querySelectorAll<HTMLElement>('main > section, h2, [data-chega] > li')].map(
-        (el) => [el.offsetTop, el.offsetHeight],
-      );
+      return [
+        ...document.querySelectorAll<HTMLElement>(
+          'main > section:not(#servicos), section:not(#servicos) h2, [data-chega] > li',
+        ),
+      ].map((el) => {
+        const secao = el.closest('section');
+        return [el === secao ? 0 : el.offsetTop - (secao?.offsetTop ?? 0), el.offsetHeight];
+      });
     });
 
   test('R-10: o movimento não muda o lugar nem a altura de nada', async ({ page }) => {

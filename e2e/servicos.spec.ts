@@ -1,7 +1,7 @@
 // R-03: os seis serviços, parados (issue #8). É o estado de movimento reduzido do design system
 // (R-13-servicos-movimento-reduzido): rótulo e os seis em grade, cada um com o nome e o painel azul, que traz
 // o exemplo, com a etiqueta "Exemplo", e a frase do que resolve. A cena presa em que os seis acendem um por
-// vez chega na issue #14, sobre este mesmo HTML.
+// vez, sobre este mesmo HTML, está em cena.spec.ts.
 // O leitor de tela ouve o exemplo: ele é parte do R-03 (um exemplo de clínica em cada serviço), e só os
 // textos dele dizem de que clínica é. Cada exemplo é uma figura com a legenda "Exemplo"; o que imita um botão
 // ("Ver", "Conhecer") fica escondido dele, porque não é um controle.
@@ -185,7 +185,8 @@ test('R-03: com menos transparência, o painel vira azul sólido', async ({ page
   await expect(painel).toHaveCSS('backdrop-filter', 'none');
 });
 
-test('R-03: o nome do serviço é azul, em 32 px', async ({ page }) => {
+test('R-03: na grade, o nome do serviço é azul, em 32 px', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const nome = page.locator('#servicos h3').first();
 
