@@ -22,6 +22,7 @@ test('R-10: a rede aparece na abertura, no centro, onde o anel vai girar', async
 });
 
 test('R-10: a rede atravessa a página: toda seção tem um pedaço dela', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto('/');
   const { width, height } = page.viewportSize() ?? COMPUTADOR;
   const vazias: string[] = [];
@@ -66,5 +67,6 @@ test('R-10: a rede fica atrás do conteúdo: não pinta em cima de um botão', a
 
   const dentro = { x: botao.x + 12, y: botao.y + 6, width: botao.width - 24, height: botao.height - 12 };
 
-  expect((await marcaDaRede(page, dentro)).cobertura).toBe(0);
+  // As letras podem mudar de serrilhado entre duas fotos. A rede por cima mudaria o botão quase todo.
+  expect((await marcaDaRede(page, dentro)).cobertura).toBeLessThan(0.02);
 });

@@ -8,9 +8,9 @@ import { acompanhar, type Parte, type Quadro } from './rolagem';
 
 /** A malha da seda: colunas de um lado ao outro e linhas do alto ao pé da tela. */
 const COLUNAS = 36;
-const LINHAS = 60;
+const LINHAS = 90;
 /** Em quantos pedaços retos cada fio se curva. */
-const PEDACOS = 14;
+const PEDACOS = 18;
 const FIOS = { computador: 560, celular: 300 };
 /** Pixels desenhados por px da tela, no máximo: a rede é macia, e mais do que isso ninguém vê. */
 const NITIDEZ = 1.5;
@@ -149,7 +149,12 @@ void main() {
 
   float passo = float(gl_VertexID / 2) / ${PEDACOS}., margem = gl_VertexID % 2 == 1 ? 1. : -1.;
   float y = meio + (passo - .5) * comprimento, lado = fixo.z < .62 ? 1. : -1.;
-  vec2 p = ponto(t, lado, y), rumo = normalize(ponto(t, lado, y + 3.) - p);
+  float pedaco = comprimento / ${PEDACOS}.;
+  vec2 p = ponto(t, lado, y);
+  vec2 chega = normalize(p - ponto(t, lado, y - pedaco)), sai = normalize(ponto(t, lado, y + pedaco) - p);
+  vec2 rumo = normalize(chega + sai);
+  // Numa dobra fechada, a fita se cruzaria e viraria uma ponta: ali o fio se apaga.
+  float reto = smoothstep(.4, .9, dot(chega, sai));
   float forma = pow(max(sin(3.14159265 * passo), 0.), 1.6);
   float desfoque = aberto * (1.5 + 9. * fixo.w * fixo.w);
   float corpo = mix(.55, 1. + gordo * raio * .035, forma);
@@ -157,7 +162,7 @@ void main() {
   gl_Position = naTela(p + vec2(-rumo.y, rumo.x) * margem * meiaLargura);
   vFio = vec3(margem * meiaLargura, sigma, sqrt(.36 + desfoque * desfoque));
   vForca = forma * mix(.35, .65, forte) * (.3 + .7 * fixo.y) * pow(corpo / sigma, .62)
-    * (.75 + .25 * sin(uOnda * (.6 + h.z) + h.x * 40.)) * (.10 + .75 * aperto(raio)) * veu(p);
+    * (.75 + .25 * sin(uOnda * (.6 + h.z) + h.x * 40.)) * (.10 + .75 * aperto(raio)) * veu(p) * reto;
   vBrilho = step(.7, fixo.w) * (1. - aberto * .5);
   vCor = h.z < .6 ? vec3(0., .184, .655) : h.z < .86 ? vec3(.30, .43, .78) : vec3(.02, .10, .36);
 }`,
@@ -282,7 +287,9 @@ function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext): Parte {
     const aVista = textos.filter(
       ({ topo, base }) => base > rolagem - MARGEM_DO_VEU && topo < rolagem + altura + MARGEM_DO_VEU,
     );
-    for (const [i, t] of aVista.entries())
+    // Com mais textos à vista do que véus, os vizinhos dividem um: nenhum fica sem.
+    const protegidos = juntarTextos(aVista, VEUS);
+    for (const [i, t] of protegidos.entries())
       veus.set([t.esquerda / escala, t.topo / escala, t.direita / escala, t.base / escala], i * 4);
 
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -296,7 +303,7 @@ function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext): Parte {
       gl.uniform1f(lugar('uFluxo'), 0.56);
       gl.uniform1f(lugar('uNitidez'), (tela.width / largura) * escala);
       gl.uniform4fv(lugar('uVeus'), veus);
-      gl.uniform1i(lugar('uQuantosVeus'), aVista.length);
+      gl.uniform1i(lugar('uQuantosVeus'), protegidos.length);
     }
     gl.useProgram(seda.programa);
     for (const lado of [-1, 1]) {
@@ -318,7 +325,7 @@ function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext): Parte {
       if (tela.width !== w || tela.height !== h) Object.assign(tela, { width: w, height: h });
       gl.viewport(0, 0, w, h);
 
-      textos = juntarTextos(lerTextos(), 1000);
+      textos = juntarTextos(lerTextos(), Number.POSITIVE_INFINITY);
       const caminho = percurso(lerSecoes(), largura, document.documentElement.offsetHeight);
       passo = caminho.passo;
       pontos = caminho.pontos.length / 4;
