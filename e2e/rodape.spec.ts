@@ -87,7 +87,7 @@ test('R-12: no fim da página, "em fluxo." está na tela, com a parte cheia em c
   await abrirNoFim(page);
   const palavra = page.locator('.rodape-fluxo');
   await expect(palavra).toBeInViewport({ ratio: 1 });
-  const caixa = await palavra.locator('span').boundingBox();
+  const caixa = await page.locator('.rodape-cheia').boundingBox();
   const area = await palavra.boundingBox();
   if (!caixa || !area) throw new Error('"em fluxo." não está na página');
 
@@ -104,6 +104,137 @@ test('R-12: no fim da página, "em fluxo." está na tela, com a parte cheia em c
   };
   expect(await contrasteDoDesenho(page, cheia, fundo)).toBeGreaterThan(8);
   expect(await contrasteDoDesenho(page, letras, fundo)).toBeGreaterThan(3);
+});
+
+/** A opacidade das letras miúdas e quanto a parte cheia está recolhida, em px. */
+const andamento = (page: Page) =>
+  page.evaluate(() => {
+    const [cheia, letras] = ['.rodape-cheia', '.rodape-letras'].map((s) => {
+      const el = document.querySelector(s);
+      if (!el) throw new Error(`${s} não está na página`);
+      return getComputedStyle(el);
+    });
+    return { recolhida: 0 - new DOMMatrix(cheia.transform).f, letras: Number(letras.opacity) };
+  });
+/** Rola até faltar esta distância para o fim da página, em px, e espera o desenho alcançar a rolagem. */
+async function pararAntesDoFim(page: Page, distancia: number) {
+  await page.evaluate(
+    (d) => scrollTo({ top: document.documentElement.scrollHeight - innerHeight - d, behavior: 'instant' }),
+    distancia,
+  );
+  let antes = '';
+  await expect
+    .poll(
+      async () => {
+        const agora = JSON.stringify(await andamento(page));
+        const assentou = agora === antes;
+        antes = agora;
+        return assentou;
+      },
+      { intervals: [250] },
+    )
+    .toBe(true);
+}
+
+test('R-12: "em fluxo." se completa com a rolagem, no fim da página, e volta ao subir', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const altura = (await page.locator('.rodape-fluxo').boundingBox())?.height ?? 0;
+
+  await pararAntesDoFim(page, altura / 2);
+  const noMeio = await andamento(page);
+  await pararAntesDoFim(page, 0);
+  const noFim = await andamento(page);
+  await pararAntesDoFim(page, altura / 2);
+  const deVolta = await andamento(page);
+
+  expect(noMeio.letras).toBeGreaterThan(0.1);
+  expect(noMeio.letras).toBeLessThan(0.9);
+  expect(noMeio.recolhida).toBeGreaterThan(altura * 0.1);
+  expect(noFim).toEqual({ recolhida: 0, letras: 1 });
+  expect(deVolta).toEqual(noMeio);
+});
+
+test('R-12: completa pela rolagem, a palavra é igual à da página parada, pixel a pixel', async ({ page }) => {
+  const foto = async (movimento: 'reduce' | 'no-preference') => {
+    await page.emulateMedia({ reducedMotion: movimento });
+    await abrirNoFim(page);
+    await pararAntesDoFim(page, 0);
+    return page.locator('.rodape-fluxo').screenshot();
+  };
+
+  expect((await foto('no-preference')).equals(await foto('reduce'))).toBe(true);
+});
+
+test('R-10: a palavra que se completa não muda a altura da página nem rola de lado', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const medidas = () =>
+    page.evaluate(() => [document.documentElement.scrollHeight, document.documentElement.scrollWidth]);
+
+  await expect.poll(async () => (await andamento(page)).letras).toBe(0);
+  const antes = await medidas();
+  await pararAntesDoFim(page, 0);
+
+  expect(await medidas()).toEqual(antes);
+});
+
+test('R-10: longe do rodapé, a rolagem não escreve nada na palavra', async ({ page }) => {
+  await page.goto('/');
+  await expect.poll(async () => (await andamento(page)).letras).toBe(0);
+  await page.evaluate(() => {
+    const alvo = document.querySelector('.rodape-fluxo') as Element;
+    const vigia = new MutationObserver((m) => alvo.setAttribute('data-escritas', String(m.length)));
+    vigia.observe(alvo, { attributes: true, attributeFilter: ['style'], subtree: true });
+  });
+
+  await page.evaluate(() => scrollTo({ top: 1500, behavior: 'instant' }));
+  await page.waitForTimeout(500);
+
+  expect(await page.locator('.rodape-fluxo').getAttribute('data-escritas')).toBeNull();
+});
+
+test('R-12: a busca na página e a cópia do texto não acham as letras miúdas', async ({ page }) => {
+  await abrirNoFim(page);
+  const achados = await page.evaluate(() => {
+    getSelection()?.selectAllChildren(document.body);
+    const copiado = String(getSelection());
+    getSelection()?.removeAllRanges();
+    const buscar = (texto: string) => (window as unknown as { find(t: string): boolean }).find(texto);
+    // "rmada14" está nas letras miúdas dos dois tamanhos, e em nenhum texto da página.
+    return { fimDaCopia: copiado.trim().slice(-7), cidade: buscar('Goiânia'), letras: buscar('rmada14') };
+  });
+
+  expect(achados).toEqual({ fimDaCopia: 'Goiânia', cidade: true, letras: false });
+});
+
+for (const [nome, opcoes] of [
+  ['com movimento reduzido', { reducedMotion: 'reduce' }],
+  ['na impressão', { media: 'print' }],
+] as const) {
+  test(`R-10: ${nome}, "em fluxo." aparece pronto sem rolar até ele`, async ({ page }) => {
+    await page.goto('/');
+    await expect.poll(async () => (await andamento(page)).letras).toBe(0);
+
+    await page.emulateMedia(opcoes);
+
+    await expect.poll(() => andamento(page)).toEqual({ recolhida: 0, letras: 1 });
+  });
+}
+
+test('R-13: com cores forçadas, "em fluxo." e os textos do rodapé aparecem', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await abrirNoFim(page);
+  await pararAntesDoFim(page, 0);
+  const area = await page.locator('.rodape-cheia').boundingBox();
+  if (!area) throw new Error('"em fluxo." não está na página');
+  const faixa = { x: area.x, y: area.y + area.height * 0.36, width: area.width, height: 6 };
+
+  expect(await contrasteDoDesenho(page, faixa, { x: area.x - 4, y: area.y + 4 })).toBeGreaterThan(4.5);
+  // As cores são do sistema, e o texto não se deixa esconder para medir o fundo: vale a letra contra o fundo ao lado.
+  const link = await page.locator('.rodape-dados a').boundingBox();
+  if (!link) throw new Error('o link do rodapé não está na página');
+  expect(await contrasteDoDesenho(page, link, { x: link.x - 4, y: link.y })).toBeGreaterThanOrEqual(4.5);
 });
 
 test('R-10: da conversa para o rodapé, a cor do fundo passa sem corte', async ({ page }) => {
@@ -194,5 +325,12 @@ test.describe('sem JavaScript', () => {
     await exigirInteiroNaTela(rodape(page).getByText('O que você escreve não fica guardado neste site.'));
     await exigirInteiroNaTela(rodape(page).getByRole('link', { name: 'Fale com a Floway' }));
     await exigirInteiroNaTela(rodape(page).getByRole('list'));
+  });
+
+  test('R-12: "em fluxo." aparece pronto', async ({ page }) => {
+    await page.goto('/');
+
+    await expect(page.locator('.rodape-cheia')).toHaveCSS('transform', 'none');
+    await expect(page.locator('.rodape-letras')).toHaveCSS('opacity', '1');
   });
 });

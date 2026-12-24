@@ -150,7 +150,12 @@ for (const tela of TELAS) {
 
       await expect(page.locator(textos)).toHaveCount(6);
       expect(await textosForaDaCaixa(page, '.rodape-dados > div')).toEqual([]);
-      expect(await caixasForaDaTela(page, `${textos}, .rodape-dados img, .rodape-fluxo > span`)).toEqual([]);
+      expect(
+        await caixasForaDaTela(
+          page,
+          `${textos}, .rodape-dados img, .rodape-fluxo > span, .rodape-cheia > span`,
+        ),
+      ).toEqual([]);
     });
 
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {

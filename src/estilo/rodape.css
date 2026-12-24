@@ -79,18 +79,24 @@
   user-select: none;
 }
 
-.rodape-fluxo > span,
-.rodape-fluxo::after {
+.rodape-fluxo > span {
   grid-area: 1 / 1;
+  align-self: start;
 }
 
-.rodape-fluxo > span {
+/* A parte cheia é uma janela que se desfaz embaixo. O fluxo.ts desce a janela com a rolagem. */
+.rodape-cheia > span {
+  display: block;
+}
+
+.rodape-cheia {
   mask-image: linear-gradient(#000 0.48em, transparent 0.68em);
 }
 
 /* As letras miúdas: cada uma está onde a palavra passa, e o desenho sai da própria fonte. No celular a grade é
-   mais larga, para as letras não sumirem. */
-.rodape-fluxo::after {
+   mais larga, para as letras não sumirem. Moram aqui, e não no HTML, para a busca na página não as achar. */
+.rodape-letras::before {
+  display: block;
   content: "rmada14:0 re    oag    le     evé  er  ac    equ    09:   va     oc\a  vé        ie    uin    :0     iaç  co  ir    14:   etor   ge     mb\a  aç    nf  ma    :00    rn     dal  br  evé   rap  ien eq  nta   00a al\a   lembret  és    pac    eq     09:  av   açãoc nfirma   4:  retorno gen";
   margin-top: 7.13em;
   padding-left: 0.08em;
@@ -101,7 +107,7 @@
 }
 
 @media (min-width: 634px) {
-  .rodape-fluxo::after {
+  .rodape-letras::before {
     content: "9:00       ãoco  irma      0ret      enda         éspe    cie  equi       0ava      confir    14:0        agen\a  ornoagendalembr  evé       cien      ta09         çãoc    rma  14:0       oage       rete     rapa        inta\a  teq              iaç       rmad      reto         lemb    vés  rapa       uint      avalia    onfi        00re\a  a14:             dal       vésp      ient         :00a    açã  onfi       :00r     oagendal   rete        aci\a   rapa     equi   09:       ação      mada         rnoa    ale   etev     apacien  quin  09:0   alia     nfirm da14\a    nfirmada14:0   tor       alem      éspe         equi    9:0   aliaçãoconf rmad 14:0    orno   ndalembretev  pera\a     tevéspera     nte       9:00      çãoc         14:0    orn     dalembre  vésperap      equi   09:00aval    ocon";
     margin-top: 11.25em;
     font-size: 0.0449em;

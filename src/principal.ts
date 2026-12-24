@@ -1,7 +1,8 @@
 // Liga as partes da página. Marca que o JavaScript rodou: só então os estados que dependem da rolagem
 // existem, e sem ele tudo aparece pronto.
 import { ligarConversa } from './conversa/vista';
-import { ligarChegadas } from './movimento/rolagem';
+import { fluxo } from './movimento/fluxo';
+import { acompanhar, ligarChegadas } from './movimento/rolagem';
 
 document.documentElement.dataset.js = 'ligado';
 
@@ -56,3 +57,7 @@ if (cartaoDaConversa) ligarConversa(cartaoDaConversa);
 
 // R-10: o movimento fica por último. Se ele não ligar, a página já funciona inteira, parada e pronta.
 ligarChegadas();
+
+// R-12: "em fluxo.", no rodapé, se completa no fim da rolagem.
+const palavraDoRodape = document.querySelector<HTMLElement>('.rodape-fluxo');
+if (palavraDoRodape) acompanhar(fluxo(palavraDoRodape));
