@@ -64,8 +64,13 @@ const PERGUNTAS = [
   },
 ];
 
-/** Quem chega por um link vê o cartão reto, e ele continua reto (R-10, issue #52). O rolagem.spec.ts o detalha. */
-const exigirCartaoReto = (page: Page) => expect(conversa(page)).toHaveCSS('transform', 'none');
+/**
+ * Quem chega por um link vê o cartão reto, e ele continua reto (R-10, issue #52). O rolagem.spec.ts o detalha. O
+ * tempo maior é para o WebKit do CI, que desenha poucos quadros por segundo: ali o cartão leva mais de 5 s para
+ * assentar, e no computador, menos de 1 s.
+ */
+const exigirCartaoReto = (page: Page) =>
+  expect(conversa(page)).toHaveCSS('transform', 'none', { timeout: 20_000 });
 
 /** O que a conferência mostra e o endereço que o link leva, com a primeira resposta trocada ou não. */
 function esperado(primeira = PERGUNTAS[0].resposta) {
@@ -96,6 +101,7 @@ async function interceptarSaidas(context: BrowserContext) {
 }
 
 test('R-01, R-06 e R-08: da abertura ao WhatsApp, e de volta à página', async ({ page, context }) => {
+  test.setTimeout(60_000);
   const pedidos = await interceptarSaidas(context);
   const erros: string[] = [];
   page.on('pageerror', (erro) => erros.push(erro.message));

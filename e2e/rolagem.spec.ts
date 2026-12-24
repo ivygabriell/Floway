@@ -425,6 +425,12 @@ test.describe('quem chega à conversa por um link', () => {
       while (el.clientHeight === antes) el.append(' mais texto');
     });
 
+  /** Para o que só depende de onde a página para: sem o caminho suave, uma máquina lenta não muda o resultado. */
+  const irDireto = (page: Page) =>
+    page.evaluate(() => {
+      document.documentElement.style.scrollBehavior = 'auto';
+    });
+
   async function chegarPelaAbertura(page: Page) {
     await page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' }).click();
     await expect(page.locator('#t-conversa')).toBeInViewport({ ratio: 1, timeout: 10_000 });
@@ -543,6 +549,7 @@ test.describe('quem chega à conversa por um link', () => {
       await page.goto('/');
       await page.evaluate(() => document.fonts.ready);
       await alongarAPagina(page);
+      await irDireto(page);
 
       await page.locator('.abertura').getByRole('link', { name: 'Ver os cases' }).click();
       await expect(page).toHaveURL('/#cases');
@@ -561,6 +568,7 @@ test.describe('quem chega à conversa por um link', () => {
       await page.goto('/');
       await page.evaluate(() => document.fonts.ready);
       await alongarAPagina(page);
+      await irDireto(page);
       await rolarAte(page, 0);
       const desenho = () =>
         page
