@@ -30,7 +30,7 @@ test.describe('com o JavaScript bloqueado', () => {
     await expect(cartao(page).locator('textarea, button')).toHaveCount(0);
   });
 
-  test('R-06: o rótulo e o título aparecem, e a frase das quatro perguntas não', async ({ page }) => {
+  test('R-06: o rótulo e o título aparecem, e a frase de apoio não', async ({ page }) => {
     await page.goto('/');
 
     await expect(page.locator('#conversa .rotulo').first()).toHaveText('A sua vez');
@@ -47,7 +47,7 @@ test('R-06: se o código não chegar, o link direto continua no lugar da convers
 });
 
 // A frase sai depois de um tempo sem a conversa, e deixa o lugar dela: na carga normal, nada pisca nem se move.
-test('R-06: se o código não chegar, a frase das quatro perguntas sai sem mover o cartão', async ({
+test('R-06: se o código não chegar, a frase de apoio sai sem mover o cartão', async ({
   page,
 }) => {
   await page.route('**/assets/*.js', (rota) => rota.abort());
@@ -61,7 +61,7 @@ test('R-06: se o código não chegar, a frase das quatro perguntas sai sem mover
   expect(await cartao(page).evaluate((c: HTMLElement) => c.offsetTop)).toBe(antes);
 });
 
-test('R-06: com a conversa no lugar, nada agenda a saída da frase das quatro perguntas', async ({ page }) => {
+test('R-06: com a conversa no lugar, nada agenda a saída da frase de apoio', async ({ page }) => {
   await page.goto('/');
   await expect(cartao(page)).toHaveAttribute('data-ligada', '');
 
