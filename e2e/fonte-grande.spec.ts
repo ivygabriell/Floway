@@ -409,3 +409,88 @@ for (const { tela, fonte } of [
 
     expect(Math.abs(guardada - comConversa)).toBeLessThanOrEqual(4);
   });
+
+// O botão corta o que passa dele, e a lateral não acusa: "Fale com a Floway" ocupa duas linhas nesta tela.
+test('R-13: com a fonte do navegador em 32 px, em 320 px, o texto de cada botão cabe inteiro nele', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, TELA_ESTREITA);
+  const botoes = page.locator('.botao');
+  await expect(botoes.filter({ hasText: 'Fale com a Floway' })).toHaveCount(2);
+
+  const cortados = await botoes.evaluateAll((els) =>
+    els
+      .filter((el) => {
+        const texto = document.createRange();
+        texto.selectNodeContents(el);
+        const [dentro, caixa] = [texto.getBoundingClientRect(), el.getBoundingClientRect()];
+        return dentro.top < caixa.top || dentro.bottom > caixa.bottom;
+      })
+      .map((el) => el.textContent?.trim()),
+  );
+
+  expect(cortados).toEqual([]);
+});
+
+test('R-13: com a fonte do navegador em 32 px, em 320 px, os botões da abertura terminam dentro dela', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, TELA_ESTREITA);
+
+  const fimDaAbertura = await page.locator('.abertura').evaluate((el) => el.getBoundingClientRect().bottom);
+  const fimDosBotoes = await page
+    .locator('.abertura-acoes')
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+
+  expect(fimDosBotoes).toBeLessThanOrEqual(fimDaAbertura);
+});
+
+// A proporção não acusa um tamanho errado que cresce certo: aqui vale o da tela aprovada.
+test('R-06: com a fonte normal, a resposta de tocar tem letra de 15 px', async ({ page }) => {
+  await abrirComFonte(page, 16, { width: 390, height: 844 });
+
+  await expect(cartao(page).getByRole('button', { name: 'Confirmar consultas', exact: true })).toHaveCSS(
+    'font-size',
+    '15px',
+  );
+});
+
+/** Rola até o fim dos botões da abertura ficar na altura dada da tela. */
+const rolarComFimDosBotoesEm = (page: Page, altura: number) =>
+  page.locator('.abertura-acoes').evaluate((el, altura) => {
+    scrollBy({ top: el.getBoundingClientRect().bottom - altura, behavior: 'instant' });
+  }, altura);
+
+/** Com os botões da abertura à vista, o chamado some; daí eles passam para trás do cabeçalho, 10 px acima do fim dele. */
+async function esconderBotoesAtrasDoCabecalho(page: Page) {
+  const cabecalho = page.locator('.cabecalho');
+  await rolarComFimDosBotoesEm(page, 200);
+  await expect(cabecalho).toHaveAttribute('data-rolado', 'sim');
+  await expect(cabecalho).toHaveAttribute('data-chamado', 'escondido');
+  const altura = await cabecalho.evaluate((el: HTMLElement) => el.offsetHeight);
+  await rolarComFimDosBotoesEm(page, altura - 10);
+}
+
+for (const fonte of [16, 32])
+  test(`R-09: com a fonte do navegador em ${fonte} px, o chamado do cabeçalho aparece quando os da abertura somem atrás dele`, async ({
+    page,
+  }) => {
+    await abrirComFonte(page, fonte, TELA_ESTREITA);
+
+    await esconderBotoesAtrasDoCabecalho(page);
+
+    await exigirInteiroNaTela(page.locator('.cabecalho-chamado'));
+  });
+
+test('R-09: se a fonte do navegador muda com a página aberta, o chamado do cabeçalho segue a altura nova', async ({
+  page,
+}) => {
+  await abrirComFonte(page, 16, TELA_ESTREITA);
+  const sessao = await page.context().newCDPSession(page);
+  await sessao.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+
+  await esconderBotoesAtrasDoCabecalho(page);
+
+  await exigirInteiroNaTela(page.locator('.cabecalho-chamado'));
+});
