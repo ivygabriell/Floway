@@ -156,10 +156,11 @@ test.describe('sem a rede, a página funciona igual', () => {
         } as typeof HTMLCanvasElement.prototype.getContext;
       }, abre);
       await page.goto('/');
-      await esperarParar(page);
+      await esperarParar(page, { semRede: true });
 
       expect((await marcaDaRede(page, telaCheia(page))).cobertura).toBeLessThan(0.001);
-      await rolarParado(page, (await topoDe(page, '#t-rotina')) - 100);
+      const y = (await topoDe(page, '#t-rotina')) - 100;
+      await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), y);
       await expect(page.locator('#t-rotina .palavra').last()).toHaveCSS('opacity', '1');
       expect(erros).toEqual([]);
     });

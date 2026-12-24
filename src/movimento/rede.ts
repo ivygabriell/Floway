@@ -202,7 +202,8 @@ void main() {
 
 type Programa = { programa: WebGLProgram; lugar: (nome: string) => WebGLUniformLocation | null };
 
-function compilar(gl: WebGL2RenderingContext, { vertice, cor }: typeof SEDA): Programa {
+/** Pede a compilação e não espera por ela: na primeira visita, ela prenderia a página. */
+function compilar(gl: WebGL2RenderingContext, { vertice, cor }: typeof SEDA): WebGLProgram {
   const programa = gl.createProgram();
   for (const [tipo, codigo] of [
     [gl.VERTEX_SHADER, vertice],
@@ -215,6 +216,10 @@ function compilar(gl: WebGL2RenderingContext, { vertice, cor }: typeof SEDA): Pr
     gl.attachShader(programa, parte);
   }
   gl.linkProgram(programa);
+  return programa;
+}
+
+function conferir(gl: WebGL2RenderingContext, programa: WebGLProgram): Programa {
   // Com o contexto perdido, nada compila, e não é defeito do código: ao recuperar, tudo se monta de novo.
   if (!gl.getProgramParameter(programa, gl.LINK_STATUS) && !gl.isContextLost())
     throw new Error(`a rede de luz não compilou: ${gl.getProgramInfoLog(programa)}`);
@@ -240,9 +245,16 @@ function malha(): Uint16Array {
   return new Uint16Array(indices);
 }
 
-function montar(gl: WebGL2RenderingContext) {
-  const seda = compilar(gl, SEDA);
-  const fio = compilar(gl, FIO);
+async function montar(gl: WebGL2RenderingContext) {
+  const [seda, fio] = [compilar(gl, SEDA), compilar(gl, FIO)];
+  // Onde o navegador não sabe dizer se terminou, a primeira pergunta espera a compilação, como sempre foi.
+  const paralela = gl.getExtension('KHR_parallel_shader_compile');
+  const compilando = (programa: WebGLProgram) =>
+    paralela !== null &&
+    !gl.isContextLost() &&
+    !gl.getProgramParameter(programa, paralela.COMPLETION_STATUS_KHR);
+  while (compilando(seda) || compilando(fio)) await new Promise((pronto) => setTimeout(pronto, 16));
+
   gl.bindVertexArray(gl.createVertexArray());
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, malha(), gl.STATIC_DRAW);
@@ -251,7 +263,7 @@ function montar(gl: WebGL2RenderingContext) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  return { seda, fio };
+  return { seda: conferir(gl, seda), fio: conferir(gl, fio) };
 }
 
 /** As seções que existem, com o nome da classe: a rede passa por elas, na ordem em que estiverem. */
@@ -300,8 +312,10 @@ function lerTextos(): Texto[] {
   });
 }
 
-function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext) {
-  let programas = montar(gl);
+type Montagem = Awaited<ReturnType<typeof montar>>;
+
+function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem: Montagem) {
+  let programas = montagem;
   const veus = new Float32Array(VEUS * 4);
   let caminho = { pontos: new Float32Array(), passo: 1 };
   let textos: Texto[] = [];
@@ -460,8 +474,9 @@ function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext) {
       perdido = true;
       tela.style.visibility = 'hidden';
     });
-    tela.addEventListener('webglcontextrestored', () => {
-      programas = montar(gl);
+    tela.addEventListener('webglcontextrestored', async () => {
+      programas = await montar(gl);
+      if (gl.isContextLost()) return;
       perdido = false;
       ajustarTela();
       enviarCaminho();
@@ -477,12 +492,12 @@ function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext) {
  * avisa que não há placa de vídeo, também não: ele a desenharia por programa, e a rolagem travaria até no nível mais
  * leve.
  */
-export function ligarRede(tela: HTMLCanvasElement) {
+export async function ligarRede(tela: HTMLCanvasElement) {
   const gl = tela.getContext('webgl2', {
     alpha: true,
     antialias: false,
     depth: false,
     failIfMajorPerformanceCaveat: true,
   });
-  if (gl) criarRede(tela, gl).ligar();
+  if (gl) criarRede(tela, gl, await montar(gl)).ligar();
 }

@@ -5,11 +5,12 @@ import type { Page } from '@playwright/test';
 type Area = { x: number; y: number; width: number; height: number };
 
 /**
- * Espera a página parar de se desenhar: nenhum quadro pedido que ainda não rodou, em duas olhadas seguidas. Conta os
- * pedidos, e não o tempo: numa máquina lenta, um quadro demora mais do que qualquer espera.
+ * Espera a página parar de se desenhar: nenhum quadro pedido que ainda não rodou, em três olhadas seguidas. Conta os
+ * pedidos, e não o tempo: numa máquina lenta, um quadro demora mais do que qualquer espera. A rede liga depois da
+ * primeira imagem, quando termina de compilar, e é esperada: só `semRede` diz que ela não vem.
  */
-export async function esperarParar(page: Page) {
-  await page.evaluate(async () => {
+export async function esperarParar(page: Page, { semRede = false } = {}) {
+  await page.evaluate(async (semRede) => {
     await document.fonts.ready;
     const original = window.requestAnimationFrame;
     const quadro = () => new Promise((pronto) => original.call(window, pronto));
@@ -21,9 +22,8 @@ export async function esperarParar(page: Page) {
         f(agora);
       });
     };
-    // A rede liga depois da primeira imagem, numa tarefa própria.
     const rede = document.querySelector<HTMLCanvasElement>('.rede-de-luz');
-    for (let i = 0; i < 20 && rede?.width === 300; i++) await quadro();
+    while (!semRede && rede?.width === 300) await quadro();
     for (let quietos = 0; quietos < 3; ) {
       await quadro();
       await new Promise((pronto) => setTimeout(pronto));
@@ -32,7 +32,7 @@ export async function esperarParar(page: Page) {
     window.requestAnimationFrame = original;
     // As transições do cabeçalho e dos botões também assentam.
     await Promise.all(document.getAnimations().map((animacao) => animacao.finished.catch(() => {})));
-  });
+  }, semRede);
 }
 
 /**
