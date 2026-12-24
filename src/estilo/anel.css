@@ -1,0 +1,303 @@
+/* O anel da abertura (R-01), os cartões soltos do computador e as linhas deles, como em R-01-abertura-inicio.
+   Quem monta e move é o src/movimento/anel.ts. É um desenho, e não texto da página: mede em px e encolhe
+   inteiro, como uma imagem, para nunca passar por trás do título ou dos botões. O que ele diz está nos serviços.
+
+   A ordem das camadas, da de trás para a da frente. Todas valem na página inteira, porque a .abertura não cria
+   uma ordem só dela (sem isolation, opacity ou transform nela):
+     0  .anel-tras     a metade de trás do anel, por dentro
+     1  a rede de luz  (issue #12), que passa pelo meio
+     2  .anel-frente   os cartões soltos e a metade da frente do anel
+     3  .abertura-texto
+    20  .cabecalho */
+.anel-camada {
+  position: absolute;
+  inset: 0;
+  /* Só a largura corta: um corte com hidden criaria uma área de rolagem. */
+  overflow-x: clip;
+  pointer-events: none;
+  user-select: none;
+}
+
+.anel-camada[hidden] {
+  display: none;
+}
+
+.anel-tras {
+  z-index: 0;
+}
+
+.anel-frente {
+  z-index: 2;
+}
+
+.abertura-texto {
+  position: relative;
+  z-index: 3;
+}
+
+/* O tamanho e a altura do anel na tela aprovada. O anel.ts lê os dois quando mede a página. */
+.abertura {
+  --anel-escala: 0.62;
+  --anel-base: 170;
+}
+
+@media (min-width: 768px) {
+  .abertura {
+    --anel-escala: 0.92;
+    --anel-base: 186;
+  }
+}
+
+@media (max-width: 359px) {
+  .abertura {
+    --anel-base: 128;
+  }
+}
+
+/* O centro do anel: um ponto, com a perspectiva de quem olha um pouco de cima. */
+.anel-lugar {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 0;
+  perspective: 1700px;
+  perspective-origin: 120px 60px;
+}
+
+.anel-giro {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+
+.anel-fatia {
+  position: absolute;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+
+.anel-avesso,
+.anel-cartao {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 15px;
+}
+
+/* Por dentro do anel, os cartões são lisos. */
+.anel-avesso {
+  background-color: #e6e9f0;
+}
+
+.anel-cartao {
+  background-image: linear-gradient(100deg, #edf0f5, #fbfbfa 42%, #dfe4ee);
+  box-shadow:
+    inset 0 0 0 1px #fff,
+    inset 0 0 0 2px color-mix(in srgb, var(--cor-azul) 7%, transparent);
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.anel-servico {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-inline: 20px;
+  white-space: nowrap;
+}
+
+.anel-servico svg {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 9px;
+  border-radius: 11px;
+  background-color: var(--cor-azul);
+  fill: none;
+  stroke: var(--cor-papel);
+  stroke-width: var(--traco-medio);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.anel-servico b {
+  display: block;
+  font: 600 19px / 1.15 var(--fonte-titulos);
+  letter-spacing: -0.02em;
+}
+
+.anel-azul {
+  background-image: linear-gradient(100deg, #0036bf, var(--cor-azul) 60%, #00257f);
+  box-shadow: none;
+  color: var(--cor-papel);
+}
+
+.anel-azul svg {
+  background-color: var(--cor-papel);
+  stroke: var(--cor-azul);
+}
+
+.anel-site,
+.anel-agenda,
+.anel-mes {
+  padding: 12px;
+}
+
+.anel-site b {
+  display: block;
+  margin: 5px 0 9px;
+  font: 600 16px / 1.1 var(--fonte-titulos);
+}
+
+.anel-site::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--cor-azul);
+  clip-path: polygon(82% 0, 100% 0, 100% 100%, 56% 100%);
+}
+
+.anel-conhecer {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: var(--raio-pilula);
+  background-color: var(--cor-grafite);
+  color: var(--cor-papel);
+  font-size: 12px;
+}
+
+.anel-agenda {
+  background: #d3d8e3;
+  box-shadow: none;
+}
+
+.anel-agenda p {
+  display: flex;
+  gap: 14px;
+  padding-block: 5px;
+}
+
+.anel-agenda p + p {
+  border-top: var(--traco-fino) solid color-mix(in srgb, var(--cor-grafite) 14%, transparent);
+}
+
+.anel-agenda span {
+  font: 400 11px / 1.55 var(--fonte-mono);
+}
+
+.anel-agenda b {
+  font-weight: 600;
+}
+
+.anel-agenda .anel-marcada {
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--cor-azul);
+  color: var(--cor-papel);
+}
+
+.anel-dias {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 7px;
+}
+
+.anel-dias i {
+  height: 20px;
+  border-radius: 7px;
+  background-color: color-mix(in srgb, var(--cor-grafite) 10%, transparent);
+}
+
+.anel-dias .anel-dia-marcado {
+  background-color: var(--cor-azul);
+}
+
+/* Os cartões soltos, só onde cabem inteiros ao lado do título. A consulta em em conta a fonte do navegador: com
+   ela maior, o texto da abertura toma o espaço deles. */
+.anel-soltos {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: none;
+  width: 1440px;
+  height: 820px;
+  margin-left: -720px;
+}
+
+@media (min-width: 77.5em) {
+  .anel-soltos {
+    display: block;
+  }
+}
+
+.anel-soltos svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: color-mix(in srgb, var(--cor-azul) 40%, transparent);
+  stroke-width: 1.2;
+}
+
+.anel-solto {
+  position: absolute;
+  width: 186px;
+  padding: 20px;
+  border-radius: 22px;
+  background-color: rgb(251 251 250 / 0.86);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cor-azul) 8%, transparent);
+  text-align: left;
+}
+
+.anel-solto-esquerdo {
+  top: 292px;
+  left: 120px;
+}
+
+.anel-solto-direito {
+  top: 346px;
+  left: 1138px;
+}
+
+.anel-solto b {
+  display: block;
+  margin-top: 14px;
+  font: 600 17px / 1.2 var(--fonte-titulos);
+  letter-spacing: -0.015em;
+}
+
+.anel-aviso {
+  display: block;
+  width: fit-content;
+  padding: 8px 11px;
+  border-radius: 16px;
+  background-color: var(--cor-azul);
+  color: var(--cor-papel);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.anel-solto .anel-dias {
+  gap: 5px;
+}
+
+.anel-solto .anel-dias i {
+  height: 13px;
+  border-radius: 5px;
+}
+
+/* No papel e com cores forçadas, os fundos somem e as tiras virariam texto solto: o enfeite sai. */
+@media print, (forced-colors: active) {
+  .abertura {
+    --anel-escala: 0;
+  }
+
+  .anel-camada {
+    display: none;
+  }
+}

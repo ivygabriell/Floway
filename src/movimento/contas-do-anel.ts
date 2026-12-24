@@ -1,0 +1,91 @@
+// As contas do anel da abertura (R-01, R-10), sem tocar na página. As medidas são as do MVP aprovado, em px do
+// desenho: o anel é uma ilustração, que encolhe inteira para caber. Quem escreve na tela é o anel.ts.
+
+/** Um cartão curvo: o ângulo do meio e o arco que ocupa, em graus; o meio na altura do anel e a altura, em px. */
+export type CartaoCurvo = { angulo: number; arco: number; meio: number; altura: number };
+
+/** Uma tira reta do cartão. Lado a lado em volta do anel, as tiras fazem a curva. */
+export type Fatia = {
+  angulo: number;
+  /** A distância até o centro do anel. Negativa na parte de trás, que olha para dentro. */
+  profundidade: number;
+  largura: number;
+  larguraDoCartao: number;
+  /** Quanto o cartão recua dentro da tira, para ela mostrar só o seu pedaço. */
+  recuo: number;
+};
+
+const RAIO = 304;
+const ARCO_DA_FATIA = 4.4;
+/** Quanto uma tira passa por cima da vizinha, para não abrir fresta. */
+const SOBRA = 1.2;
+/** O giro com que a página abre: o da tela aprovada. */
+const GIRO_INICIAL = -35;
+const GRAUS_POR_SEGUNDO = 2.4;
+const GRAUS_NA_ROLAGEM = 100;
+/** Do centro ao ponto mais alto que um cartão alcança no giro, já com a perspectiva. */
+const ALCANCE = 224;
+const RESPIRO = 16;
+/** Menor que isto, os cartões viram borrões. */
+const MENOR_ESCALA = 0.45;
+
+const curto = (valor: number) => Math.round(valor * 1000) / 1000;
+const opacidade = (valor: number) => String(curto(Math.min(1, Math.max(0, valor))));
+
+/** As tiras do lado de fora de um cartão, da esquerda para a direita. */
+export function fatiasDaFrente({ angulo, arco }: CartaoCurvo): Fatia[] {
+  const total = Math.ceil(arco / ARCO_DA_FATIA);
+  const passo = arco / total;
+  const meioPasso = ((passo / 2) * Math.PI) / 180;
+  const larguraDoCartao = (RAIO * arco * Math.PI) / 180;
+  const largura = 2 * RAIO * Math.sin(meioPasso) + SOBRA;
+  const pedaco = larguraDoCartao / total;
+  return Array.from({ length: total }, (_, i) => ({
+    angulo: angulo - arco / 2 + passo * (i + 0.5),
+    profundidade: RAIO * Math.cos(meioPasso),
+    largura,
+    larguraDoCartao,
+    recuo: (largura - pedaco) / 2 - i * pedaco,
+  }));
+}
+
+/** As mesmas tiras vistas por dentro do anel: viradas para o centro, com o cartão espelhado. */
+export function fatiasDeTras(cartao: CartaoCurvo): Fatia[] {
+  const frente = fatiasDaFrente(cartao);
+  return frente.map((fatia, i) => ({
+    ...fatia,
+    angulo: fatia.angulo + 180,
+    profundidade: -fatia.profundidade,
+    recuo: frente[frente.length - 1 - i].recuo,
+  }));
+}
+
+/** O anel no quadro. `saida` vai de 0, no topo da página, a 1, com a abertura fora da tela. */
+export function poseDoAnel(saida: number, segundos: number): string {
+  const giro = (GIRO_INICIAL - segundos * GRAUS_POR_SEGUNDO - saida * GRAUS_NA_ROLAGEM) % 360;
+  const inclina = 12 - saida * 12;
+  return `translateY(${curto(-40 * saida)}px) rotateX(${curto(inclina)}deg) rotateZ(-3deg) scale(${curto(1 + saida * 0.06)}) rotateY(${curto(giro)}deg)`;
+}
+
+export const opacidadeDoAnel = (saida: number) => opacidade(2.6 - saida * 2.6);
+export const opacidadeDosSoltos = (saida: number) => opacidade(1.6 - saida * 2.4);
+
+/** Os dois cartões soltos do computador se afastam com a rolagem, cada um para o seu lado. */
+export function poseDoSolto(lado: 'esquerdo' | 'direito', saida: number): string {
+  return lado === 'esquerdo'
+    ? `translate(${curto(0 - saida * 90)}px, ${curto(0 - saida * 70)}px) rotate(-4deg)`
+    : `translate(${curto(saida * 90)}px, ${curto(0 - saida * 110)}px) rotate(4deg)`;
+}
+
+/**
+ * Onde o anel fica na abertura e de que tamanho, para nunca passar por trás do título, do apoio ou dos botões.
+ * `escala` e `base` (do centro do anel ao fim da abertura) são as da tela aprovada. Sem espaço, encolhe; se nem
+ * assim couber, devolve null e ele não aparece.
+ */
+export function encaixe(lugar: { altura: number; fimDoTexto: number; escala: number; base: number }) {
+  const { altura, fimDoTexto, base } = lugar;
+  const livre = altura - fimDoTexto - RESPIRO;
+  const escala = Math.min(lugar.escala, livre / (ALCANCE + base / lugar.escala));
+  if (escala < MENOR_ESCALA) return null;
+  return { centro: altura - (base * escala) / lugar.escala, escala };
+}
