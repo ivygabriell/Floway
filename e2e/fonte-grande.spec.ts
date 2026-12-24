@@ -127,7 +127,8 @@ for (const tela of TELAS) {
       page,
     }) => {
       await abrirComFonteDobrada(page, tela);
-      const caixas = '.cases :is(h2, .case, h3, p, .celular, .celular-tela, .etapa, .etapa > *, li li)';
+      const caixas =
+        '.cases :is(h2, .case, h3, p, .case-app, .case-app-tela, .case-app-etapa, .case-app-etapa > *, li li)';
 
       await expect(page.locator(caixas)).toHaveCount(29);
       expect(await textosForaDaCaixa(page, caixas)).toEqual([]);
@@ -137,13 +138,13 @@ for (const tela of TELAS) {
       await abrirComFonteDobrada(page, tela);
 
       await expect(page.locator('.cases .case')).toHaveCount(3);
-      expect(await caixasForaDaTela(page, '.cases :is(.case, .celular)')).toEqual([]);
+      expect(await caixasForaDaTela(page, '.cases :is(.case, .case-app)')).toEqual([]);
     });
 
     // Numa coluna só, o pé do cartão corta o aparelho: o corte passa entre dois passos, e não no meio das letras.
     test('R-13: na tela do app, o quarto passo aparece inteiro, sem as letras cortadas', async ({ page }) => {
       await abrirComFonteDobrada(page, tela);
-      const passo = page.locator('.celular li').nth(3);
+      const passo = page.locator('.case-app li').nth(3);
       await passo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
 
       await expect(passo).toHaveText('4 Revisão');
@@ -213,14 +214,14 @@ test('R-13: com a fonte do navegador em 32 px, os textos dos cases dobram, inclu
 }) => {
   await abrirComFonteDobrada(page, { width: 320, height: 640 });
 
-  await expect(page.locator('.etiqueta').first()).toHaveCSS('font-size', '24px');
-  await expect(page.locator('.cases .destaque h3')).toHaveCSS('font-size', '60px');
+  await expect(page.locator('.case-etiqueta').first()).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.cases .case-principal h3')).toHaveCSS('font-size', '60px');
   await expect(page.locator('.cases h3').nth(1)).toHaveCSS('font-size', '48px');
-  await expect(page.locator('.cases .destaque h3 + p')).toHaveCSS('font-size', '32px');
+  await expect(page.locator('.cases .case-principal h3 + p')).toHaveCSS('font-size', '32px');
   await expect(page.locator('.cases h3 + p').nth(1)).toHaveCSS('font-size', '32px');
   await expect(page.locator('.cases .nota').first()).toHaveCSS('font-size', '26px');
-  await expect(page.locator('.celular-titulo')).toHaveCSS('font-size', '34px');
-  await expect(page.locator('.celular li').first()).toHaveCSS('font-size', '26px');
+  await expect(page.locator('.case-app-titulo')).toHaveCSS('font-size', '34px');
+  await expect(page.locator('.case-app li').first()).toHaveCSS('font-size', '26px');
 });
 
 // Só na tela mais estreita a palavra não cabe inteira, e aí ela quebra com hífen.

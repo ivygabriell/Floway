@@ -16,7 +16,7 @@
 }
 
 /* "Conceito", sempre à vista. */
-.etiqueta {
+.case-etiqueta {
   width: fit-content;
   padding: 3px var(--espaco-3);
   border: var(--traco-fino) solid currentColor;
@@ -44,7 +44,7 @@
 
 /* ---------- O case em destaque: névoa a 62%, raio de 24 px. No celular, o aparelho vem embaixo e o pé do cartão o
    corta depois do quarto passo, como na tela aprovada. */
-.destaque {
+.case-principal {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin-bottom: var(--espaco-2);
@@ -59,20 +59,20 @@
 }
 
 /* De 30 a 44 px, os tamanhos do case no tokens.css, em rem para crescer com a fonte do navegador. */
-.destaque h3 {
+.case-principal h3 {
   margin-block: 18px 10px;
   font-size: clamp(1.875rem, 3.4vw, 2.75rem);
   line-height: var(--pagina-entrelinha-case);
   letter-spacing: -0.03em;
 }
 
-.destaque .nota {
+.case-principal .nota {
   margin-top: 14px;
 }
 
 /* A moldura é uma borda, que continua à vista com cores forçadas. O preto puro é o da tela aprovada. Na impressão,
    o aparelho sai com as cores dele, como uma imagem. */
-.celular {
+.case-app {
   /* O que o pé do cartão esconde: o quinto passo, o espaço acima dele e o respiro embaixo. */
   --passo-cortado: calc(1.375rem + var(--espaco-2) + 1rem);
   justify-self: center;
@@ -86,12 +86,12 @@
   print-color-adjust: exact;
 }
 
-.celular-tela {
+.case-app-tela {
   position: relative;
   padding: 2.125rem 15px 1rem;
 }
 
-.celular-tela::before {
+.case-app-tela::before {
   content: "";
   position: absolute;
   top: 0.625rem;
@@ -103,16 +103,16 @@
   transform: translateX(-50%);
 }
 
-.celular-titulo,
-.etapa > :nth-child(2) {
+.case-app-titulo,
+.case-app-etapa > :nth-child(2) {
   font: 600 1.0625rem / 1.15 var(--fonte-titulos);
 }
 
-.celular-titulo {
+.case-app-titulo {
   line-height: 1.25;
 }
 
-.etapa {
+.case-app-etapa {
   display: grid;
   gap: var(--espaco-1);
   margin-block: 10px var(--espaco-3);
@@ -122,25 +122,25 @@
   color: var(--cor-papel);
 }
 
-.etapa > :nth-child(1) {
+.case-app-etapa > :nth-child(1) {
   font: 400 0.625rem / 1.4 var(--fonte-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
-.celular ol {
+.case-app ol {
   display: grid;
   gap: var(--espaco-2);
   list-style: none;
 }
 
-.celular li {
+.case-app li {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.celular li > :first-child {
+.case-app li > :first-child {
   display: grid;
   flex: none;
   place-items: center;
@@ -152,12 +152,12 @@
   font-weight: 600;
 }
 
-.celular .feito > :first-child {
+.case-app .feito > :first-child {
   background-color: var(--cor-azul);
   color: var(--cor-papel);
 }
 
-.celular .atual {
+.case-app .atual {
   font-weight: 600;
 }
 
@@ -169,7 +169,7 @@
   }
 
   /* O aparelho passa um pouco do cartão, em cima e embaixo. */
-  .destaque {
+  .case-principal {
     grid-column: 1 / -1;
     grid-template-columns: 1.15fr 1fr;
     min-height: 21.25rem;
@@ -183,12 +183,12 @@
     flex-direction: column;
   }
 
-  .destaque .nota {
+  .case-principal .nota {
     margin-top: auto;
     padding-top: var(--espaco-6);
   }
 
-  .celular {
+  .case-app {
     align-self: center;
     margin-block: -4rem -3.5rem;
   }
@@ -196,8 +196,8 @@
 
 /* Cores forçadas: sem os fundos, o contorno separa o cartão do resto e a etapa do resto do app. */
 @media (forced-colors: active) {
-  .destaque,
-  .etapa {
+  .case-principal,
+  .case-app-etapa {
     outline: var(--traco-fino) solid currentColor;
     outline-offset: -1px;
   }

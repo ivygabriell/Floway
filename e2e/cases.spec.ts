@@ -112,19 +112,19 @@ test('R-04: a tela do app é uma figura só, e o que está desenhado nela não �
 test('R-04: a tela do app é desenhada em HTML e CSS, sem arquivo de imagem', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.locator('#cases .celular')).toHaveCount(1);
+  await expect(page.locator('#cases .case-app')).toHaveCount(1);
   await expect(page.locator('#cases').locator('img, svg, canvas, picture')).toHaveCount(0);
 });
 
 test('R-04: a tela do app mostra a etapa atual e os cinco passos do tratamento', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.locator('#cases .etapa > *')).toHaveText([
+  await expect(page.locator('#cases .case-app-etapa > *')).toHaveText([
     'Etapa 3 de 5',
     'Ajuste do alinhador',
     'Quinta, 14:00',
   ]);
-  await expect(page.locator('#cases .celular li')).toHaveText([
+  await expect(page.locator('#cases .case-app li')).toHaveText([
     '1 Avaliação',
     '2 Molde',
     '3 Ajuste',
@@ -143,7 +143,7 @@ test('R-04: nenhum case é link, e nada neles recebe foco', async ({ page }) => 
 
 test('R-04: com o mouse em cima, o case em destaque não muda nem ganha a mãozinha', async ({ page }) => {
   await abrir(page);
-  const destaque = page.locator('#cases .destaque');
+  const destaque = page.locator('#cases .case-principal');
   await centralizar(destaque);
   await page.mouse.move(0, 0);
   const antes = await destaque.screenshot();
@@ -162,28 +162,28 @@ const TRES = '#cases .case:nth-child(3)';
 const TEXTOS: [string, string, number][] = [
   ['o rótulo', '#cases .rotulo', 4.5],
   ['o título', '#t-cases', 3],
-  ['a etiqueta do Sorriso em dia', `${UM} .etiqueta`, 4.5],
+  ['a etiqueta do Sorriso em dia', `${UM} .case-etiqueta`, 4.5],
   ['o nome Sorriso em dia', `${UM} h3`, 3],
   ['o texto do Sorriso em dia', `${UM} h3 + p`, 4.5],
   ['a frase do Sorriso em dia', `${UM} .nota`, 4.5],
-  ['a etiqueta do Espelho', `${DOIS} .etiqueta`, 4.5],
+  ['a etiqueta do Espelho', `${DOIS} .case-etiqueta`, 4.5],
   ['o nome Espelho', `${DOIS} h3`, 3],
   ['o texto do Espelho', `${DOIS} h3 + p`, 4.5],
   ['a frase do Espelho', `${DOIS} .nota`, 4.5],
-  ['a etiqueta do Véspera', `${TRES} .etiqueta`, 4.5],
+  ['a etiqueta do Véspera', `${TRES} .case-etiqueta`, 4.5],
   ['o nome Véspera', `${TRES} h3`, 3],
   ['o texto do Véspera', `${TRES} h3 + p`, 4.5],
   ['a frase do Véspera', `${TRES} .nota`, 4.5],
-  ['no app, o título', '#cases .celular-titulo', 4.5],
-  ['no app, "Etapa 3 de 5"', '#cases .etapa > :nth-child(1)', 4.5],
-  ['no app, "Ajuste do alinhador"', '#cases .etapa > :nth-child(2)', 4.5],
-  ['no app, "Quinta, 14:00"', '#cases .etapa > :nth-child(3)', 4.5],
-  ['no app, o número do passo feito', '#cases .celular li:nth-child(1) > :nth-child(1)', 4.5],
-  ['no app, o passo feito', '#cases .celular li:nth-child(1) > :nth-child(2)', 4.5],
-  ['no app, o número do passo atual', '#cases .celular li:nth-child(3) > :nth-child(1)', 4.5],
-  ['no app, o passo atual', '#cases .celular li:nth-child(3) > :nth-child(2)', 4.5],
-  ['no app, o número do passo que falta', '#cases .celular li:nth-child(4) > :nth-child(1)', 4.5],
-  ['no app, o passo que falta', '#cases .celular li:nth-child(4) > :nth-child(2)', 4.5],
+  ['no app, o título', '#cases .case-app-titulo', 4.5],
+  ['no app, "Etapa 3 de 5"', '#cases .case-app-etapa > :nth-child(1)', 4.5],
+  ['no app, "Ajuste do alinhador"', '#cases .case-app-etapa > :nth-child(2)', 4.5],
+  ['no app, "Quinta, 14:00"', '#cases .case-app-etapa > :nth-child(3)', 4.5],
+  ['no app, o número do passo feito', '#cases .case-app li:nth-child(1) > :nth-child(1)', 4.5],
+  ['no app, o passo feito', '#cases .case-app li:nth-child(1) > :nth-child(2)', 4.5],
+  ['no app, o número do passo atual', '#cases .case-app li:nth-child(3) > :nth-child(1)', 4.5],
+  ['no app, o passo atual', '#cases .case-app li:nth-child(3) > :nth-child(2)', 4.5],
+  ['no app, o número do passo que falta', '#cases .case-app li:nth-child(4) > :nth-child(1)', 4.5],
+  ['no app, o passo que falta', '#cases .case-app li:nth-child(4) > :nth-child(2)', 4.5],
 ];
 
 for (const [nome, seletor, minimo] of TEXTOS) {
@@ -206,7 +206,7 @@ test('R-04: no computador, o quinto passo do app aparece inteiro', async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await abrir(page);
 
-  await exigirLetrasNaTela(page, '#cases .celular li:nth-child(5) > :nth-child(2)');
+  await exigirLetrasNaTela(page, '#cases .case-app li:nth-child(5) > :nth-child(2)');
 });
 
 test.describe('sem mouse e com o JavaScript bloqueado', () => {
@@ -215,23 +215,23 @@ test.describe('sem mouse e com o JavaScript bloqueado', () => {
   test('R-04: os três cases aparecem, com a etiqueta e a frase', async ({ page }) => {
     await page.goto('/');
 
-    await exigirLetrasNaTela(page, `${UM} .etiqueta`);
+    await exigirLetrasNaTela(page, `${UM} .case-etiqueta`);
     await exigirLetrasNaTela(page, `${UM} .nota`);
-    await exigirLetrasNaTela(page, `${DOIS} .etiqueta`);
+    await exigirLetrasNaTela(page, `${DOIS} .case-etiqueta`);
     await exigirLetrasNaTela(page, `${DOIS} .nota`);
-    await exigirLetrasNaTela(page, `${TRES} .etiqueta`);
+    await exigirLetrasNaTela(page, `${TRES} .case-etiqueta`);
     await exigirLetrasNaTela(page, `${TRES} .nota`);
   });
 });
 
 test('R-04: sem a figura do app, o cartão continua inteiro, com todos os textos', async ({ page }) => {
   await abrir(page);
-  await page.locator('#cases .celular').evaluate((el) => el.remove());
-  const destaque = page.locator('#cases .destaque');
+  await page.locator('#cases .case-app').evaluate((el) => el.remove());
+  const destaque = page.locator('#cases .case-principal');
   await centralizar(destaque);
 
   await exigirInteiroNaTela(destaque);
-  await exigirLetrasNaTela(page, `${UM} .etiqueta`);
+  await exigirLetrasNaTela(page, `${UM} .case-etiqueta`);
   await exigirLetrasNaTela(page, `${UM} h3`);
   await exigirLetrasNaTela(page, `${UM} h3 + p`);
   await exigirLetrasNaTela(page, `${UM} .nota`);
@@ -245,7 +245,7 @@ test('R-04: no computador, a seção tem as medidas da tela aprovada', async ({ 
 
   expect(await distanciaDaTela(page, '#cases', [0, 0, 1440, 726])).toBeLessThanOrEqual(3);
   expect(await distanciaDaTela(page, UM, [200, 168, 1040, 340])).toBeLessThanOrEqual(2);
-  expect(await distanciaDaTela(page, '#cases .celular', [876, 156, 210, 355])).toBeLessThanOrEqual(2);
+  expect(await distanciaDaTela(page, '#cases .case-app', [876, 156, 210, 355])).toBeLessThanOrEqual(2);
   expect(await distanciaDaTela(page, DOIS, [200, 540, 508, 122])).toBeLessThanOrEqual(2);
   expect(await distanciaDaTela(page, TRES, [732, 540, 508, 122])).toBeLessThanOrEqual(2);
 });
@@ -258,13 +258,13 @@ test('R-04: no celular, a seção tem as medidas da tela aprovada, com o aparelh
 
   expect(await distanciaDaTela(page, '#cases', [0, 0, 390, 1110])).toBeLessThanOrEqual(3);
   expect(await distanciaDaTela(page, UM, [20, 167, 350, 574])).toBeLessThanOrEqual(3);
-  expect(await distanciaDaTela(page, '#cases .celular', [90, 431, 210, 355])).toBeLessThanOrEqual(2);
+  expect(await distanciaDaTela(page, '#cases .case-app', [90, 431, 210, 355])).toBeLessThanOrEqual(2);
   expect(await distanciaDaTela(page, DOIS, [20, 773, 350, 122])).toBeLessThanOrEqual(2);
   expect(await distanciaDaTela(page, TRES, [20, 920, 350, 146])).toBeLessThanOrEqual(3);
   // O quinto passo existe, e o pé do cartão o esconde, como na captura.
-  await centralizar(page.locator('#cases .celular li:nth-child(4)'));
-  await expect(page.locator('#cases .celular li:nth-child(4)')).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('#cases .celular li:nth-child(5)')).not.toBeInViewport();
+  await centralizar(page.locator('#cases .case-app li:nth-child(4)'));
+  await expect(page.locator('#cases .case-app li:nth-child(4)')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#cases .case-app li:nth-child(5)')).not.toBeInViewport();
 });
 
 /** Os textos com letras para fora do próprio case ou da tela do app. Mede as letras: a caixa cabe mesmo quando a palavra vaza. */
@@ -272,7 +272,7 @@ async function letrasFora(page: Page, largura: number, altura: number) {
   await page.setViewportSize({ width: largura, height: altura });
   await abrir(page);
   await expect(page.locator('#cases .case')).toHaveCount(3);
-  return page.locator('#cases :is(.case, .celular, .etapa)').evaluateAll((caixas) =>
+  return page.locator('#cases :is(.case, .case-app, .case-app-etapa)').evaluateAll((caixas) =>
     caixas.flatMap((el) => {
       const caixa = el.getBoundingClientRect();
       return [...el.querySelectorAll('h3, p, span')]
@@ -343,10 +343,10 @@ test('R-13: com cores forçadas, o cartão, o aparelho, a etapa e a etiqueta tê
   await page.emulateMedia({ forcedColors: 'active' });
   await abrir(page);
 
-  expect(await contornoEsquerdo(page, '#cases .destaque')).toBeGreaterThanOrEqual(3);
-  expect(await contornoEsquerdo(page, '#cases .celular')).toBeGreaterThanOrEqual(3);
-  expect(await contornoEsquerdo(page, '#cases .etapa')).toBeGreaterThanOrEqual(3);
-  expect(await contornoEsquerdo(page, `${DOIS} .etiqueta`)).toBeGreaterThanOrEqual(3);
+  expect(await contornoEsquerdo(page, '#cases .case-principal')).toBeGreaterThanOrEqual(3);
+  expect(await contornoEsquerdo(page, '#cases .case-app')).toBeGreaterThanOrEqual(3);
+  expect(await contornoEsquerdo(page, '#cases .case-app-etapa')).toBeGreaterThanOrEqual(3);
+  expect(await contornoEsquerdo(page, `${DOIS} .case-etiqueta`)).toBeGreaterThanOrEqual(3);
 });
 
 test('R-13: na impressão, nenhum case é partido entre duas páginas, e o app sai com as cores dele', async ({
@@ -358,6 +358,6 @@ test('R-13: na impressão, nenhum case é partido entre duas páginas, e o app s
   await expect(page.locator(UM)).toHaveCSS('break-inside', 'avoid');
   await expect(page.locator(DOIS)).toHaveCSS('break-inside', 'avoid');
   await expect(page.locator(TRES)).toHaveCSS('break-inside', 'avoid');
-  await expect(page.locator('#cases .etapa')).toHaveCSS('print-color-adjust', 'exact');
+  await expect(page.locator('#cases .case-app-etapa')).toHaveCSS('print-color-adjust', 'exact');
   await exigirLetrasNaTela(page, `${UM} .nota`);
 });
