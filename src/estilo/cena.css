@@ -36,10 +36,11 @@
 
 .servicos[data-cena] .painel {
   position: absolute;
+  right: 0;
   bottom: max(16px, 4svh);
-  left: 50%;
+  left: 0;
   width: min(21.25rem, 100vw - 48px);
-  margin-left: calc(min(21.25rem, 100vw - 48px) / -2);
+  margin-inline: auto;
   padding: 18px;
 }
 
@@ -63,7 +64,7 @@
     bottom: auto;
     left: auto;
     width: 23.125rem;
-    margin-left: 0;
+    margin-inline: 0;
     padding: 22px;
   }
 }
