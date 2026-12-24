@@ -401,7 +401,12 @@ test.describe('quem chega à conversa por um link', () => {
   const esperarParar = (page: Page) =>
     page.evaluate(async () => {
       const agora = () =>
-        [scrollY, document.querySelector<HTMLElement>('#conversa .chat')?.style.cssText].join();
+        [
+          scrollY,
+          ...[...document.querySelectorAll<HTMLElement>('[data-chega], [data-chega] *')].map(
+            (el) => el.style.cssText,
+          ),
+        ].join();
       for (let iguais = 0, antes = agora(); iguais < 15; ) {
         await new Promise((pronto) => requestAnimationFrame(pronto));
         iguais = agora() === antes ? iguais + 1 : 0;
@@ -511,6 +516,65 @@ test.describe('quem chega à conversa por um link', () => {
       await chegar(page);
 
       await responderComOCartaoReto(page);
+    });
+
+  /** Dos títulos com chegada e do cartão da conversa, o que já aparece e ainda não está inteiro e reto. */
+  const pelaMetade = (page: Page) =>
+    page.locator('h2[data-chega] .palavra, #conversa .chat').evaluateAll((els) =>
+      els.flatMap((el) => {
+        const { opacity, transform } = getComputedStyle(el);
+        const inteiro = opacity === '1' && transform === 'none';
+        return opacity === '0' || inteiro
+          ? []
+          : [`${el.textContent?.trim().slice(0, 20)}: ${opacity} ${transform}`];
+      }),
+    );
+
+  // Numa janela alta, "Ver os cases" para com a conversa já à vista: a parada de um link vale para a página inteira.
+  for (const tela of [
+    { width: 1080, height: 1920 },
+    { width: 1440, height: 2000 },
+    { width: 3840, height: 2160 },
+  ])
+    test(`R-10: em ${tela.width} x ${tela.height}, "Ver os cases" não deixa a conversa pela metade`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(tela);
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await alongarAPagina(page);
+
+      await page.locator('.abertura').getByRole('link', { name: 'Ver os cases' }).click();
+      await expect(page).toHaveURL('/#cases');
+      await esperarParar(page);
+
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      expect(await pelaMetade(page)).toEqual([]);
+    });
+
+  for (const [nome, ativar] of [
+    ['o logo', (page: Page) => page.locator('.cabecalho-logo').click()],
+    ['"Pular para o conteúdo"', (page: Page) => page.locator('.pular').press('Enter')],
+  ] as const)
+    test(`R-10: ${nome} leva ao topo, com tudo como ao abrir`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 2000 });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await alongarAPagina(page);
+      await rolarAte(page, 0);
+      const desenho = () =>
+        page
+          .locator('[data-chega], [data-chega] *')
+          .evaluateAll((els) => els.map((el) => (el as HTMLElement).style.cssText));
+      const aoAbrir = await desenho();
+      await rolarAte(page, 1_000_000);
+
+      await ativar(page);
+      await expect.poll(() => page.evaluate(() => scrollY), { timeout: 10_000 }).toBe(0);
+      await esperarParar(page);
+
+      expect(await desenho()).toEqual(aoAbrir);
+      expect(await pelaMetade(page)).toEqual([]);
     });
 
   test('R-10: depois do link, subir desfaz a chegada do cartão, e descer a refaz', async ({ page }) => {
