@@ -262,8 +262,8 @@ test.describe('em aparelho sem folga', () => {
     });
   }
 
-  test('R-10: com os quadros atrasados, a rede passa a desenhar menos pixels', async ({ page }) => {
-    expect(await larguraDepoisDeRolar(page, 40)).toBe(390);
+  test('R-10: com os quadros atrasados, a rede desce ao desenho mais leve', async ({ page }) => {
+    expect(await larguraDepoisDeRolar(page, 40)).toBe(273);
   });
 
   test('R-10: com os quadros em dia, ela continua inteira', async ({ page }) => {

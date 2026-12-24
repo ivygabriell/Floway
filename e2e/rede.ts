@@ -185,9 +185,9 @@ export async function textosSemContraste(page: Page) {
         if (width < 1 || x < 0 || x + width > innerWidth || y + height > innerHeight) continue;
         if (!noCabecalho && y < alto) continue;
         const minimo = Number.parseFloat(estilo.fontSize) >= 24 ? 3 : 4.5;
-        // O alto da linha não tem letra, e num botão redondo o canto dela cai fora do botão.
+        // A linha tem folga em cima e embaixo das letras, e num botão redondo os cantos dela caem fora do botão.
         const folga = height * 0.15;
-        const caixa = { x, y: y + folga, width, height: height - folga };
+        const caixa = { x, y: y + folga, width, height: height - 2 * folga };
         achados.push({ texto: no.data.trim().slice(0, 40), cor, minimo, caixa });
       }
     }
