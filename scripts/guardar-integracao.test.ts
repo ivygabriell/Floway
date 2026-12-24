@@ -44,15 +44,21 @@ function ambienteSemGit(extra: Record<string, string> = {}) {
 
 /** Roda o guarda com uma ferramenta e a entrada dela; devolve o código de saída e o motivo. */
 function guardar(tool_name: string, tool_input: Record<string, unknown>) {
+  return rodar(GUARDA, JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, tool_input }));
+}
+
+/** Roda um hook com o texto da entrada como ele chega, inteiro ou não. */
+function rodar(hook: string, input: string) {
   const dir = mkdtempSync(join(tmpdir(), 'guarda-'));
   dirs.push(dir);
-  const r = spawnSync(process.execPath, [GUARDA], {
-    input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: dir, tool_name, tool_input }),
+  const r = spawnSync(process.execPath, [hook], {
+    cwd: dir,
+    input,
     encoding: 'utf8',
     env: ambienteSemGit({ CLAUDE_PROJECT_DIR: dir }),
     timeout: 30_000,
   });
-  return { codigo: r.status, motivo: r.stderr };
+  return { codigo: r.status, motivo: r.stderr, saida: r.stdout };
 }
 
 const bash = (command: string) => guardar('Bash', { command });
@@ -525,6 +531,37 @@ describe('issue #32: cada sinal proibido, sozinho, recusa a leitura que cita o h
 });
 
 // No macOS, estes nomes abrem o mesmo arquivo: a ligadura \uFB06 é "st", o \u00DF e o \u1E9E são "ss" e o \u212A é "k".
+describe('issue #32: uma entrada que não dá para ler', () => {
+  const inteira = JSON.stringify({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: { command: 'gh pr merge 901 --squash' },
+  });
+  const ILEGIVEIS = [
+    ['cortada', inteira.slice(0, -3)],
+    ['vazia', ''],
+    ['que não é JSON', 'gh pr merge 901 --squash'],
+    ['nula', 'null'],
+    ['que é uma lista', `[${inteira}]`],
+    ['sem o nome da ferramenta', '{"tool_input":{"command":"gh pr merge 901 --squash"}}'],
+  ];
+
+  test.each(ILEGIVEIS)('%s é recusada pelo guarda, com a causa', (_nome, entrada) => {
+    const r = rodar(GUARDA, entrada);
+    expect(r.motivo).toMatch(/não consegui ler o que o Claude Code mandou/);
+    expect(r.codigo).toBe(2);
+  });
+
+  // Os outros dois hooks só registram: sem entrada, não há o que registrar, e eles não atrapalham a sessão.
+  test.each([
+    ['de aprovação', HOOK],
+    ['de skills', 'processo/hooks/registrar-skill.mjs'],
+  ])('o hook %s continua saindo quieto com a entrada cortada, vazia ou que não é JSON', (_nome, hook) => {
+    for (const [, entrada] of ILEGIVEIS.slice(0, 3))
+      expect(rodar(join(RAIZ, hook), entrada ?? '')).toEqual({ codigo: 0, motivo: '', saida: '' });
+  });
+});
+
 describe('issue #32: os nomes que o macOS trata como o mesmo arquivo', () => {
   test('node no hook que registra, escrito com a ligadura st, é bloqueado', () => {
     expect(bash(`node processo/hooks/${junto('regi\uFB06rar-aprovacao', '.mjs')}`).codigo).toBe(2);

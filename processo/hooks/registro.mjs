@@ -79,6 +79,17 @@ export function avaliarPr(raiz, numero, { politicaEm = raiz, limite } = {}) {
   try { return JSON.parse(r.stdout); } catch { return { falha: r.stdout.trim() }; }
 }
 
+// Para o guarda (issue #32): devolve null quando a entrada vem cortada, vazia ou sem o nome da ferramenta, e ele recusa.
+// Os hooks que só registram usam a lerEntrada, abaixo: sem entrada, não há o que registrar, e eles saem quietos.
+export function lerFerramenta() {
+  try {
+    const lida = JSON.parse(readFileSync(0, 'utf8'));
+    return typeof lida?.tool_name === 'string' && lida.tool_name ? lida : null;
+  } catch {
+    return null;
+  }
+}
+
 export function lerEntrada() {
   try { return JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { return {}; }
 }

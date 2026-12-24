@@ -14,10 +14,11 @@ function bloquear(motivo) {
 // sairia com 1, e a ação seguiria. Na dúvida, o guarda bloqueia.
 process.on('uncaughtException', (e) => bloquear(`o guarda falhou (${e?.message || e}) e, na dúvida, bloqueia. Avise a Lead.`));
 // O registro.mjs carrega depois do tratador: um import estático falharia antes dele, e o guarda sairia com 1.
-const { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPrPelaMain, conferirSkills, dobrar, lerEntrada, lerRegistro, prazo } = await import('./registro.mjs');
+const { NOME_REGISTRO, NOME_SKILLS, REGISTRO_ILEGIVEL, avaliarPrPelaMain, conferirSkills, dobrar, lerFerramenta, lerRegistro, prazo } = await import('./registro.mjs');
 
-const entrada = lerEntrada();
-const ferramenta = String(entrada.tool_name || '');
+const entrada = lerFerramenta();
+if (!entrada) bloquear('não consegui ler o que o Claude Code mandou para este guarda, e na dúvida ele recusa. Tente de novo; se continuar, avise a Lead.');
+const ferramenta = entrada.tool_name;
 const dados = entrada.tool_input || {};
 const raiz = process.env.CLAUDE_PROJECT_DIR || entrada.cwd || process.cwd();
 // O nome dos registros é comparado dobrado (issue #32), porque no macOS outra caixa ou uma ligadura grava no mesmo arquivo.
