@@ -287,7 +287,9 @@ test.describe('onde a página para sozinha, o que está à vista está inteiro',
     }) => {
       await page.setViewportSize(tela);
       await page.goto('/');
-      await page.locator('.abertura-acoes a').last().focus();
+      // A última pergunta vem logo antes da conversa: numa tela alta, o botão já está à vista, e o Tab não rola.
+      await page.locator('#perguntas summary').last().focus();
+      await rolarAte(page, await page.evaluate(() => scrollY));
 
       for (const controle of ['Confirmar consultas', 'Responder mensagens', 'Organizar a agenda']) {
         await page.keyboard.press('Tab');
@@ -295,6 +297,50 @@ test.describe('onde a página para sozinha, o que está à vista está inteiro',
         await expect.poll(() => foraDoLugar(page, '#conversa .chat')).toEqual([]);
       }
     });
+
+  test('R-13: com o botão já à vista, o Tab não rola a página, e o cartão assenta na hora', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const cartao = page.locator('#conversa .chat');
+    await rolarComTopoEm(page, cartao, 0.72);
+    expect(await foraDoLugar(page, '#conversa .chat')).not.toEqual([]);
+    const antes = await page.evaluate(() => scrollY);
+    await page
+      .locator('#perguntas summary')
+      .last()
+      .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+
+    await page.keyboard.press('Tab');
+
+    await expect(page.getByRole('button', { name: 'Confirmar consultas', exact: true })).toBeFocused();
+    await expect.poll(() => foraDoLugar(page, '#conversa .chat')).toEqual([]);
+    expect(await page.evaluate(() => scrollY)).toBe(antes);
+  });
+
+  test('R-10: abrir perguntas empurra o título da conversa, e o que assentou não volta atrás', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const titulo = page.locator('#t-conversa');
+    await rolarComTopoEm(page, titulo, 0.49);
+    expect(await foraDoLugar(page, '#t-conversa')).toEqual([]);
+    const antes = await page.evaluate(() => scrollY);
+    const alto = () => titulo.evaluate((el) => el.getBoundingClientRect().top);
+    const altoAntes = await alto();
+
+    // As duas de baixo, que estão fechadas. O clique vem do código, para a página não rolar até elas.
+    await page.locator('#perguntas details:not([open]) summary').evaluateAll((perguntas: HTMLElement[]) => {
+      for (const pergunta of perguntas) pergunta.click();
+    });
+    await rolarAte(page, antes);
+
+    expect(await alto()).toBeGreaterThan(altoAntes + 50);
+    expect(await foraDoLugar(page, '#t-conversa')).toEqual([]);
+  });
 
   test('R-10: no fim da página, a conversa que cresce não volta a inclinar', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -443,8 +489,8 @@ test('R-10: o movimento só anima transform e opacity, e não escreve nada na ra
   // O display não se anima: é inline-block durante a chegada, porque uma caixa em linha não aceita transform.
   expect(new Set(escritas)).toEqual(new Set(['display', 'opacity', 'transform', 'transform-origin']));
   expect(
-    await page.locator('html, body, main, section').evaluateAll((els) => els.map((el) => el.style.length)),
-  ).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    await page.locator('html, body, main, section').evaluateAll((els) => els.filter((el) => el.style.length)),
+  ).toEqual([]);
 });
 
 test('R-13: separar as palavras não muda o que o leitor de tela ouve no título', async ({ page }) => {

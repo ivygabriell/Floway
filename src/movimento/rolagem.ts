@@ -127,6 +127,7 @@ function ligar() {
   addEventListener('scroll', pedirQuadro, { passive: true });
   addEventListener('resize', medirDeNovo);
   visualViewport?.addEventListener('resize', pedirQuadro);
+  addEventListener('focusin', medirDeNovo);
   // A impressão não espera o próximo quadro: solta na hora. O beforeprint cobre quem não avisa pela consulta.
   consulta.addEventListener('change', () => {
     if (consulta.matches) soltarTudo();
@@ -174,19 +175,17 @@ function chegada(itens: Item[], de: number, ate: number): Parte {
   let trechos: Trecho[] = [];
   let feitos: number[] = [];
   let empilhados = false;
-  let larguraMedida = 0;
-  /** O fim da página que vale para a chegada: o mais perto já visto nesta largura. */
-  let fimDaPagina = 0;
   let solta = true;
   return {
-    medir({ altura, largura, ultima }) {
-      // A conversa cresce a cada resposta e empurra o fim da página: o que assentou perto dele não volta atrás.
-      fimDaPagina = largura === larguraMedida ? Math.min(fimDaPagina, ultima) : ultima;
-      larguraMedida = largura;
+    medir({ y, altura, ultima }) {
       empilhados = itens.every(({ el }) => el.offsetLeft === itens[0].el.offsetLeft);
-      trechos = itens.map(({ medido }) =>
-        trecho(topoNaPagina(medido), de, ate, altura, [0, destinoDoLink(medido), fimDaPagina]),
-      );
+      trechos = itens.map(({ medido }, i) => {
+        const paradas = [0, destinoDoLink(medido), ultima];
+        // Uma resposta aumenta a conversa, uma pergunta se abre, o Tab entra no cartão: a página muda sem que a
+        // pessoa role. O que já assentou, ou tem o foco do teclado, fica inteiro onde está.
+        if (feitos[i] === 1 || medido.querySelector(':focus-visible')) paradas.push(y);
+        return trecho(topoNaPagina(medido), de, ate, altura, paradas);
+      });
       feitos = [];
     },
     desenhar({ y }) {
