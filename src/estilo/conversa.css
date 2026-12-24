@@ -101,7 +101,8 @@
   .chat:not([data-ligada]) {
     display: grid;
     align-content: center;
-    min-height: calc(var(--conversa-altura) + var(--conversa-ajuda));
+    /* Dos dois números, 130 px (8.125rem) são espaço, que não cresce com a fonte do navegador. */
+    min-height: calc(var(--conversa-altura) + var(--conversa-ajuda) - 8.125rem + 130px);
   }
 }
 
@@ -456,6 +457,10 @@
    largura toda, para uma palavra não quebrar no meio, e o calendário avança sobre o espaço interno do cartão, para
    os números de dois algarismos não encostarem um no outro. */
 @media (max-width: 12em) {
+  .chat {
+    --conversa-altura: 35.25rem;
+  }
+
   .dadas .balao {
     max-width: 100%;
   }

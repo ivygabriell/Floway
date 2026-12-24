@@ -97,13 +97,21 @@ h4 {
 }
 
 h1 {
-  font-size: clamp(var(--pagina-tamanho-abertura-celular), 6vw * var(--escala-da-fonte), var(--pagina-tamanho-abertura-desktop));
+  font-size: clamp(
+    var(--pagina-tamanho-abertura-celular),
+    calc(6vw * var(--escala-da-fonte)),
+    var(--pagina-tamanho-abertura-desktop)
+  );
   line-height: var(--pagina-entrelinha-abertura);
   letter-spacing: -0.04em;
 }
 
 h2 {
-  font-size: clamp(var(--pagina-tamanho-secao-celular), 3.5vw * var(--escala-da-fonte), var(--pagina-tamanho-secao-desktop));
+  font-size: clamp(
+    var(--pagina-tamanho-secao-celular),
+    calc(3.5vw * var(--escala-da-fonte)),
+    var(--pagina-tamanho-secao-desktop)
+  );
   line-height: var(--pagina-entrelinha-secao);
   letter-spacing: -0.03em;
 }
@@ -205,7 +213,7 @@ h4 {
 /* "Mudar resposta" e "Copiar mensagem": sempre sublinhado, 14 px, no peso do texto em volta, com 28 px de
    alvo (acima dos 24 px do critério 2.5.8). */
 .botao.texto {
-  min-height: 1.75rem;
+  min-height: max(24px, 1.75rem);
   padding: 0 6px;
   background-color: transparent;
   color: var(--acento);

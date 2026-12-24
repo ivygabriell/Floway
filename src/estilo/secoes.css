@@ -167,7 +167,8 @@
 }
 
 /* ---------- Abertura (R-01): o degradê do céu ao papel e de volta, com o texto no alto. A altura já é a
-   final, para o anel da issue #13 chegar sem mover o texto: a tela, entre 600 e 820 px. */
+   final, para o anel da issue #13 chegar sem mover o texto: a tela, entre 600 e 820 px. Com a
+   fonte do navegador maior, ela cresce com o texto. */
 .abertura {
   --alt: clamp(600px, 100svh, 820px);
   position: relative;
@@ -201,7 +202,7 @@
 .abertura h1 {
   font-size: clamp(
     var(--pagina-tamanho-abertura-celular),
-    min(6vw, 10.4svh) * var(--escala-da-fonte),
+    calc(min(6vw, 10.4svh) * var(--escala-da-fonte)),
     var(--pagina-tamanho-abertura-desktop)
   );
 }
