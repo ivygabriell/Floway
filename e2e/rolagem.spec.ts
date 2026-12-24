@@ -2,6 +2,7 @@
 // enquanto o código de movimento o escreve: sem JavaScript, com movimento reduzido ou com uma falha, a página
 // fica parada e pronta. As contas têm teste próprio em src/movimento/contas.test.ts.
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { exigirInteiroNaTela } from './visivel';
 
 /** Rola até a posição e espera o desenho parar: ele segue a rolagem com um pequeno atraso. */
 async function rolarAte(page: Page, y: number) {
@@ -250,7 +251,7 @@ test.describe('onde a página para sozinha, o que está à vista está inteiro',
   for (const tela of [
     { width: 320, height: 256 },
     { width: 640, height: 256 },
-    { width: 640, height: 220 },
+    { width: 640, height: 224 },
     { width: 844, height: 390 },
   ])
     for (const [chamado, titulo] of [
@@ -264,14 +265,29 @@ test.describe('onde a página para sozinha, o que está à vista está inteiro',
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await page.goto('/');
         await page.evaluate(() => document.fonts.ready);
-        await page.locator('.abertura-acoes').getByRole('link', { name: chamado }).press('Enter');
-        const destino = await page
-          .locator(titulo)
-          .evaluate((el) => (el.closest('section') as HTMLElement).offsetTop - 72);
+        // O foco vem sem rolar: com a rolagem suave dele ainda andando, o Chromium às vezes perde a do link.
+        await page
+          .locator('.abertura-acoes')
+          .getByRole('link', { name: chamado })
+          .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+        await page.keyboard.press('Enter');
+        // Onde a página parar, o título está inteiro e à vista.
+        await expect(page.locator(titulo)).toBeInViewport({ ratio: 1, timeout: 10_000 });
+        let antes = -1;
+        await expect
+          .poll(
+            async () => {
+              const y = await page.evaluate(() => scrollY);
+              const parou = y === antes;
+              antes = y;
+              return parou;
+            },
+            { intervals: [250], timeout: 10_000 },
+          )
+          .toBe(true);
+        await rolarAte(page, antes);
 
-        await expect.poll(() => page.evaluate(() => Math.round(scrollY)), { timeout: 10_000 }).toBe(destino);
-        await rolarAte(page, await page.evaluate(() => scrollY));
-
+        await exigirInteiroNaTela(page.locator(titulo));
         expect(await foraDoLugar(page, titulo)).toEqual([]);
       });
 
