@@ -155,15 +155,19 @@ function topoNaPagina(el: HTMLElement): number {
 }
 
 /**
- * Onde a página para quando um link leva à seção do elemento: o topo dela, abaixo do cabeçalho. Vale para tudo o que
- * já se vê ali, o título e os cartões. Numa seção a que nenhum link leva, a página não para sozinha, e cada
- * cartão chega na sua hora.
+ * Onde a página para quando a pessoa segue um link dela: o topo do destino, abaixo do cabeçalho e dentro do que a
+ * rolagem alcança. Cada parada vale para a página inteira: numa janela alta, o link dos cases para com a conversa
+ * já à vista. Onde nenhum link leva, como na rotina, cada cartão chega na sua hora.
  */
-function destinoDoLink(el: HTMLElement): number {
-  const secao = el.closest('section');
-  if (!secao || !document.querySelector(`a[href="#${secao.id}"]`)) return 0;
+function destinosDosLinks(ultima: number): number[] {
   const cabecalho = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-  return topoNaPagina(secao) - cabecalho;
+  const ids = new Set(
+    [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute('href')?.slice(1)),
+  );
+  return [...ids].flatMap((id) => {
+    const destino = document.getElementById(id ?? '');
+    return destino ? [Math.min(ultima, Math.max(0, topoNaPagina(destino) - cabecalho))] : [];
+  });
 }
 
 /** Um elemento que chega. O que decide a hora é o topo do `medido`: numa palavra, o do título inteiro. */
@@ -181,8 +185,9 @@ function chegada(itens: Item[], de: number, ate: number): Parte {
   return {
     medir({ y, altura, ultima }) {
       empilhados = itens.every(({ el }) => el.offsetLeft === itens[0].el.offsetLeft);
+      const fixas = [0, ...destinosDosLinks(ultima), ultima];
       trechos = itens.map(({ medido }, i) => {
-        const paradas = [0, destinoDoLink(medido), ultima];
+        const paradas = [...fixas];
         // Uma resposta aumenta a conversa, uma pergunta se abre, o Tab entra no cartão: a página muda sem que a
         // pessoa role. O que já assentou, ou tem o foco do teclado, fica inteiro onde está.
         if (feitos[i] === 1 || medido.querySelector(':focus-visible')) paradas.push(y);
