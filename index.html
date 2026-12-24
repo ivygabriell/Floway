@@ -54,8 +54,8 @@
       <section class="rotina" id="rotina" aria-labelledby="t-rotina">
         <div class="miolo">
           <p class="rotulo">A rotina da clínica</p>
-          <h2 id="t-rotina">A recepção faz muita coisa que ninguém vê.</h2>
-          <ul class="rotina-cartoes">
+          <h2 id="t-rotina" data-chega="palavras">A recepção faz muita coisa que ninguém vê.</h2>
+          <ul class="rotina-cartoes" data-chega="cartoes">
             <li class="vidro">
               <div class="cena" aria-hidden="true">
                 <div class="faixa"><span>14:00</span> <b>Confirmada</b></div>
@@ -206,7 +206,7 @@
 
       <section class="cases" id="cases" aria-labelledby="t-cases">
         <div class="miolo">
-          <h2 id="t-cases">Três ideias para ver de perto.</h2>
+          <h2 id="t-cases" data-chega="palavras">Três ideias para ver de perto.</h2>
         </div>
       </section>
 
@@ -261,11 +261,11 @@
       <section class="conversa" id="conversa" aria-labelledby="t-conversa">
         <div class="miolo">
           <p class="rotulo">A sua vez</p>
-          <h2 id="t-conversa" tabindex="-1">Conte o que a sua clínica precisa.</h2>
+          <h2 id="t-conversa" tabindex="-1" data-chega="palavras">Conte o que a sua clínica precisa.</h2>
           <p class="apoio">São quatro perguntas rápidas. No fim, o WhatsApp abre com a sua mensagem.</p>
           <!-- O link direto é o conteúdo inicial: vale sem JavaScript e se o código falhar. O vista.ts monta a
                conversa fora da página e só troca no fim. O número entra na construção (vite.config.ts). -->
-          <div class="vidro chat">
+          <div class="vidro chat" data-chega="inclina">
             <div class="direto">
               <p class="rotulo">Floway</p>
               <h3 tabindex="-1">Fale com a Floway pelo WhatsApp.</h3>

@@ -13,6 +13,7 @@
     "test": "vitest run --coverage",
     "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && biome ci --error-on-warnings && node scripts/piso.mjs",
     "test:build": "vite build && playwright test && size-limit && size-limit --ignore-missing --config .size-limit.pendentes.mjs && lhci autorun",
+    "fluidez": "vite build && node scripts/fluidez.mjs",
     "publicar": "node scripts/publicar.mjs"
   },
   "devDependencies": {
