@@ -47,9 +47,7 @@ test('R-06: se o código não chegar, o link direto continua no lugar da convers
 });
 
 // A frase sai depois de um tempo sem a conversa, e deixa o lugar dela: na carga normal, nada pisca nem se move.
-test('R-06: se o código não chegar, a frase de apoio sai sem mover o cartão', async ({
-  page,
-}) => {
+test('R-06: se o código não chegar, a frase de apoio sai sem mover o cartão', async ({ page }) => {
   await page.route('**/assets/*.js', (rota) => rota.abort());
   await page.goto('/');
   await expect(page.locator('#conversa .apoio')).toBeVisible();
