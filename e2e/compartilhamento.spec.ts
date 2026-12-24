@@ -129,6 +129,8 @@ test('R-14: o corte em quadrado do WhatsApp não tira nada da imagem do link', a
     return area;
   });
 
+  // Sem desenho, a área sai invertida e passaria pelas conferências de baixo: o título sozinho tem mais de 400 px.
+  expect(desenho.direita - desenho.esquerda).toBeGreaterThan(400);
   // O quadrado do meio vai de 285 a 915; a folga é de 32 px em cada borda dele.
   expect(desenho.esquerda).toBeGreaterThanOrEqual(285 + 32);
   expect(desenho.direita).toBeLessThanOrEqual(915 - 32);
@@ -136,19 +138,54 @@ test('R-14: o corte em quadrado do WhatsApp não tira nada da imagem do link', a
   expect(desenho.base).toBeLessThanOrEqual(630 - 32);
 });
 
-test('R-14: a aba mostra o ícone da Floway, servido pelo próprio site', async ({ page, request }) => {
+test('R-14: a aba e a busca do Google têm o ícone da Floway, servido pelo próprio site', async ({
+  page,
+  request,
+}) => {
   await page.goto('/');
 
   const icones = await page
     .locator('link[rel="icon"]')
     .evaluateAll((links) => links.map((l) => `${l.getAttribute('href')} ${l.getAttribute('sizes')}`));
   const respostas = await Promise.all(
-    ['/marca/favicon-16.svg', '/marca/icon.svg'].map((c) => request.get(c)),
+    ['/marca/favicon-16.svg', '/marca/icone-96.png', '/marca/icon.svg'].map((c) => request.get(c)),
   );
 
-  expect(icones).toEqual(['/marca/favicon-16.svg 16x16', '/marca/icon.svg any']);
+  // O Google não lista SVG entre os formatos que mostra na busca, e recomenda um quadrado com mais de 48 px:
+  // https://developers.google.com/search/docs/appearance/favicon-in-search
+  expect(icones).toEqual(['/marca/favicon-16.svg 16x16', '/marca/icone-96.png 96x96', '/marca/icon.svg any']);
   expect(respostas.map((r) => `${r.status()} ${r.headers()['content-type']}`)).toEqual([
     '200 image/svg+xml',
+    '200 image/png',
     '200 image/svg+xml',
   ]);
 });
+
+for (const [icone, lado] of [
+  ['favicon-16.svg', 16],
+  ['icone-96.png', 96],
+  ['icon.svg', 32],
+] as const)
+  test(`R-14: o ${icone} é um quadrado de ${lado} px com o F desenhado`, async ({ page }) => {
+    await page.goto('/');
+
+    const { largura, altura, colunasComDesenho } = await page.evaluate(async (endereco) => {
+      const imagem = new Image();
+      imagem.src = endereco;
+      await imagem.decode();
+      const { naturalWidth: largura, naturalHeight: altura } = imagem;
+      const contexto = new OffscreenCanvas(largura, altura).getContext('2d');
+      if (!contexto) throw new Error('sem canvas');
+      contexto.drawImage(imagem, 0, 0);
+      const { data } = contexto.getImageData(0, 0, largura, altura);
+      // O fundo é liso: todo ponto que difere bastante do primeiro é desenho.
+      const colunas = new Set<number>();
+      for (let i = 0; i < data.length; i += 4)
+        if ([0, 1, 2].some((c) => Math.abs(data[i + c] - data[c]) > 64)) colunas.add((i / 4) % largura);
+      return { largura, altura, colunasComDesenho: colunas.size };
+    }, `/marca/${icone}`);
+
+    expect([largura, altura]).toEqual([lado, lado]);
+    // O F ocupa três quartos da largura no ícone grande, e um pouco mais no de 16 px.
+    expect(colunasComDesenho).toBeGreaterThan(lado * 0.6);
+  });
