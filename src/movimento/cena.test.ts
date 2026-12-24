@@ -121,6 +121,11 @@ describe('R-10: quando a cena prende e quando solta', () => {
     const zoom = { scale: 1 };
     vi.stubGlobal('matchMedia', () => espaco);
     vi.stubGlobal('visualViewport', zoom);
+    let fontesChegaram = () => {};
+    const ready = new Promise<void>((pronto) => {
+      fontesChegaram = pronto;
+    });
+    vi.stubGlobal('document', { fonts: { ready } });
     const parte = cena(secao as unknown as HTMLElement, { offsetLeft: 0 } as HTMLElement);
     /** Um quadro com a rolagem dada. A seção é medida com a página no topo. */
     const quadro = (rolagem: number, agora = 0): Quadro => ({
@@ -133,7 +138,7 @@ describe('R-10: quando a cena prende e quando solta', () => {
     });
     parte.medir(quadro(0));
     const acesos = () => nomes.flatMap(({ style }, i) => (style.opacity === '1' ? [i] : []));
-    return { parte, quadro, dataset, nomes, paineis, espaco, zoom, acesos };
+    return { parte, quadro, dataset, nomes, paineis, espaco, zoom, acesos, fontesChegaram };
   }
 
   test('no primeiro quadro, prende já no serviço em que a rolagem está, sem animar', () => {
@@ -201,6 +206,21 @@ describe('R-10: quando a cena prende e quando solta', () => {
     parte.desenhar(quadro(2100, 16));
 
     parte.desenhar({ ...quadro(2100, 32), largura: 1400 });
+
+    expect(dataset).toEqual({ cena: '' });
+  });
+
+  test('medida com a fonte reserva e não cabendo, tenta de novo quando a fonte do site chega', async () => {
+    const { parte, quadro, dataset, nomes, fontesChegaram } = montar();
+    parte.desenhar(quadro(2100));
+    nomes[5].offsetWidth = 700;
+    parte.medir(quadro(0));
+    parte.desenhar(quadro(2100, 16));
+    expect(dataset).toEqual({});
+
+    fontesChegaram();
+    await Promise.resolve();
+    parte.desenhar(quadro(2100, 32));
 
     expect(dataset).toEqual({ cena: '' });
   });

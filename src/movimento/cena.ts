@@ -93,6 +93,11 @@ export function cena(secao: HTMLElement, palco: HTMLElement): Parte {
   /** O tamanho de tela em que a cena foi medida e não coube. */
   let naoCoube = '';
 
+  // Medida com a fonte reserva, a cena pode não caber e, com a do site, caber.
+  document.fonts.ready.then(() => {
+    naoCoube = '';
+  });
+
   const tamanho = ({ largura, altura }: Quadro) => `${largura}x${altura}`;
 
   /** As medidas não contam as transformações: valem para os seis, no meio da troca ou não. */
