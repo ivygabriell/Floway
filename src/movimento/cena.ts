@@ -46,14 +46,14 @@ export function nome(distancia: number): Jeito {
 }
 
 /**
- * O jeito de um painel: gira em torno de um eixo 190 px atrás dele, com uma leve inclinação que só existe
- * durante a troca. O escolhido assenta reto. Os outros ficam transparentes, e não escondidos: o leitor de tela
+ * O jeito de um painel: gira em torno de um eixo 190 px atrás dele, com uma inclinação de 9° que some no
+ * último quarto da troca: o escolhido assenta reto. Os outros ficam transparentes, e não escondidos: o leitor de tela
  * continua lendo os seis.
  */
 export function painel(distancia: number): Jeito & { zIndex: string } {
   const d = entre(-1, 1, distancia);
   const longe = Math.abs(d);
-  const giro = `rotateY(${curto(-9 * longe)}deg) translateZ(-190px) rotateX(${curto(-40 * d)}deg) translateZ(190px)`;
+  const giro = `rotateY(${curto(-9 * Math.min(1, longe * 4))}deg) translateZ(-190px) rotateX(${curto(-40 * d)}deg) translateZ(190px)`;
   return {
     opacity: String(curto(entre(0, 1, 1.5 - 2.6 * longe))),
     transform: longe === 0 ? 'none' : giro,

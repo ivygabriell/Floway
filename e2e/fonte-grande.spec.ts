@@ -3,7 +3,9 @@
 // mesma proporção do texto. A fonte padrão muda só o que é medido em rem, e só o protocolo do Chromium a troca.
 // Fonte: https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-setFontSizes
 import { expect, type Page, test } from '@playwright/test';
+import { pararNoServico } from './cena';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
+import { exigirInteiroNaTela } from './visivel';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -17,13 +19,17 @@ const TELAS = [
 
 /** Abre a página com a fonte padrão do navegador em 32 px, já com a primeira pergunta da conversa. */
 async function abrirComFonteDobrada(page: Page, tela: { width: number; height: number }) {
+  await abrirComFonte(page, 32, tela);
+}
+
+async function abrirComFonte(page: Page, fonte: number, tela: { width: number; height: number }) {
   await page.setViewportSize(tela);
   const sessao = await page.context().newCDPSession(page);
   await sessao.send('Page.enable');
-  await sessao.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await sessao.send('Page.setFontSizes', { fontSizes: { standard: fonte } });
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+  await expect(page.locator('html')).toHaveCSS('font-size', `${fonte}px`);
   await expect(cartao(page).getByRole('heading')).toHaveText('O que mais toma tempo da recepção hoje?');
 }
 
@@ -215,4 +221,37 @@ test('R-13: com a fonte do navegador em 32 px, em 1024 px, "Automações" fica i
     );
 
   expect(linhas).toBe(1);
+});
+
+// A cena presa dos serviços (issue #14) só existe com o movimento ligado.
+test.describe('com o movimento ligado', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  for (const tela of TELAS)
+    test(`R-13: com a fonte em 32 px, em ${tela.width} px, a cena não cabe, e os seis ficam em grade`, async ({
+      page,
+    }) => {
+      await abrirComFonteDobrada(page, tela);
+      await page.locator('.servicos').scrollIntoViewIfNeeded();
+
+      await expect(page.locator('.servicos')).not.toHaveAttribute('data-cena');
+      expect(await larguraAMais(page)).toBe(0);
+      expect(await textosForaDaCaixa(page, '.servicos h3, .servicos .linha')).toEqual([]);
+      expect(await caixasForaDaTela(page, '.servicos-lista > li, .painel')).toEqual([]);
+    });
+
+  test('R-13: com a fonte em 24 px, em 1440 px, a cena ainda cabe, com o serviço inteiro', async ({
+    page,
+  }) => {
+    await abrirComFonte(page, 24, { width: 1440, height: 900 });
+    await expect(page.locator('.servicos')).toHaveAttribute('data-cena', '');
+
+    await pararNoServico(page, 1);
+
+    await exigirInteiroNaTela(page.locator('.servicos h3').nth(1));
+    await exigirInteiroNaTela(page.locator('.painel').nth(1));
+    await expect(page.locator('.painel .linha').first()).toHaveCSS('font-size', '21px');
+    expect(await textosForaDaCaixa(page, '.servicos li:nth-child(2) .linha')).toEqual([]);
+    expect(await larguraAMais(page)).toBe(0);
+  });
 });

@@ -60,7 +60,7 @@ test('R-10: ligar o movimento reduzido no meio da cena traz a grade, e desligar 
   expect(await oQueAparece(page)).toEqual({ acesos: [3], paineis: [3], pelaMetade: 0 });
 });
 
-test('R-10: no papel, os seis aparecem, e a cena volta depois', async ({ page }) => {
+test('R-10: no papel, os seis aparecem, e depois a cena volta para o mesmo serviço', async ({ page }) => {
   await page.goto('/');
   await exigirCena(page);
   await pararNoServico(page, 2);
@@ -70,6 +70,7 @@ test('R-10: no papel, os seis aparecem, e a cena volta depois', async ({ page })
 
   await page.emulateMedia({ media: 'screen' });
   await exigirCena(page);
+  await expect.poll(() => oQueAparece(page)).toEqual({ acesos: [2], paineis: [2], pelaMetade: 0 });
 });
 
 test('R-10: o aviso de impressão traz a grade na hora, sem esperar um quadro', async ({ page }) => {
