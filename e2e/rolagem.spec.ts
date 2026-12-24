@@ -89,6 +89,21 @@ test('R-10: cada cartão da rotina chega com a rolagem e volta ao subir', async 
   await expect(ultimo).toHaveCSS('opacity', '0');
 });
 
+test('R-10: na rotina, a que nenhum link leva, o segundo cartão do celular chega na sua própria hora', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+
+  // Com a seção logo abaixo do cabeçalho, onde um link pararia.
+  await rolarComTopoEm(page, page.locator('#rotina'), 72 / 844);
+
+  const cartoes = page.locator('#rotina li');
+  await expect(cartoes.first()).toHaveCSS('transform', 'none');
+  expect(await cartoes.nth(1).evaluate((el) => el.style.transform)).toContain('rotateX(-');
+});
+
 test('R-10: no computador, os cartões das pontas assentam em 3 graus, e o do meio, reto', async ({
   page,
 }) => {

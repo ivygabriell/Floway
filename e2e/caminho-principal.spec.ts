@@ -64,6 +64,9 @@ const PERGUNTAS = [
   },
 ];
 
+/** Quem chega por um link vê o cartão reto, e ele continua reto (R-10, issue #52). O rolagem.spec.ts o detalha. */
+const exigirCartaoReto = (page: Page) => expect(conversa(page)).toHaveCSS('transform', 'none');
+
 /** O que a conferência mostra e o endereço que o link leva, com a primeira resposta trocada ou não. */
 function esperado(primeira = PERGUNTAS[0].resposta) {
   const respostas = [primeira, ...PERGUNTAS.slice(1).map((p) => p.resposta)];
@@ -77,6 +80,7 @@ async function conferir(page: Page, { respostas, endereco }: ReturnType<typeof e
   await expect(conversa(page).locator('dt')).toHaveText(PERGUNTAS.map((p) => p.rotulo));
   await expect(conversa(page).locator('dd:not(:has(button))')).toHaveText(respostas);
   await expect(link(page)).toHaveAttribute('href', endereco);
+  await exigirCartaoReto(page);
   await exigirInteiroNaTela(titulo(page));
   await exigirInteiroNaTela(link(page));
 }
@@ -109,6 +113,7 @@ test('R-01, R-06 e R-08: da abertura ao WhatsApp, e de volta à página', async 
     const destino = page.getByRole('heading', { level: 2, name: 'Conte o que a sua clínica precisa.' });
     await expect(destino).toBeFocused();
     await expect(destino).toBeInViewport({ ratio: 1 });
+    await exigirCartaoReto(page);
   };
 
   await test.step('o chamado da abertura leva à conversa', async () => {
@@ -127,6 +132,7 @@ test('R-01, R-06 e R-08: da abertura ao WhatsApp, e de volta à página', async 
   for (const { pergunta, resposta, responder } of PERGUNTAS)
     await test.step(pergunta, async () => {
       await expect(titulo(page)).toHaveText(pergunta);
+      await exigirCartaoReto(page);
       await exigirInteiroNaTela(titulo(page));
       await responder(page, resposta);
     });
