@@ -198,11 +198,16 @@ test('R-13: voltar à aba não recomeça o giro de entrada', async ({ page }) =>
   await contarQuadros(page);
   await page.goto('/');
   await esperarParar(page);
-  const sessao = await page.context().newCDPSession(page);
 
-  // O navegador congela a aba que fica para trás e a descongela na volta.
-  await sessao.send('Page.setWebLifecycleState', { state: 'frozen' });
-  await sessao.send('Page.setWebLifecycleState', { state: 'active' });
+  // O navegador sem janela não esconde a aba: o teste dá os avisos da saída e da volta no lugar dele.
+  await page.evaluate(() => {
+    for (const estado of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: estado });
+      Object.defineProperty(document, 'hidden', { configurable: true, value: estado === 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+      dispatchEvent(new Event(estado === 'hidden' ? 'blur' : 'focus'));
+    }
+  });
 
   expect(await quadrosEm(page, 500)).toBe(0);
   expect(await pose(page)).toBe(POSE_APROVADA);
