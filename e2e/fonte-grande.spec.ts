@@ -144,6 +144,15 @@ for (const tela of TELAS) {
       expect(await caixasForaDaTela(page, cartoes)).toEqual([]);
     });
 
+    test('R-13: no rodapé, nenhum texto sai da própria coluna, e nada passa da tela', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+      const textos = '.rodape-dados :is(p, a, li)';
+
+      await expect(page.locator(textos)).toHaveCount(6);
+      expect(await textosForaDaCaixa(page, '.rodape-dados > div')).toEqual([]);
+      expect(await caixasForaDaTela(page, `${textos}, .rodape-dados img, .rodape-fluxo > span`)).toEqual([]);
+    });
+
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {
       await abrirComFonteDobrada(page, tela);
       const titulo = '#servicos .site .grande';
@@ -200,6 +209,15 @@ test('R-13: com a fonte do navegador em 32 px, os textos das clínicas, dos pass
   await expect(page.locator('.numero').first()).toHaveCSS('font-size', '26px');
   await expect(page.locator('.perguntas summary').first()).toHaveCSS('font-size', '34px');
   await expect(page.locator('.perguntas details p').first()).toHaveCSS('font-size', '30px');
+});
+
+test('R-13: com a fonte do navegador em 32 px, os textos do rodapé dobram de tamanho', async ({ page }) => {
+  await abrirComFonteDobrada(page, { width: 320, height: 640 });
+
+  await expect(page.locator('.rodape-dados > div > p').first()).toHaveCSS('font-size', '30px');
+  await expect(page.locator('.rodape .rotulo').first()).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.rodape-dados a')).toHaveCSS('font-size', '30px');
+  await expect(page.locator('.rodape-dados li').first()).toHaveCSS('font-size', '30px');
 });
 
 // Só na tela mais estreita a palavra não cabe inteira, e aí ela quebra com hífen.
