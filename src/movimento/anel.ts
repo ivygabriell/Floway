@@ -1,11 +1,15 @@
-// O anel da abertura (R-01, R-10): dez cartões curvos que giram devagar em volta da rede de luz, e os dois
-// cartões soltos do computador. Ele monta as camadas a partir do <template id="anel"> e entra no acompanhar().
+// O anel da abertura (R-01, R-10): dez cartões curvos em volta da rede de luz, e os dois cartões soltos do
+// computador. Ele monta as camadas a partir do <template id="anel"> e entra no acompanhar().
+//
+// Ao abrir, o anel dá um giro curto e desacelera até parar. Depois, só anda com a rolagem: o que se move sozinho
+// por mais de 5 segundos ao lado de texto precisaria de um botão de pausa (WCAG 2.2.2), que a tela aprovada não tem.
 //
 // Cada cartão é cortado em tiras retas, e cada tira mostra o seu pedaço do cartão. O anel existe duas vezes: na
 // camada da frente aparecem as tiras viradas para quem olha, e na de trás, o avesso das que estão do outro lado.
 // A rede passa entre as duas. A cada quadro só mudam o transform e a opacity de poucos elementos, nunca os das
-// tiras. Fora da tela, as camadas saem com hidden, e nenhum quadro é pedido.
+// tiras. Fora da tela, as camadas saem com hidden. Parado ou fora da tela, nenhum quadro é pedido.
 import {
+  andamentoDaEntrada,
   type CartaoCurvo,
   encaixe,
   type Fatia,
@@ -17,9 +21,6 @@ import {
   poseDoSolto,
 } from './contas-do-anel';
 import { acompanhar, type Quadro } from './rolagem';
-
-/** Um quadro atrasado, ou a volta de uma pausa, não faz o anel saltar. */
-const MAIOR_QUADRO = 50;
 
 /** Os serviços são mais largos e baixos; as telas de exemplo, mais estreitas e altas. */
 function medidasDo(cartao: HTMLElement): CartaoCurvo {
@@ -95,8 +96,10 @@ export function ligarAnel() {
 
   let altura = 1;
   let lugar: ReturnType<typeof encaixe> = null;
-  let segundos = 0;
-  let anterior = 0;
+  // A entrada conta pelo relógio desde o primeiro quadro, uma vez por visita: quem sai da aba ou da abertura e volta
+  // não a vê recomeçar.
+  let comecoDaEntrada: number | null = null;
+  let entrada = 0;
 
   function escrever(saida: number) {
     const some = lugar === null || saida >= 1;
@@ -107,7 +110,7 @@ export function ligarAnel() {
       el.style.transform = `translateY(${centro}px) scale(${escala})`;
       el.style.opacity = opacidadeDoAnel(saida);
     }
-    for (const el of giros) el.style.transform = poseDoAnel(saida, segundos);
+    for (const el of giros) el.style.transform = poseDoAnel(saida, entrada);
     soltos.style.opacity = opacidadeDosSoltos(saida);
     esquerdo.style.transform = poseDoSolto('esquerdo', saida);
     direito.style.transform = poseDoSolto('direito', saida);
@@ -126,15 +129,14 @@ export function ligarAnel() {
     },
     desenhar({ y, agora }: Quadro) {
       const saida = Math.min(1, Math.max(0, y / altura));
-      if (anterior > 0) segundos += Math.min(MAIOR_QUADRO, agora - anterior) / 1000;
-      const gira = lugar !== null && saida < 1;
-      anterior = gira ? agora : 0;
+      comecoDaEntrada ??= agora;
+      if (entrada < 1) entrada = andamentoDaEntrada(agora - comecoDaEntrada);
       escrever(saida);
-      return gira;
+      return entrada < 1 && lugar !== null && saida < 1;
     },
-    // Parado onde o giro estiver. Com movimento reduzido desde o começo, é a pose da tela aprovada.
+    // Na pose da tela aprovada. Quem pediu menos movimento não vê a entrada nem se mudar de ideia depois.
     soltar() {
-      anterior = 0;
+      entrada = 1;
       escrever(0);
     },
   });

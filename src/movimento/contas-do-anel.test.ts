@@ -1,6 +1,7 @@
 // As contas do anel da abertura (R-01, R-10), nas medidas do MVP aprovado.
 import { describe, expect, it } from 'vitest';
 import {
+  andamentoDaEntrada,
   encaixe,
   fatiasDaFrente,
   fatiasDeTras,
@@ -47,21 +48,39 @@ describe('as fatias de um cartão curvo', () => {
   });
 });
 
+describe('o giro de entrada', () => {
+  it('termina em menos de 5 segundos, o limite do WCAG 2.2.2', () => {
+    expect(andamentoDaEntrada(0)).toBe(0);
+    expect(andamentoDaEntrada(4999)).toBe(1);
+  });
+
+  it('desacelera: a primeira metade do tempo leva quase todo o giro', () => {
+    const meio = andamentoDaEntrada(2000);
+
+    expect(meio).toBeGreaterThan(0.8);
+    expect(meio).toBeLessThan(1);
+  });
+
+  it('depois do fim, não anda mais', () => {
+    expect(andamentoDaEntrada(60_000)).toBe(1);
+  });
+});
+
 describe('a pose do anel', () => {
-  it('no topo da página, é a da tela aprovada', () => {
-    expect(poseDoAnel(0, 0)).toBe('translateY(0px) rotateX(12deg) rotateZ(-3deg) scale(1) rotateY(-35deg)');
+  it('no começo da entrada, está 24 graus antes de onde vai parar', () => {
+    expect(poseDoAnel(0, 0)).toContain('rotateY(-11deg)');
   });
 
-  it('gira 2,4 graus por segundo com a página parada', () => {
-    expect(poseDoAnel(0, 10)).toContain('rotateY(-59deg)');
+  it('parado no topo da página, é a da tela aprovada', () => {
+    expect(poseDoAnel(0, 1)).toBe('translateY(0px) rotateX(12deg) rotateZ(-3deg) scale(1) rotateY(-35deg)');
   });
 
-  it('acelera pouco com a rolagem: 100 graus em toda a abertura', () => {
-    expect(poseDoAnel(0.5, 0)).toContain('rotateY(-85deg)');
+  it('anda com a rolagem: 100 graus em toda a abertura', () => {
+    expect(poseDoAnel(0.5, 1)).toContain('rotateY(-85deg)');
   });
 
   it('sobe, endireita e cresce de leve enquanto a abertura sai', () => {
-    expect(poseDoAnel(1, 0)).toBe(
+    expect(poseDoAnel(1, 1)).toBe(
       'translateY(-40px) rotateX(0deg) rotateZ(-3deg) scale(1.06) rotateY(-135deg)',
     );
   });

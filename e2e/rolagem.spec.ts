@@ -471,8 +471,8 @@ test('R-10: a rolagem é da pessoa: depois da roda do mouse, a página para onde
   expect(await canceladas.jsonValue()).toEqual([false]);
 });
 
-// Com a abertura à vista, o anel gira sozinho (issue #13): aqui, ela já saiu da tela. O desenho ainda alcança a
-// rolagem por alguns quadros antes de parar.
+// Com a abertura à vista, o anel ainda pode estar no giro de entrada (issue #13): aqui, ela já saiu da tela. O
+// desenho ainda alcança a rolagem por alguns quadros antes de parar.
 test('R-10: com a rolagem parada, nenhum quadro é pedido', async ({ page }) => {
   await page.goto('/');
   await rolarAte(page, 1000);

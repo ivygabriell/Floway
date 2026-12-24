@@ -1,5 +1,6 @@
-// R-01 e R-10: o anel da abertura (issue #13), como em R-01-abertura-inicio: dez cartões curvos que giram em volta
-// do centro e, no computador, dois cartões soltos. É enfeite: o que ele diz está nos serviços. As contas têm teste
+// R-01 e R-10: o anel da abertura (issue #13), como em R-01-abertura-inicio: dez cartões curvos em volta do centro
+// e, no computador, dois cartões soltos. Ele entra girando, para em menos de 5 segundos (WCAG 2.2.2) e depois só
+// anda com a rolagem. É enfeite: o que ele diz está nos serviços. As contas têm teste
 // próprio em src/movimento/contas-do-anel.test.ts.
 import { expect, type Page, test } from '@playwright/test';
 import { voltaInteira } from './anel-medidas';
@@ -8,9 +9,32 @@ import { exigirInteiroNaTela } from './visivel';
 
 const COMPUTADOR = { width: 1440, height: 900 };
 const camadas = (page: Page) => page.locator('.anel-camada');
+const POSE_APROVADA = 'translateY(0px) rotateX(12deg) rotateZ(-3deg) scale(1) rotateY(-35deg)';
 const pose = (page: Page) => page.locator('.anel-frente .anel-giro').evaluate((el) => el.style.transform);
-/** O giro acumulado, em graus: diminui com o tempo e com a rolagem. */
+/** O giro, em graus: diminui na entrada e ao descer a página, e aumenta ao subir. */
 const giro = async (page: Page) => Number((await pose(page)).match(/rotateY\((-?[\d.]+)deg\)/)?.[1]);
+
+/** Espera o giro de entrada acabar, na pose da tela aprovada. */
+const esperarParar = (page: Page) => expect.poll(() => pose(page), { timeout: 10_000 }).toBe(POSE_APROVADA);
+
+/** Conta os quadros pedidos. Sem WebGL2 não há rede de luz (issue #12), que pede os próprios quadros. */
+const contarQuadros = (page: Page) =>
+  page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+    const pedir = window.requestAnimationFrame.bind(window);
+    Object.assign(window, { quadrosPedidos: 0 });
+    window.requestAnimationFrame = (acao) => {
+      (window as unknown as { quadrosPedidos: number }).quadrosPedidos++;
+      return pedir(acao);
+    };
+  });
+const quadrosEm = (page: Page, ms: number) =>
+  page.evaluate(async (ms) => {
+    const janela = window as unknown as { quadrosPedidos: number };
+    const antes = janela.quadrosPedidos;
+    await new Promise((pronto) => setTimeout(pronto, ms));
+    return janela.quadrosPedidos - antes;
+  }, ms);
 
 async function rolarPara(page: Page, y: number) {
   await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), y);
@@ -54,12 +78,31 @@ test('R-01: nenhum texto do anel sai do próprio cartão', async ({ page }) => {
   expect(cortados).toEqual([]);
 });
 
-test('R-10: com a página parada, o anel gira devagar', async ({ page }) => {
+test('R-13: o anel entra girando e para em menos de 5 segundos, sem pedir mais quadros', async ({ page }) => {
+  await contarQuadros(page);
+  // Anota quando a pose muda pela primeira e pela última vez, contado dentro da página.
+  await page.addInitScript(() => {
+    const marcas = { primeira: 0, ultima: 0 };
+    Object.assign(window, { marcas });
+    new MutationObserver((mudancas) => {
+      if (!mudancas.some(({ target }) => (target as Element).className === 'anel-giro')) return;
+      marcas.primeira ||= performance.now();
+      marcas.ultima = performance.now();
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'] });
+  });
+  const duracao = () =>
+    page.evaluate(() => {
+      const { marcas } = window as unknown as { marcas: { primeira: number; ultima: number } };
+      return marcas.ultima - marcas.primeira;
+    });
   await page.goto('/');
-  await expect(camadas(page).first()).toBeVisible();
+  await expect.poll(duracao).toBeGreaterThan(1000);
 
-  const antes = await giro(page);
-  await expect.poll(() => giro(page)).toBeLessThan(antes - 1);
+  await page.waitForTimeout(5000);
+
+  expect(await duracao()).toBeLessThan(5000);
+  expect(await pose(page)).toBe(POSE_APROVADA);
+  expect(await quadrosEm(page, 500)).toBe(0);
 });
 
 test('R-10: a cada quadro, só mudam o transform e a opacity de poucos elementos', async ({ page }) => {
@@ -91,15 +134,31 @@ test('R-10: a cada quadro, só mudam o transform e a opacity de poucos elementos
   ]);
 });
 
-test('R-10: com a rolagem, o anel acelera pouco e se despede antes de sair da tela', async ({ page }) => {
+test('R-10: com a rolagem, o anel anda ao descer, volta ao subir e para junto com ela', async ({ page }) => {
+  await contarQuadros(page);
+  await page.goto('/');
+  await esperarParar(page);
+
+  await rolarPara(page, 400);
+  await expect.poll(() => giro(page)).toBeLessThan(-80);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+  const embaixo = await giro(page);
+
+  await rolarPara(page, 200);
+  await expect.poll(() => giro(page)).toBeGreaterThan(embaixo + 20);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+
+  await rolarPara(page, 0);
+  await expect.poll(() => pose(page)).toBe(POSE_APROVADA);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+});
+
+test('R-10: o anel se despede antes de a abertura sair da tela', async ({ page }) => {
   await page.goto('/');
   await expect(camadas(page).first()).toBeVisible();
-  const antes = await giro(page);
 
   await rolarPara(page, 700);
 
-  // Só com o tempo, 60 graus levariam 25 segundos.
-  await expect.poll(() => giro(page)).toBeLessThan(antes - 60);
   await expect
     .poll(() =>
       page.locator('.anel-frente .anel-lugar').evaluate((el) => Number(getComputedStyle(el).opacity)),
@@ -108,47 +167,45 @@ test('R-10: com a rolagem, o anel acelera pouco e se despede antes de sair da te
 });
 
 test('R-10: fora da tela, o anel sai com hidden e não pede mais quadros', async ({ page }) => {
-  await page.addInitScript(() => {
-    // Sem WebGL2 não há rede de luz (issue #12), que pede os próprios quadros na página inteira.
-    HTMLCanvasElement.prototype.getContext = () => null;
-    const pedir = window.requestAnimationFrame.bind(window);
-    Object.assign(window, { quadrosPedidos: 0 });
-    window.requestAnimationFrame = (acao) => {
-      (window as unknown as { quadrosPedidos: number }).quadrosPedidos++;
-      return pedir(acao);
-    };
-  });
-  const quadrosEm = (ms: number) =>
-    page.evaluate(async (ms) => {
-      const janela = window as unknown as { quadrosPedidos: number };
-      const antes = janela.quadrosPedidos;
-      await new Promise((pronto) => setTimeout(pronto, ms));
-      return janela.quadrosPedidos - antes;
-    }, ms);
+  await contarQuadros(page);
   await page.goto('/');
   await expect(camadas(page).first()).toBeVisible();
-  expect(await quadrosEm(300)).toBeGreaterThan(2);
+  expect(await quadrosEm(page, 300)).toBeGreaterThan(2);
 
   await rolarPara(page, 1200);
 
   await expect(camadas(page).first()).toHaveAttribute('hidden');
   await expect(camadas(page).last()).toHaveAttribute('hidden');
-  await expect.poll(() => quadrosEm(300)).toBe(0);
+  // Menos que o giro de entrada: quem parou os quadros foi a saída da tela.
+  await expect.poll(() => quadrosEm(page, 300), { timeout: 2000 }).toBe(0);
 });
 
-test('R-10: ao voltar ao topo, o anel aparece de novo e continua a girar', async ({ page }) => {
+test('R-13: voltar à abertura não recomeça o giro de entrada', async ({ page }) => {
+  await contarQuadros(page);
   await page.goto('/');
+  await esperarParar(page);
   await rolarPara(page, 1200);
   await expect(camadas(page).first()).toBeHidden();
 
   await rolarPara(page, 0);
 
   await expect(camadas(page).first()).toBeVisible();
-  await expect(page.locator('.anel-frente .anel-lugar')).toHaveCSS('opacity', '1');
-  // O desenho ainda alcança a rolagem, e a volta devolve os graus dela: a conta só começa com o anel no lugar.
-  await expect.poll(() => pose(page)).toContain('translateY(0px)');
-  const antes = await giro(page);
-  await expect.poll(() => giro(page)).toBeLessThan(antes - 1);
+  await expect.poll(() => pose(page), { timeout: 2000 }).toBe(POSE_APROVADA);
+  await expect.poll(() => quadrosEm(page, 300), { timeout: 2000 }).toBe(0);
+});
+
+test('R-13: voltar à aba não recomeça o giro de entrada', async ({ page }) => {
+  await contarQuadros(page);
+  await page.goto('/');
+  await esperarParar(page);
+  const sessao = await page.context().newCDPSession(page);
+
+  // O navegador congela a aba que fica para trás e a descongela na volta.
+  await sessao.send('Page.setWebLifecycleState', { state: 'frozen' });
+  await sessao.send('Page.setWebLifecycleState', { state: 'active' });
+
+  expect(await quadrosEm(page, 500)).toBe(0);
+  expect(await pose(page)).toBe(POSE_APROVADA);
 });
 
 test('R-13: o anel é escondido do leitor de tela, sem foco e sem clique', async ({ page }) => {
@@ -171,12 +228,44 @@ test.describe('parado, com movimento reduzido', () => {
   test('R-13: o anel fica montado, parado na pose da tela aprovada', async ({ page }) => {
     await page.goto('/');
     await expect(camadas(page).first()).toBeVisible();
-    const inicial = 'translateY(0px) rotateX(12deg) rotateZ(-3deg) scale(1) rotateY(-35deg)';
 
-    expect(await pose(page)).toBe(inicial);
+    expect(await pose(page)).toBe(POSE_APROVADA);
     await page.waitForTimeout(500);
-    expect(await pose(page)).toBe(inicial);
+    expect(await pose(page)).toBe(POSE_APROVADA);
   });
+
+  for (const tela of [{ width: 390, height: 844 }, COMPUTADOR])
+    test(`R-01: na pose em que o anel para, "Automações" e "Sistemas Web" ficam de frente e na tela, em ${tela.width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(tela);
+      await page.goto('/');
+      await expect(camadas(page).first()).toBeVisible();
+      const parado = await giro(page);
+
+      const cartoes = await page.locator('.anel-frente .anel-cartao').evaluateAll(
+        (els, parado) =>
+          ['Automações', 'Sistemas Web'].map((nome) => {
+            const tiras = els.filter((el) => el.querySelector('b')?.textContent === nome);
+            const caixas = tiras.map((el) => el.parentElement?.getBoundingClientRect() ?? new DOMRect());
+            return {
+              nome,
+              inteiro:
+                Math.min(...caixas.map((c) => c.left)) >= 0 &&
+                Math.max(...caixas.map((c) => c.right)) <= innerWidth &&
+                Math.max(...caixas.map((c) => c.bottom)) <= innerHeight,
+              // O ângulo entre o meio do cartão e quem olha: de lado, a 90 graus, não se lê.
+              deFrente: Math.abs(Number(tiras[0]?.dataset.angulo) + parado) <= 45,
+            };
+          }),
+        parado,
+      );
+
+      expect(cartoes).toEqual([
+        { nome: 'Automações', inteiro: true, deFrente: true },
+        { nome: 'Sistemas Web', inteiro: true, deFrente: true },
+      ]);
+    });
 
   // A rede de luz da issue #12 entra com z-index 1. Uma folha vermelha no lugar dela mostra o que fica de cada lado.
   test('R-01: o que passa pelo meio cobre a metade de trás do anel, e não a da frente nem o título', async ({

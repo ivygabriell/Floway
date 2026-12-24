@@ -19,9 +19,12 @@ const RAIO = 304;
 const ARCO_DA_FATIA = 4.4;
 /** Quanto uma tira passa por cima da vizinha, para não abrir fresta. */
 const SOBRA = 1.2;
-/** O giro com que a página abre: o da tela aprovada. */
-const GIRO_INICIAL = -35;
-const GRAUS_POR_SEGUNDO = 2.4;
+/** O giro em que o anel para: o da tela aprovada, com "Automações" e "Sistemas Web" na frente. */
+const GIRO_PARADO = -35;
+/** Quantos graus antes de parar a página abre. */
+const GRAUS_DA_ENTRADA = 24;
+/** O WCAG 2.2.2 pede um jeito de parar o que se move sozinho por mais de 5 segundos: a entrada acaba antes. */
+const DURACAO_DA_ENTRADA = 4000;
 const GRAUS_NA_ROLAGEM = 100;
 /** Do centro ao ponto mais alto que um cartão alcança no giro, já com a perspectiva. */
 const ALCANCE = 224;
@@ -60,9 +63,18 @@ export function fatiasDeTras(cartao: CartaoCurvo): Fatia[] {
   }));
 }
 
-/** O anel no quadro. `saida` vai de 0, no topo da página, a 1, com a abertura fora da tela. */
-export function poseDoAnel(saida: number, segundos: number): string {
-  const giro = (GIRO_INICIAL - segundos * GRAUS_POR_SEGUNDO - saida * GRAUS_NA_ROLAGEM) % 360;
+/** Quanto do giro de entrada já foi, de 0 a 1, pelo tempo desde o começo, em ms. Começa mais rápido e desacelera. */
+export function andamentoDaEntrada(ms: number): number {
+  const falta = 1 - Math.min(1, Math.max(0, ms / DURACAO_DA_ENTRADA));
+  return 1 - falta ** 3;
+}
+
+/**
+ * O anel no quadro. `saida` vai de 0, no topo da página, a 1, com a abertura fora da tela. `entrada` é o andamento
+ * do giro de entrada: em 1, o anel só anda com a rolagem.
+ */
+export function poseDoAnel(saida: number, entrada: number): string {
+  const giro = GIRO_PARADO + GRAUS_DA_ENTRADA * (1 - entrada) - saida * GRAUS_NA_ROLAGEM;
   const inclina = 12 - saida * 12;
   return `translateY(${curto(-40 * saida)}px) rotateX(${curto(inclina)}deg) rotateZ(-3deg) scale(${curto(1 + saida * 0.06)}) rotateY(${curto(giro)}deg)`;
 }
