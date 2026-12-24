@@ -194,6 +194,13 @@
   }
 }
 
+/* Na impressão, o aparelho cabe no cartão: o que passa dele iria para a página anterior. */
+@media print and (min-width: 48em) {
+  .case-app {
+    margin-block: 0;
+  }
+}
+
 /* Cores forçadas: sem os fundos, o contorno separa o cartão do resto e a etapa do resto do app. */
 @media (forced-colors: active) {
   .case-principal,

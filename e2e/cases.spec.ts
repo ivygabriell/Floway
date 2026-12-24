@@ -361,3 +361,17 @@ test('R-13: na impressão, nenhum case é partido entre duas páginas, e o app s
   await expect(page.locator('#cases .case-app-etapa')).toHaveCSS('print-color-adjust', 'exact');
   await exigirLetrasNaTela(page, `${UM} .nota`);
 });
+
+// O navegador não parte o cartão, mas parte o que passa dele: a ponta de cima do aparelho ficava na página anterior.
+test('R-13: na impressão em duas colunas, o aparelho cabe inteiro dentro do cartão', async ({ page }) => {
+  await page.setViewportSize({ width: 794, height: 1123 });
+  await page.emulateMedia({ media: 'print' });
+  await abrir(page);
+
+  const cartao = await page.locator(UM).boundingBox();
+  const aparelho = await page.locator('#cases .case-app').boundingBox();
+  if (!cartao || !aparelho) throw new Error('o cartão ou o aparelho não está na página');
+
+  expect(aparelho.y).toBeGreaterThanOrEqual(cartao.y);
+  expect(aparelho.y + aparelho.height).toBeLessThanOrEqual(cartao.y + cartao.height);
+});
