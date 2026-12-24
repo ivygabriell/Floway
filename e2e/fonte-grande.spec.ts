@@ -15,17 +15,20 @@ const TELAS = [
   { width: 1024, height: 768 },
 ];
 
-/** Abre a página com a fonte padrão do navegador em 32 px, já com a primeira pergunta da conversa. */
-async function abrirComFonteDobrada(page: Page, tela: { width: number; height: number }) {
+/** Abre a página com a fonte padrão do navegador no tamanho dado, já com a primeira pergunta da conversa. */
+async function abrirComFonte(page: Page, fonte: number, tela: { width: number; height: number }) {
   await page.setViewportSize(tela);
   const sessao = await page.context().newCDPSession(page);
   await sessao.send('Page.enable');
-  await sessao.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await sessao.send('Page.setFontSizes', { fontSizes: { standard: fonte } });
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+  await expect(page.locator('html')).toHaveCSS('font-size', `${fonte}px`);
   await expect(cartao(page).getByRole('heading')).toHaveText('O que mais toma tempo da recepção hoje?');
 }
+
+const abrirComFonteDobrada = (page: Page, tela: { width: number; height: number }) =>
+  abrirComFonte(page, 32, tela);
 
 async function chegarAoCalendario(page: Page) {
   const campo = cartao(page).getByRole('textbox');
@@ -216,3 +219,37 @@ test('R-13: com a fonte do navegador em 32 px, em 1024 px, "Automações" fica i
 
   expect(linhas).toBe(1);
 });
+
+/**
+ * O tamanho da letra e a altura da linha de cada texto da página, em px, divididos pela escala da fonte do navegador:
+ * se tudo cresce na mesma proporção, o resultado é o mesmo com qualquer fonte. O placeholder e o que se digita
+ * entram pelo campo.
+ */
+const medidasDosTextos = (page: Page, escala: number) =>
+  page.locator('body').evaluate((corpo, escala) => {
+    const medidas: Record<string, string> = {};
+    for (const el of corpo.querySelectorAll('*')) {
+      const temTexto = [...el.childNodes].some((no) => no.nodeType === 3 && no.textContent?.trim());
+      if ((!temTexto && el.tagName !== 'TEXTAREA') || el.tagName === 'SCRIPT') continue;
+      const { fontSize, lineHeight } = getComputedStyle(el);
+      const normal = (medida: string) => (Number.parseFloat(medida) / escala).toFixed(1);
+      const secao = el.closest('section')?.id ?? 'cabeçalho';
+      const nome = `${secao}: ${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 40)}`;
+      medidas[nome] = `letra ${normal(fontSize)}, linha ${normal(lineHeight)}`;
+    }
+    return medidas;
+  }, escala);
+
+for (const tela of [...TELAS, { width: 1440, height: 900 }])
+  for (const fonte of [20, 24, 32])
+    test.describe(`com a fonte do navegador em ${fonte} px, em ${tela.width} px`, () => {
+      test('R-13: todo texto da página cresce na mesma proporção', async ({ page }) => {
+        await abrirComFonte(page, 16, tela);
+        const normais = await medidasDosTextos(page, 1);
+        expect(Object.keys(normais).length).toBeGreaterThan(80);
+
+        await abrirComFonte(page, fonte, tela);
+
+        expect(await medidasDosTextos(page, fonte / 16)).toEqual(normais);
+      });
+    });

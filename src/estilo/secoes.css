@@ -171,8 +171,8 @@
 .abertura {
   --alt: clamp(600px, 100svh, 820px);
   position: relative;
-  height: var(--alt);
-  padding: max(var(--pagina-altura-cabecalho-topo) + var(--espaco-4), var(--alt) * 0.15) 20px 0;
+  min-height: var(--alt);
+  padding: max(var(--pagina-altura-cabecalho-topo) + var(--espaco-4), var(--alt) * 0.15) 20px var(--espaco-6);
   background-image: linear-gradient(
     var(--pagina-cor-ceu1),
     var(--cor-papel) 34%,
@@ -201,7 +201,7 @@
 .abertura h1 {
   font-size: clamp(
     var(--pagina-tamanho-abertura-celular),
-    min(6vw, 10.4svh),
+    min(6vw, 10.4svh) * var(--escala-da-fonte),
     var(--pagina-tamanho-abertura-desktop)
   );
 }
@@ -213,7 +213,7 @@
 
 .abertura-texto p {
   margin-top: var(--espaco-4);
-  font-size: clamp(1rem, 1.3vw, 1.125rem);
+  font-size: clamp(1rem, 1.3vw * var(--escala-da-fonte), 1.125rem);
   text-wrap: balance;
 }
 
@@ -255,7 +255,7 @@
 }
 
 .rotina-cartoes .cena {
-  min-height: 56px;
+  min-height: 3.5rem;
   margin-bottom: var(--espaco-4);
 }
 
@@ -348,7 +348,7 @@
 
   /* Com a fonte do navegador maior, a cena cresce em vez de invadir a tarefa. */
   .rotina-cartoes .cena {
-    min-height: 84px;
+    min-height: 5.25rem;
     margin-bottom: 0;
   }
 }
@@ -422,7 +422,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 154px;
+  min-height: 9.625rem;
   margin-top: var(--espaco-3);
 }
 
