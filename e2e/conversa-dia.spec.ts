@@ -306,6 +306,81 @@ test.describe('R-07: "Mudar"', () => {
     await expect(escolhidos(page)).toHaveText(['28']);
     await expect(periodo(page, 'Manhã')).toBeChecked();
   });
+
+  // Quem mexe na preferência e sai para mudar outra resposta não levaria a escolha antiga sem perceber.
+  const QUA_30 = 'quarta-feira, 30 de dezembro de 2026';
+  for (const [caso, mexer, dias, mensagem] of [
+    [
+      'trocar o dia',
+      (page: Page) => dia(page, QUA_30).click(),
+      ['30'],
+      'quarta-feira, 30 de dezembro, à tarde',
+    ],
+    ['desmarcar o dia', (page: Page) => dia(page, SEG_28).click(), [], 'à tarde'],
+    [
+      'trocar o período',
+      (page: Page) => periodo(page, 'Manhã').check(),
+      ['28'],
+      'segunda-feira, 28 de dezembro, de manhã',
+    ],
+  ] as const) {
+    test(`${caso} e sair para mudar outra resposta volta ao calendário, com a escolha nova`, async ({
+      page,
+    }) => {
+      await chegarAoDia(page);
+      await dia(page, SEG_28).click();
+      await periodo(page, 'Tarde').check();
+      await botao(page, 'Continuar').click();
+      await botao(page, 'Mudar preferência para conversar').click();
+      await page.waitForTimeout(400);
+      await mexer(page);
+
+      await botao(page, 'Mudar resposta: Clínica').click();
+      await expect(cartao(page).locator('.dadas')).not.toContainText('28 de dezembro');
+      await campo(page).fill('Outra Clínica');
+      await enviar(page).click();
+
+      await expect(titulo(page)).toHaveText(PERGUNTA);
+      await expect(aviso(page)).toBeEmpty();
+      await expect(escolhidos(page)).toHaveText([...dias]);
+      await page.waitForTimeout(400);
+      await botao(page, 'Continuar').click();
+      await expect(preferencia(page)).toHaveText(mensagem);
+      expect(await naMensagem(page)).toBe(`Preferência para conversar: ${mensagem}`);
+    });
+  }
+
+  test('se o dia antigo vence depois da troca, o novo continua marcado, sem aviso', async ({ page }) => {
+    await chegarAoDia(page, '2026-12-22T23:50:00-03:00');
+    await dia(page, 'quarta-feira, 23 de dezembro de 2026').click();
+    await botao(page, 'Continuar').click();
+    await botao(page, 'Mudar preferência para conversar').click();
+    await page.waitForTimeout(400);
+    await dia(page, QUA_30).click();
+    await botao(page, 'Mudar resposta: Clínica').click();
+    await campo(page).fill('Outra Clínica');
+    await page.clock.setFixedTime(new Date('2026-12-23T00:05:00-03:00'));
+
+    await enviar(page).click();
+
+    await expect(titulo(page)).toHaveText(PERGUNTA);
+    await expect(aviso(page)).toBeEmpty();
+    await expect(escolhidos(page)).toHaveText(['30']);
+  });
+
+  test('sair do calendário sem mexer na preferência não a pergunta de novo', async ({ page }) => {
+    await chegarAoDia(page);
+    await dia(page, SEG_28).click();
+    await botao(page, 'Continuar').click();
+    await botao(page, 'Mudar preferência para conversar').click();
+
+    await botao(page, 'Mudar resposta: Clínica').click();
+    await campo(page).fill('Outra Clínica');
+    await enviar(page).click();
+
+    await expect(titulo(page)).toHaveText(FIM);
+    await expect(preferencia(page)).toHaveText('segunda-feira, 28 de dezembro');
+  });
 });
 
 test.describe('R-07: só com o teclado', () => {
@@ -381,6 +456,15 @@ test.describe('R-07: só com o teclado', () => {
     await page.keyboard.press('Enter');
 
     await expect(escolhidos(page)).toHaveCount(0);
+  });
+
+  test('depois de clicar num dia riscado, a seta parte dele', async ({ page }) => {
+    await chegarAoDia(page);
+    await dia(page, 'domingo, 27 de dezembro de 2026').click({ force: true });
+
+    await page.keyboard.press('ArrowRight');
+
+    await expect(dia(page, SEG_28)).toBeFocused();
   });
 
   test('segurar o Enter não escolhe e desfaz sem parar', async ({ page }) => {
@@ -609,6 +693,65 @@ test.describe('R-07: a página aberta de um dia para o outro', () => {
 
     await exigirOutroDia(page);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('o que a pessoa tinha copiado');
+  });
+
+  // Sem a permissão, o Chromium dos testes recusa a cópia do botão, e a mensagem aparece num campo.
+  test('a mensagem mostrada para copiar, com o dia vencido, não se copia pelo teclado', async ({
+    page,
+    context,
+  }) => {
+    await chegarAoDia(page, '2026-12-22T23:50:00-03:00');
+    await dia(page, AMANHA).click();
+    await periodo(page, 'Manhã').check();
+    await botao(page, 'Continuar').click();
+    await page.waitForTimeout(400);
+    await botao(page, 'Copiar mensagem').click();
+    const mensagem = cartao(page).getByRole('textbox', { name: 'Mensagem para copiar' });
+    await expect(mensagem).toHaveValue(/23 de dezembro/);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate(() => navigator.clipboard.writeText('o que a pessoa tinha copiado'));
+    await mensagem.focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await virarODia(page);
+
+    await page.keyboard.press('ControlOrMeta+c');
+
+    await exigirOutroDia(page);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('o que a pessoa tinha copiado');
+  });
+
+  test('o link com o dia vencido não se arrasta para fora', async ({ page }) => {
+    await deixarVencerNoResumo(page);
+    await page.evaluate(() => {
+      const janela = window as unknown as { arrastou: boolean[] };
+      janela.arrastou = [];
+      // Depois de todos os ouvintes da conversa: diz se o navegador seguiria com o arraste.
+      addEventListener('dragstart', (e) => setTimeout(() => janela.arrastou.push(!e.defaultPrevented)), {
+        capture: true,
+      });
+    });
+    await link(page).hover();
+
+    await page.mouse.down();
+    await page.mouse.move(300, 300, { steps: 5 });
+    await page.mouse.up();
+
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { arrastou: boolean[] }).arrastou))
+      .toEqual([false]);
+    await exigirOutroDia(page);
+  });
+
+  test('tocar para desfazer um dia que venceu também avisa', async ({ page }) => {
+    await chegarAoDia(page, '2026-12-22T23:50:00-03:00');
+    await dia(page, AMANHA).click();
+    await periodo(page, 'Manhã').check();
+    await virarODia(page);
+    await page.waitForTimeout(400);
+
+    await dia(page, AMANHA).click();
+
+    await exigirOutroDia(page);
   });
 
   test('"Continuar" com o dia vencido fica no calendário, com o aviso', async ({ page }) => {

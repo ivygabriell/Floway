@@ -162,6 +162,12 @@ export function ligarConversa(cartao: HTMLElement) {
     return havia;
   }
 
+  /** Guarda o que a pessoa mexeu no calendário. O que ela tinha confirmado deixa de valer até ela seguir de novo. */
+  function mexerNaEscolha(mudanca: Partial<Preferencia>) {
+    escolha = { ...escolha, ...mudanca };
+    delete respostas.preferencia;
+  }
+
   /** A mensagem para conferir. É o único lugar da página em que um link leva respostas. */
   function resumo() {
     const mensagem = montarMensagem(respostas);
@@ -208,21 +214,7 @@ export function ligarConversa(cartao: HTMLElement) {
     });
 
     const acoes = novo('div', { class: 'acoes' }, link, copiar);
-    // Com o dia vencido, a mensagem não sai daqui: nem pelo clique ou pelo Enter, nem pelo botão do meio, nem pelo
-    // menu que abre o link em outra aba. A conversa volta ao calendário.
-    for (const tipo of ['click', 'auxclick', 'contextmenu'])
-      acoes.addEventListener(
-        tipo,
-        (evento) => {
-          if (!venceu(respostas.preferencia)) return;
-          evento.preventDefault();
-          evento.stopPropagation();
-          seguirPara(null);
-        },
-        { capture: true },
-      );
-
-    return novo(
+    const tela = novo(
       'div',
       { class: 'resumo' },
       novo('p', { class: 'rotulo' }, 'Floway'),
@@ -236,6 +228,19 @@ export function ligarConversa(cartao: HTMLElement) {
       ),
       copia,
     );
+
+    // Com o dia vencido, a mensagem não sai daqui, e a conversa volta ao calendário. Os botões "Mudar" seguem valendo.
+    const segurar = (evento: Event) => {
+      if (!venceu(respostas.preferencia)) return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      seguirPara(null);
+    };
+    // O clique, o Enter e o botão do meio; e o menu, o arraste e a cópia do que está selecionado.
+    for (const tipo of ['click', 'auxclick']) acoes.addEventListener(tipo, segurar, { capture: true });
+    for (const tipo of ['contextmenu', 'dragstart', 'copy'])
+      tela.addEventListener(tipo, segurar, { capture: true });
+    return tela;
   }
 
   function linhaDoResumo(p: Passo) {
@@ -373,9 +378,10 @@ export function ligarConversa(cartao: HTMLElement) {
       const dia = td.dataset.dia;
       if (!dia || td.ariaDisabled) return;
       hoje = hojeAgora();
-      escolha = { ...escolha, dia: escolha.dia === dia ? null : dia };
+      const vale = podeEscolher(dia, hoje);
+      mexerNaEscolha({ dia: vale && escolha.dia === dia ? null : dia });
       // O dia valia quando a tela foi desenhada, e a página ficou aberta: o calendário volta com o aviso.
-      if (!podeEscolher(dia, hoje)) return seguirPara(passo);
+      if (!vale) return seguirPara(passo);
       foco = dia;
       aviso.textContent = '';
       pintar(true);
@@ -404,7 +410,9 @@ export function ligarConversa(cartao: HTMLElement) {
         return;
       }
       hoje = hojeAgora();
-      const novoFoco = moverFoco(foco, evento.key, hoje);
+      // Parte do dia que está com o foco: o clique num dia riscado o leva até ele, sem escolher.
+      const partida = (evento.target as HTMLElement).dataset.dia ?? foco;
+      const novoFoco = moverFoco(partida, evento.key, hoje);
       if (novoFoco === null) return;
       evento.preventDefault();
       foco = novoFoco;
@@ -444,7 +452,7 @@ export function ligarConversa(cartao: HTMLElement) {
           const radio = novo('input', { type: 'radio', name: 'periodo', value: valor, autocomplete: 'off' });
           radio.checked = escolha.periodo === valor;
           radio.addEventListener('change', () => {
-            escolha = { ...escolha, periodo: valor };
+            mexerNaEscolha({ periodo: valor });
           });
           return novo('label', { class: 'chip' }, radio, novo('span', {}, nome));
         }),
