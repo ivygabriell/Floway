@@ -291,9 +291,40 @@ test('R-13: com o zoom de pinça, a cena não sai do lugar, e o painel do servi�
   expect(await oQueAparece(page)).toEqual({ acesos: [4], paineis: [4], pelaMetade: 0 });
 });
 
+/** Espera a rolagem do navegador acabar: no caminho, ela também passa por lugares onde não vai ficar. */
+const rolagemParada = (page: Page) =>
+  page.evaluate(async () => {
+    let antes = -1;
+    while (antes !== scrollY || scrollY === 0) {
+      antes = scrollY;
+      await new Promise((passou) => setTimeout(passou, 250));
+    }
+  });
+
 test('R-09: um endereço que já leva à conversa para no título dela, com a cena ligada', async ({ page }) => {
   await page.goto('/#conversa');
   await expect(page.locator('.servicos')).toHaveAttribute('data-cena', '');
 
-  await expect(page.locator('#t-conversa')).toBeInViewport({ ratio: 1 });
+  await rolagemParada(page);
+  await expect(page.locator('#t-conversa')).toBeInViewport({ ratio: 1, timeout: 1 });
+});
+
+// O navegador escolhe onde parar enquanto a página carrega. Se a cena ligasse depois, a página cresceria por cima da
+// conversa, e a rolagem pararia nos cases. Aqui o primeiro quadro só vem depois da carga, como num aparelho lento.
+test('R-09: com o primeiro quadro atrasado, o endereço que leva à conversa ainda para no título dela', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const pedir = window.requestAnimationFrame.bind(window);
+    const carregou = new Promise((pronto) => addEventListener('load', () => setTimeout(pronto, 300)));
+    window.requestAnimationFrame = (passar) => {
+      carregou.then(() => pedir(passar));
+      return 0;
+    };
+  });
+  await page.goto('/#conversa');
+  await expect(page.locator('.servicos')).toHaveAttribute('data-cena', '');
+
+  await rolagemParada(page);
+  await expect(page.locator('#t-conversa')).toBeInViewport({ ratio: 1, timeout: 1 });
 });

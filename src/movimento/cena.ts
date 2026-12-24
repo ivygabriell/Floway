@@ -173,6 +173,26 @@ export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElem
   };
 }
 
+/**
+ * Prende a cena antes do primeiro quadro, que pode vir depois da carga da página. Um endereço que já leva à conversa
+ * faz o navegador rolar até ela durante a carga: se a cena crescesse depois, a rolagem pararia antes do título.
+ */
+function prenderJa(parte: Parte) {
+  if (matchMedia('print, (prefers-reduced-motion: reduce)').matches) return;
+  const { clientWidth: largura, clientHeight: altura } = document.documentElement;
+  const quadro = { y: scrollY, rolagem: scrollY, altura, largura, ultima: 0, agora: performance.now() };
+  try {
+    // Na primeira volta, prende. Na segunda, mede já presa, e solta se não couber.
+    for (let volta = 0; volta < 2; volta++) {
+      parte.medir(quadro);
+      parte.desenhar(quadro);
+    }
+  } catch (erro) {
+    parte.soltar(quadro);
+    throw erro;
+  }
+}
+
 /** Liga a cena dos serviços. Se não der, fica a grade, e o resto da página segue. */
 export function ligarCena() {
   const secao = document.querySelector<HTMLElement>('.servicos');
@@ -180,7 +200,10 @@ export function ligarCena() {
   const cabecalho = document.querySelector<HTMLElement>('.cabecalho');
   if (!secao || !palco || !cabecalho) return;
   try {
-    acompanhar(cena(secao, palco, cabecalho));
+    const parte = cena(secao, palco, cabecalho);
+    // Se falhar aqui, a cena nem entra no movimento.
+    prenderJa(parte);
+    acompanhar(parte);
   } catch (erro) {
     reportError(erro);
   }
