@@ -2,11 +2,21 @@
 // prova o que a pessoa vê: a mesma tela é fotografada com a rede e sem ela, e a diferença é a rede. As contas têm
 // teste próprio em src/movimento/contas-da-rede.test.ts.
 import { expect, type Page, test } from '@playwright/test';
-import { esperarParar, fingirPlaca, marcaDaRede, rolarParado, textosSemContraste, topoDe } from './rede';
+import {
+  esconderRede,
+  esperarParar,
+  fingirPlaca,
+  maiorDegrau,
+  marcaDaRede,
+  rolarParado,
+  textosSemContraste,
+  topoDe,
+} from './rede';
 
 const COMPUTADOR = { width: 1440, height: 900 };
 
 test('R-10: a rede aparece na abertura, no centro, onde o anel vai girar', async ({ page }) => {
+  await fingirPlaca(page);
   await page.goto('/');
   await esperarParar(page);
   const { width, height } = page.viewportSize() ?? COMPUTADOR;
@@ -23,6 +33,9 @@ test('R-10: a rede aparece na abertura, no centro, onde o anel vai girar', async
 
 test('R-10: a rede atravessa a página: toda seção tem um pedaço dela', async ({ page }) => {
   test.setTimeout(90_000);
+  // Com movimento reduzido ela está inteira, sem esperar a rolagem alcançar cada seção.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fingirPlaca(page);
   await page.goto('/');
   const { width, height } = page.viewportSize() ?? COMPUTADOR;
   const vazias: string[] = [];
@@ -46,6 +59,7 @@ test('R-10: a rede atravessa a página: toda seção tem um pedaço dela', async
 });
 
 test('R-10: a rede é enfeite: fora da leitura, sem clique e sem foco', async ({ page }) => {
+  await fingirPlaca(page, { fios: 60 });
   await page.goto('/');
   const rede = page.locator('.rede-de-luz');
 
@@ -60,6 +74,7 @@ test('R-10: a rede é enfeite: fora da leitura, sem clique e sem foco', async ({
 });
 
 test('R-10: a rede fica atrás do conteúdo: não pinta em cima de um botão', async ({ page }) => {
+  await fingirPlaca(page);
   await page.goto('/');
   await esperarParar(page);
   const botao = await page.locator('.abertura-acoes .botao').first().boundingBox();
@@ -80,6 +95,7 @@ test.describe('a rede se desenha à frente de quem rola', () => {
   }
 
   test('R-10: o que está no pé da tela só se desenha ao rolar mais, e recolhe ao subir', async ({ page }) => {
+    await fingirPlaca(page, { fios: 60 });
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     const { height } = page.viewportSize() ?? COMPUTADOR;
@@ -96,6 +112,7 @@ test.describe('a rede se desenha à frente de quem rola', () => {
 
   test('R-10: com movimento reduzido, ela aparece inteira, e parada', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await fingirPlaca(page);
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     const { height } = page.viewportSize() ?? COMPUTADOR;
@@ -117,24 +134,38 @@ test.describe('sem a rede, a página funciona igual', () => {
     return { x: 0, y: 0, width, height };
   };
 
-  test('R-10: sem WebGL2, ela não aparece, nada falha, e os títulos chegam', async ({ page }) => {
-    const erros: string[] = [];
-    page.on('pageerror', (erro) => erros.push(String(erro)));
-    await page.addInitScript(() => {
-      HTMLCanvasElement.prototype.getContext = () => null;
-    });
-    await page.goto('/');
-    await rolarParado(page, await topoDe(page, '#t-rotina'));
+  for (const { falta, abre } of [
+    { falta: 'sem WebGL2', abre: false },
+    { falta: 'sem placa de vídeo', abre: true },
+  ])
+    test(`R-10: ${falta}, ela não aparece, nada falha, e os títulos chegam`, async ({ page }) => {
+      const erros: string[] = [];
+      page.on('pageerror', (erro) => erros.push(String(erro)));
+      await page.addInitScript((abre) => {
+        const original = HTMLCanvasElement.prototype.getContext as (tipo: string, jeito?: object) => unknown;
+        HTMLCanvasElement.prototype.getContext = function (
+          this: HTMLCanvasElement,
+          tipo: string,
+          jeito = {},
+        ) {
+          // Sem placa, o navegador só entrega o desenho por programa a quem aceita um contexto lento.
+          const aceitaLento = !(
+            'failIfMajorPerformanceCaveat' in jeito && jeito.failIfMajorPerformanceCaveat
+          );
+          return abre && aceitaLento ? original.call(this, tipo, jeito) : null;
+        } as typeof HTMLCanvasElement.prototype.getContext;
+      }, abre);
+      await page.goto('/');
+      await esperarParar(page);
 
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-    await esperarParar(page);
-    expect((await marcaDaRede(page, telaCheia(page))).cobertura).toBeLessThan(0.001);
-    await rolarParado(page, (await topoDe(page, '#t-rotina')) - 100);
-    await expect(page.locator('#t-rotina .palavra').last()).toHaveCSS('opacity', '1');
-    expect(erros).toEqual([]);
-  });
+      expect((await marcaDaRede(page, telaCheia(page))).cobertura).toBeLessThan(0.001);
+      await rolarParado(page, (await topoDe(page, '#t-rotina')) - 100);
+      await expect(page.locator('#t-rotina .palavra').last()).toHaveCSS('opacity', '1');
+      expect(erros).toEqual([]);
+    });
 
   test('R-10: com o contexto perdido ela some, e volta quando ele é recuperado', async ({ page }) => {
+    await fingirPlaca(page, { fios: 60 });
     await page.goto('/');
     await esperarParar(page);
     const meio = { x: 0, y: 400, width: page.viewportSize()?.width ?? 1440, height: 200 };
@@ -168,8 +199,30 @@ test.describe('sem a rede, a página funciona igual', () => {
   });
 });
 
+test('R-10: com a página parada, a rede fica na tela sem pedir nenhum quadro', async ({ page }) => {
+  await fingirPlaca(page, { fios: 60 });
+  await page.goto('/');
+  await rolarParado(page, 600);
+
+  const pedidos = await page.evaluate(async () => {
+    const original = window.requestAnimationFrame;
+    let pedidos = 0;
+    window.requestAnimationFrame = (f) => {
+      pedidos += 1;
+      return original.call(window, f);
+    };
+    for (let i = 0; i < 20; i++) await new Promise((pronto) => original.call(window, pronto));
+    return pedidos;
+  });
+
+  expect(pedidos).toBe(0);
+  const { width } = page.viewportSize() ?? COMPUTADOR;
+  expect((await marcaDaRede(page, { x: 0, y: 60, width, height: 300 })).cobertura).toBeGreaterThan(0.02);
+});
+
 test('R-10: o cursor afasta os fios, e eles voltam quando ele sai', async ({ page }) => {
   await page.setViewportSize(COMPUTADOR);
+  await fingirPlaca(page, { fios: 60 });
   await page.goto('/');
   await esperarParar(page);
   const area = { x: 640, y: 560, width: 160, height: 120 };
@@ -192,7 +245,7 @@ test.describe('em aparelho sem folga', () => {
 
   /** Rola por 120 quadros com o relógio dado, em ms por quadro, e devolve quantos pixels a rede desenha de lado. */
   async function larguraDepoisDeRolar(page: Page, msPorQuadro: number) {
-    await fingirPlaca(page, msPorQuadro);
+    await fingirPlaca(page, { ms: msPorQuadro });
     // Aqui importa a decisão, e não o desenho.
     await page.addInitScript(() => {
       WebGL2RenderingContext.prototype.drawElements = () => {};
@@ -215,20 +268,6 @@ test.describe('em aparelho sem folga', () => {
 
   test('R-10: com os quadros em dia, ela continua inteira', async ({ page }) => {
     expect(await larguraDepoisDeRolar(page, 16)).toBe(585);
-  });
-
-  test('R-10: sem placa de vídeo, ela já nasce no nível mais leve', async ({ page }) => {
-    // O navegador só entrega o desenho por programa quando o código aceita um contexto lento.
-    await page.addInitScript(() => {
-      const abrir = HTMLCanvasElement.prototype.getContext as (tipo: string, jeito?: object) => unknown;
-      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, tipo: string, jeito = {}) {
-        return 'failIfMajorPerformanceCaveat' in jeito ? null : abrir.call(this, tipo, jeito);
-      } as typeof HTMLCanvasElement.prototype.getContext;
-    });
-    await page.goto('/');
-    await esperarParar(page);
-
-    await expect(page.locator('.rede-de-luz')).toHaveJSProperty('width', 273);
   });
 });
 
@@ -265,3 +304,36 @@ for (const movimento of ['no-preference', 'reduce'] as const)
     expect(medidos).toBeGreaterThan(100);
     expect(fracos).toEqual([]);
   });
+
+test('R-10: nenhum corte entre as seções, nem no fundo nem na rede', async ({ page }) => {
+  test.setTimeout(90_000);
+  // Com movimento reduzido, a rede está inteira: o que faltar de um lado é corte, e não a ponta que ainda não chegou.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fingirPlaca(page);
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const { width, height } = page.viewportSize() ?? COMPUTADOR;
+  const divisas = await page
+    .locator('main > section + section')
+    .evaluateAll((secoes) =>
+      secoes.map((el) => ({ nome: el.id, topo: Math.round(el.getBoundingClientRect().top + scrollY) })),
+    );
+  const cortes: string[] = [];
+
+  for (const { nome, topo } of divisas) {
+    await rolarParado(page, topo - Math.round(height / 2));
+    const y = await page.evaluate((topo) => Math.round(topo - scrollY), topo);
+    const emCima = await marcaDaRede(page, { x: 0, y: y - 16, width, height: 16 });
+    const embaixo = await marcaDaRede(page, { x: 0, y, width, height: 16 });
+    if (Math.abs(emCima.cobertura - embaixo.cobertura) > 0.12)
+      cortes.push(`rede em ${nome}: ${emCima.cobertura.toFixed(2)} e ${embaixo.cobertura.toFixed(2)}`);
+
+    await esconderRede(page);
+    const degrau = await maiorDegrau(page, { x: 0, y: y - 3, width, height: 6 });
+    if (degrau > 3) cortes.push(`fundo em ${nome}: ${degrau}`);
+    await page.locator('.rede-de-luz').evaluate((el: HTMLElement) => el.style.removeProperty('visibility'));
+  }
+
+  expect(divisas.length).toBeGreaterThan(5);
+  expect(cortes).toEqual([]);
+});

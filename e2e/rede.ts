@@ -36,29 +36,46 @@ export async function esperarParar(page: Page) {
 }
 
 /**
- * A rede como num aparelho com placa de vídeo e em dia: no nível mais pesado, com o relógio dos quadros na mão do
- * teste, para o alívio não depender da máquina. Chame antes de abrir a página.
+ * A rede como num aparelho com placa de vídeo. O navegador dos testes não tem placa, e nele a rede não aparece. O
+ * relógio dos quadros fica na mão do teste, para o alívio não depender da máquina: 21 ms é o quadro mais longo que
+ * ainda conta como em dia, e a entrada passa num salto. Com `fios`, ela desenha só alguns, para o teste em que a
+ * quantidade não importa: por programa, cada quadro inteiro demora. Chame antes de abrir a página.
  */
-export async function fingirPlaca(page: Page, msPorQuadro = 16) {
-  await page.addInitScript((ms) => {
-    const abrir = HTMLCanvasElement.prototype.getContext as (tipo: string, jeito?: object) => unknown;
-    HTMLCanvasElement.prototype.getContext = function (
-      this: HTMLCanvasElement,
-      tipo: string,
-      jeito?: object,
-    ) {
-      return abrir.call(this, tipo, { ...jeito, failIfMajorPerformanceCaveat: false });
-    } as typeof HTMLCanvasElement.prototype.getContext;
-    const original = window.requestAnimationFrame;
-    let agora = 0;
-    let anterior = 0;
-    window.requestAnimationFrame = (f) =>
-      original.call(window, (real) => {
-        if (real !== anterior) agora += ms;
-        anterior = real;
-        f(agora);
-      });
-  }, msPorQuadro);
+export async function fingirPlaca(page: Page, { ms = 21, fios = 560 } = {}) {
+  await page.addInitScript(
+    ({ ms, fios }) => {
+      const abrir = HTMLCanvasElement.prototype.getContext as (tipo: string, jeito?: object) => unknown;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        tipo: string,
+        jeito?: object,
+      ) {
+        return abrir.call(this, tipo, { ...jeito, failIfMajorPerformanceCaveat: false });
+      } as typeof HTMLCanvasElement.prototype.getContext;
+
+      const desenhar = WebGL2RenderingContext.prototype.drawArraysInstanced;
+      WebGL2RenderingContext.prototype.drawArraysInstanced = function (modo, inicio, vertices, quantos) {
+        desenhar.call(this, modo, inicio, vertices, Math.min(quantos, fios));
+      };
+
+      const original = window.requestAnimationFrame;
+      let agora = 0;
+      let anterior = 0;
+      let saltos = 0;
+      window.requestAnimationFrame = (f) =>
+        original.call(window, (real) => {
+          if (real !== anterior) {
+            const ligada = document.querySelector<HTMLCanvasElement>('.rede-de-luz')?.width !== 300;
+            const entrada = ligada && saltos < 1;
+            if (entrada) saltos += 1;
+            agora += entrada ? 1600 : ms;
+          }
+          anterior = real;
+          f(agora);
+        });
+    },
+    { ms, fios },
+  );
 }
 
 /** Rola até a posição e espera tudo parar. */
@@ -66,6 +83,10 @@ export async function rolarParado(page: Page, y: number) {
   await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), y);
   await esperarParar(page);
 }
+
+/** Esconde a rede, para ler o que está atrás dela: o fundo das seções. */
+export const esconderRede = (page: Page) =>
+  page.locator('.rede-de-luz').evaluate((el: HTMLElement) => el.style.setProperty('visibility', 'hidden'));
 
 /** O topo do elemento na página, em px. */
 export const topoDe = (page: Page, seletor: string) =>
@@ -82,7 +103,7 @@ export async function marcaDaRede(page: Page, area: Area) {
   const fotografar = () => page.screenshot({ clip: area, scale: 'css', animations: 'disabled' });
   const rede = page.locator('.rede-de-luz');
   const com = await fotografar();
-  await rede.evaluate((el: HTMLElement) => el.style.setProperty('visibility', 'hidden'));
+  await esconderRede(page);
   const sem = await fotografar();
   await rede.evaluate((el: HTMLElement) => el.style.removeProperty('visibility'));
   return page.evaluate(
@@ -108,6 +129,25 @@ export async function marcaDaRede(page: Page, area: Area) {
     },
     [com.toString('base64'), sem.toString('base64')],
   );
+}
+
+/** A maior mudança num canal, de 0 a 255, entre um pixel e o de baixo dele. */
+export async function maiorDegrau(page: Page, area: Area) {
+  const foto = (await page.screenshot({ clip: area, scale: 'css', animations: 'disabled' })).toString(
+    'base64',
+  );
+  return page.evaluate(async (foto) => {
+    const bytes = Uint8Array.from(atob(foto), (c) => c.charCodeAt(0));
+    const imagem = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const contexto = new OffscreenCanvas(imagem.width, imagem.height).getContext('2d');
+    if (!contexto) throw new Error('sem canvas para ler a captura');
+    contexto.drawImage(imagem, 0, 0);
+    const { data } = contexto.getImageData(0, 0, imagem.width, imagem.height);
+    let maior = 0;
+    for (let i = imagem.width * 4; i < data.length; i++)
+      maior = Math.max(maior, Math.abs(data[i] - data[i - imagem.width * 4]));
+    return maior;
+  }, foto);
 }
 
 /**

@@ -300,13 +300,13 @@ function lerTextos(): Texto[] {
   });
 }
 
-function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, nivel: number) {
+function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext) {
   let programas = montar(gl);
   const veus = new Float32Array(VEUS * 4);
   let caminho = { pontos: new Float32Array(), passo: 1 };
   let textos: Texto[] = [];
   let [escala, largura, altura, fios] = [1, 0, 0, 0];
-  let folego = { ...FOLEGO_CHEIO, nivel };
+  let folego = FOLEGO_CHEIO;
   let perdido = false;
   let parada = false;
   /** O que a última imagem mostra. Se nada mudou, ela serve: outra parte pode pedir quadros com a rede parada. */
@@ -472,12 +472,16 @@ function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, nivel: n
   return { ligar };
 }
 
-/** Liga a rede no canvas. Sem WebGL2 ela não aparece, e a página segue igual, só com os degradês. */
+/**
+ * Liga a rede no canvas. Sem WebGL2 ela não aparece, e a página segue igual, só com os degradês. Sem placa de vídeo
+ * também não: o navegador a desenharia por programa, e a rolagem travaria até com poucos fios.
+ */
 export function ligarRede(tela: HTMLCanvasElement) {
-  const abrir = (jeito: WebGLContextAttributes) =>
-    tela.getContext('webgl2', { alpha: true, antialias: false, depth: false, ...jeito });
-  // Sem placa de vídeo, o navegador desenha por programa, bem mais devagar: ali a rede já nasce no nível mais leve.
-  const comPlaca = abrir({ failIfMajorPerformanceCaveat: true });
-  const gl = comPlaca ?? abrir({});
-  if (gl) criarRede(tela, gl, comPlaca ? 0 : NIVEIS.length - 1).ligar();
+  const gl = tela.getContext('webgl2', {
+    alpha: true,
+    antialias: false,
+    depth: false,
+    failIfMajorPerformanceCaveat: true,
+  });
+  if (gl) criarRede(tela, gl).ligar();
 }
