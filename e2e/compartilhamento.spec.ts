@@ -12,13 +12,24 @@ const TITULO = 'Floway: tecnologia para clínicas de estética e odontologia';
 const DESCRICAO =
   'Sistemas, automações, apps e sites para clínicas de estética e odontologia em Anápolis e Goiânia. Conte o que a sua clínica precisa e fale no WhatsApp.';
 
-/** Constrói o site com o endereço de teste, numa pasta só deste teste, e devolve o HTML. */
+/**
+ * Constrói o site com o endereço de teste, numa pasta só deste teste, e devolve o HTML. O Vite recusa duas
+ * construções ao mesmo tempo, para uma não escrever por cima da outra: com uma pasta por teste, isso não acontece.
+ */
 function construir() {
   const raiz = join(import.meta.dirname, '..');
   const saida = test.info().outputPath('site');
   execFileSync(
     process.execPath,
-    [join(raiz, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', saida, '--logLevel', 'error'],
+    [
+      join(raiz, 'node_modules/vite/bin/vite.js'),
+      'build',
+      '--outDir',
+      saida,
+      '--logLevel',
+      'error',
+      '--bypass-lock',
+    ],
     { cwd: raiz, env: { ...process.env, VITE_SITE: SITE }, stdio: 'pipe' },
   );
   return readFileSync(join(saida, 'index.html'), 'utf8');
@@ -58,7 +69,7 @@ test('R-14: a versão construída tem título, descrição, imagem e endereço c
       'og:url': `${SITE}/`,
       'og:title': TITULO,
       'og:description': DESCRICAO,
-      'og:image': `${SITE}/compartilhar.png`,
+      'og:image': `${SITE}/marca/compartilhar.png`,
       'og:image:type': 'image/png',
       'og:image:width': '1200',
       'og:image:height': '630',
@@ -83,7 +94,7 @@ test('R-14: a descrição cabe no resultado do Google e cita as duas cidades', a
 });
 
 test('R-14: a imagem do link é um PNG de 1200 x 630 com menos de 300 kB', async ({ request }) => {
-  const resposta = await request.get('/compartilhar.png');
+  const resposta = await request.get('/marca/compartilhar.png');
   const png = await resposta.body();
 
   expect(resposta.status()).toBe(200);
@@ -99,7 +110,7 @@ test('R-14: o corte em quadrado do WhatsApp não tira nada da imagem do link', a
   // O fundo só muda de cima para baixo: numa linha, todo ponto que difere da borda é desenho.
   const desenho = await page.evaluate(async () => {
     const imagem = new Image();
-    imagem.src = '/compartilhar.png';
+    imagem.src = '/marca/compartilhar.png';
     await imagem.decode();
     const contexto = new OffscreenCanvas(imagem.width, imagem.height).getContext('2d');
     if (!contexto) throw new Error('sem canvas');
