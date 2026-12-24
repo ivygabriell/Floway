@@ -62,6 +62,35 @@ test('R-10: com a página parada, o anel gira devagar', async ({ page }) => {
   await expect.poll(() => giro(page)).toBeLessThan(antes - 1);
 });
 
+test('R-10: a cada quadro, só mudam o transform e a opacity de poucos elementos', async ({ page }) => {
+  await page.goto('/');
+  await expect(camadas(page).first()).toBeVisible();
+
+  const mudou = await page.evaluate(async () => {
+    const vistos = new Set<string>();
+    const observador = new MutationObserver((mudancas) => {
+      for (const { target } of mudancas)
+        if (target instanceof HTMLElement)
+          for (const nome of target.style) vistos.add(`${target.className}: ${nome}`);
+    });
+    observador.observe(document.documentElement, { subtree: true, attributes: true, childList: true });
+    // Aqui o anel e os cartões soltos já estão sumindo.
+    scrollTo({ top: 650, behavior: 'instant' });
+    await new Promise((pronto) => setTimeout(pronto, 500));
+    observador.disconnect();
+    return [...vistos].filter((nome) => nome.startsWith('anel')).sort();
+  });
+
+  expect(mudou).toEqual([
+    'anel-giro: transform',
+    'anel-lugar: opacity',
+    'anel-lugar: transform',
+    'anel-solto anel-solto-direito: transform',
+    'anel-solto anel-solto-esquerdo: transform',
+    'anel-soltos: opacity',
+  ]);
+});
+
 test('R-10: com a rolagem, o anel acelera pouco e se despede antes de sair da tela', async ({ page }) => {
   await page.goto('/');
   await expect(camadas(page).first()).toBeVisible();
