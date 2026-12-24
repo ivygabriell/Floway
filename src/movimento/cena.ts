@@ -61,15 +61,18 @@ export function painel(distancia: number): Jeito & { zIndex: string } {
   };
 }
 
+/** O espaço em cima e embaixo do cabeçalho rolado, em px, como no secoes.css. */
+const ESPACO_DO_CABECALHO = 8;
+
 /** Uma caixa na tela, com a cena presa, em px. */
 export type Caixa = { cima: number; baixo: number; esquerda: number; direita: number };
-/** A altura do cabeçalho rolado, em px: o que fica atrás dele não conta como visto. */
-const CABECALHO = 60;
+/** A tela, em px. O que fica atrás do cabeçalho não conta como visto. */
+type Tela = { largura: number; altura: number; cabecalho: number };
 
 /** Se tudo fica dentro da tela, abaixo do cabeçalho, e nenhum painel cobre um texto da lista. */
-export function cabe(textos: Caixa[], paineis: Caixa[], tela: { largura: number; altura: number }): boolean {
+export function cabe(textos: Caixa[], paineis: Caixa[], tela: Tela): boolean {
   const dentro = (c: Caixa) =>
-    c.cima >= CABECALHO && c.baixo <= tela.altura && c.esquerda >= 0 && c.direita <= tela.largura;
+    c.cima >= tela.cabecalho && c.baixo <= tela.altura && c.esquerda >= 0 && c.direita <= tela.largura;
   const separados = (texto: Caixa, painel: Caixa) =>
     texto.baixo <= painel.cima || texto.direita <= painel.esquerda;
   return [...textos, ...paineis].every(dentro) && textos.every((t) => paineis.every((p) => separados(t, p)));
@@ -81,7 +84,7 @@ export function cabe(textos: Caixa[], paineis: Caixa[], tela: { largura: number;
  */
 const ESPACO = '(min-height: 40em), (min-width: 48em) and (min-height: 32.5em)';
 
-export function cena(secao: HTMLElement, palco: HTMLElement): Parte {
+export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElement): Parte {
   const rotulos = secao.querySelectorAll<HTMLElement>('h2');
   const nomes = [...secao.querySelectorAll<HTMLElement>('.servicos-lista h3')];
   const paineis = [...secao.querySelectorAll<HTMLElement>('.painel')];
@@ -108,6 +111,16 @@ export function cena(secao: HTMLElement, palco: HTMLElement): Parte {
     direita: palco.offsetLeft + el.offsetLeft + el.offsetWidth,
   });
 
+  /**
+   * A altura do cabeçalho rolado, que é como ele está na cena. A medida pode acontecer no topo da página ou no meio
+   * da transição, com outro espaço interno: vale o conteúdo dele, que cresce com a fonte do navegador.
+   */
+  function cabecalhoRolado(): number {
+    const { paddingTop, paddingBottom } = getComputedStyle(cabecalho);
+    const espaco = Number.parseFloat(paddingTop) + Number.parseFloat(paddingBottom);
+    return cabecalho.offsetHeight - espaco + 2 * ESPACO_DO_CABECALHO;
+  }
+
   function mostrar(nova: number) {
     posicao = nova;
     const n = suavizar(nova);
@@ -127,8 +140,9 @@ export function cena(secao: HTMLElement, palco: HTMLElement): Parte {
   return {
     medir(quadro) {
       topo = secao.getBoundingClientRect().top + quadro.rolagem;
-      if (presa && !cabe([...rotulos, ...nomes].map(caixa), paineis.map(caixa), quadro))
-        naoCoube = tamanho(quadro);
+      if (!presa) return;
+      const tela = { ...quadro, cabecalho: cabecalhoRolado() };
+      if (!cabe([...rotulos, ...nomes].map(caixa), paineis.map(caixa), tela)) naoCoube = tamanho(quadro);
     },
     desenhar(quadro) {
       if (!espaco.matches || naoCoube === tamanho(quadro)) {
@@ -163,9 +177,10 @@ export function cena(secao: HTMLElement, palco: HTMLElement): Parte {
 export function ligarCena() {
   const secao = document.querySelector<HTMLElement>('.servicos');
   const palco = secao?.querySelector<HTMLElement>('.miolo');
-  if (!secao || !palco) return;
+  const cabecalho = document.querySelector<HTMLElement>('.cabecalho');
+  if (!secao || !palco || !cabecalho) return;
   try {
-    acompanhar(cena(secao, palco));
+    acompanhar(cena(secao, palco, cabecalho));
   } catch (erro) {
     reportError(erro);
   }

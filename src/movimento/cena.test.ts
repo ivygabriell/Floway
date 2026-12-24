@@ -65,7 +65,7 @@ test('R-03: no meio da troca, os dois painéis estão quase apagados, e nenhum c
 });
 
 describe('R-13: a cena só vale onde cabe inteira', () => {
-  const TELA = { largura: 1000, altura: 800 };
+  const TELA = { largura: 1000, altura: 800, cabecalho: 60 };
   const texto = { cima: 200, baixo: 260, esquerda: 50, direita: 400 };
   const aoLado = { cima: 180, baixo: 500, esquerda: 600, direita: 970 };
 
@@ -83,6 +83,10 @@ describe('R-13: a cena só vale onde cabe inteira', () => {
 
   test('não cabe se um texto fica atrás do cabeçalho', () => {
     expect(cabe([{ ...texto, cima: 59 }], [aoLado], TELA)).toBe(false);
+  });
+
+  test('não cabe se o cabeçalho cresce com a fonte do navegador até cobrir um texto', () => {
+    expect(cabe([{ ...texto, cima: 100 }], [aoLado], { ...TELA, cabecalho: 104 })).toBe(false);
   });
 
   test('não cabe se o painel passa do pé da tela', () => {
@@ -126,7 +130,17 @@ describe('R-10: quando a cena prende e quando solta', () => {
       fontesChegaram = pronto;
     });
     vi.stubGlobal('document', { fonts: { ready } });
-    const parte = cena(secao as unknown as HTMLElement, { offsetLeft: 0 } as HTMLElement);
+    // No topo da página: 44 px de botão e 14 px de espaço em cima e embaixo.
+    const cabecalho = { offsetHeight: 72, padding: '14px' };
+    vi.stubGlobal('getComputedStyle', ({ padding }: { padding: string }) => ({
+      paddingTop: padding,
+      paddingBottom: padding,
+    }));
+    const parte = cena(
+      secao as unknown as HTMLElement,
+      { offsetLeft: 0 } as HTMLElement,
+      cabecalho as unknown as HTMLElement,
+    );
     /** Um quadro com a rolagem dada. A seção é medida com a página no topo. */
     const quadro = (rolagem: number, agora = 0): Quadro => ({
       y: rolagem,
@@ -138,7 +152,7 @@ describe('R-10: quando a cena prende e quando solta', () => {
     });
     parte.medir(quadro(0));
     const acesos = () => nomes.flatMap(({ style }, i) => (style.opacity === '1' ? [i] : []));
-    return { parte, quadro, dataset, nomes, paineis, espaco, zoom, acesos, fontesChegaram };
+    return { parte, quadro, dataset, nomes, paineis, espaco, zoom, acesos, fontesChegaram, cabecalho };
   }
 
   test('no primeiro quadro, prende já no serviço em que a rolagem está, sem animar', () => {
@@ -194,6 +208,29 @@ describe('R-10: quando a cena prende e quando solta', () => {
     expect(dataset).toEqual({});
     parte.medir(quadro(0));
     parte.desenhar(quadro(2100, 32));
+
+    expect(dataset).toEqual({});
+  });
+
+  test('medida no topo da página, conta o cabeçalho rolado, que é mais baixo', () => {
+    const { parte, quadro, dataset, nomes } = montar();
+    parte.desenhar(quadro(2100));
+    nomes[0].offsetTop = 62;
+
+    parte.medir(quadro(0));
+    parte.desenhar(quadro(2100, 16));
+
+    expect(dataset).toEqual({ cena: '' });
+  });
+
+  test('com o cabeçalho mais alto, por causa da fonte do navegador, solta', () => {
+    const { parte, quadro, dataset, nomes, cabecalho } = montar();
+    parte.desenhar(quadro(2100));
+    nomes[0].offsetTop = 62;
+    cabecalho.offsetHeight = 116;
+
+    parte.medir(quadro(0));
+    parte.desenhar(quadro(2100, 16));
 
     expect(dataset).toEqual({});
   });

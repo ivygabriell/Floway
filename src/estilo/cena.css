@@ -12,7 +12,7 @@
   position: sticky;
   top: 0;
   height: 100svh;
-  padding-top: 64px;
+  padding-top: calc(var(--pagina-altura-cabecalho-rolado) + 4px);
 }
 
 .servicos[data-cena] .servicos-lista {
@@ -29,7 +29,7 @@
 .servicos[data-cena] h3 {
   width: fit-content;
   margin-bottom: 0;
-  font-size: clamp(1.625rem, 5.2svh, 2.75rem);
+  font-size: clamp(1.625rem, 5.2svh * var(--escala-da-fonte, 1), 2.75rem);
   white-space: nowrap;
   transform-origin: 0 50%;
 }
@@ -50,12 +50,12 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding-top: 56px;
+    padding-top: 3.5rem;
   }
 
   /* Numa tela baixa, os nomes também cabem pela altura. */
   .servicos[data-cena] h3 {
-    font-size: clamp(2rem, min(4.8vw, 8svh), 4.25rem);
+    font-size: clamp(2rem, min(4.8vw, 8svh) * var(--escala-da-fonte, 1), 4.25rem);
   }
 
   .servicos[data-cena] .painel {
