@@ -254,7 +254,7 @@ const destinosDaPagina = (page: Page) =>
       ['href', 'src', 'action', 'formaction'].map((a) => el.getAttribute(a) ?? '').join(' '),
     ),
   );
-const LEVA_RESPOSTA = /SEGREDO|%53|text=|feira|manh/i;
+const LEVA_RESPOSTA = /SEGREDO|%53|text=|feira|manh|\d{4}-\d{2}-\d{2}/i;
 
 test('R-06: até o resumo, nenhum link nem formulário da página leva uma resposta', async ({ page }) => {
   await page.goto('/');

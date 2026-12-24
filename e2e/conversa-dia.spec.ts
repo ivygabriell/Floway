@@ -775,6 +775,30 @@ test.describe('R-07: a página aberta de um dia para o outro', () => {
     await exigirOutroDia(page);
   });
 
+  test('com o calendário aberto, a seta do mês já mostra riscado o dia que venceu', async ({ page }) => {
+    await chegarAoDia(page, '2026-12-22T23:50:00-03:00');
+    await expect(dia(page, AMANHA)).not.toHaveAttribute('aria-disabled');
+    await virarODia(page);
+
+    await botao(page, 'Próximo mês').click();
+    await botao(page, 'Mês anterior').click();
+
+    await expect(dia(page, AMANHA)).toHaveAttribute('aria-disabled', 'true');
+    expect((await permitidos(page))[0]).toBe('24');
+  });
+
+  test('com o calendário aberto, a tecla já mostra riscado o dia que venceu', async ({ page }) => {
+    await chegarAoDia(page, '2026-12-22T23:50:00-03:00');
+    await dia(page, AMANHA).focus();
+    await virarODia(page);
+
+    await page.keyboard.press('ArrowRight');
+
+    await expect(dia(page, 'quinta-feira, 24 de dezembro de 2026')).toBeFocused();
+    await expect(dia(page, AMANHA)).toHaveAttribute('aria-disabled', 'true');
+    expect((await permitidos(page))[0]).toBe('24');
+  });
+
   test('ao mudar outra resposta, o dia vencido é perguntado de novo antes do resumo', async ({ page }) => {
     await deixarVencerNoResumo(page);
 
