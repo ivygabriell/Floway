@@ -145,6 +145,10 @@
   padding: 12px;
 }
 
+.anel-site {
+  padding-bottom: 6px;
+}
+
 .anel-site b {
   display: block;
   margin: 5px 0 9px;
@@ -173,13 +177,13 @@
   box-shadow: none;
 }
 
-.anel-agenda p {
+.anel-agenda div {
   display: flex;
   gap: 14px;
   padding-block: 5px;
 }
 
-.anel-agenda p + p {
+.anel-agenda div + div {
   border-top: var(--traco-fino) solid color-mix(in srgb, var(--cor-grafite) 14%, transparent);
 }
 
@@ -209,6 +213,15 @@
   height: 20px;
   border-radius: 7px;
   background-color: color-mix(in srgb, var(--cor-grafite) 10%, transparent);
+}
+
+/* As quatro semanas cabem inteiras no cartão. */
+.anel-mes .anel-dias {
+  row-gap: 6px;
+}
+
+.anel-mes .anel-dias i {
+  height: 17px;
 }
 
 .anel-dias .anel-dia-marcado {

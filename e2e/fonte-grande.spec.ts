@@ -3,6 +3,7 @@
 // mesma proporção do texto. A fonte padrão muda só o que é medido em rem, e só o protocolo do Chromium a troca.
 // Fonte: https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-setFontSizes
 import { expect, type Page, test } from '@playwright/test';
+import { voltaInteira } from './anel-medidas';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
 
 test.use({ reducedMotion: 'reduce' });
@@ -142,6 +143,30 @@ for (const tela of TELAS) {
 
       await expect(page.locator(cartoes)).toHaveCount(6);
       expect(await caixasForaDaTela(page, cartoes)).toEqual([]);
+    });
+
+    test('R-01: o anel da abertura encolhe ou sai, e nunca passa por trás do texto', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+      await expect(page.locator('.anel-camada')).toHaveCount(2);
+
+      // Sem espaço, ele sai com hidden e não tem ponto nenhum na tela: o topo fica no infinito.
+      const { topo, fimDoTexto } = await voltaInteira(page);
+
+      expect(topo).toBeGreaterThan(fimDoTexto);
+    });
+
+    test('R-13: no anel da abertura, nenhum texto sai do próprio cartão', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+
+      const cortados = await page
+        .locator('.anel-frente .anel-cartao')
+        .evaluateAll((els) =>
+          els
+            .filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+            .map((el) => el.textContent?.trim()),
+        );
+
+      expect(cortados).toEqual([]);
     });
 
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {
