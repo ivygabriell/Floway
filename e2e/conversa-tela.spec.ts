@@ -1,5 +1,5 @@
-// R-06, R-08, R-10 e R-13: a tela da conversa parada, em cada estado: medidas, contraste por pixel, axe, larguras,
-// foco à vista e nenhum salto. As telas são as R-06-conversa-* e a R-08-conversa-resumo, sem a rede (#12) e o bot (#18).
+// R-06, R-07, R-08, R-10 e R-13: a tela da conversa parada, em cada estado: medidas, contraste por pixel, axe, larguras,
+// foco à vista e nenhum salto. As telas são as R-06-conversa-*, a R-07-conversa-calendario e a R-08-conversa-resumo, sem a rede (#12) e o bot (#18).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { contrasteDoDesenho, piorContrasteDoTexto } from './pixels';
@@ -34,6 +34,12 @@ const ESTADOS: Record<string, (page: Page) => Promise<void>> = {
       .getByRole('button', { name: /^Mudar resposta/ })
       .click();
   },
+  'no calendário': async (page) => {
+    await chegarAoCalendario(page, 'Clínica Exemplo', 'Ana');
+    await dia(page, 28).click();
+    await cartao(page).getByText('Tarde', { exact: true }).click();
+    await page.mouse.move(0, 0);
+  },
   'no resumo': (page) => chegarAoResumo(page, 'Clínica Exemplo', 'Ana'),
   'no resumo com respostas longas': (page) => chegarAoResumo(page, 'm'.repeat(300), LONGA),
   'com a mensagem copiada': async (page) => {
@@ -60,13 +66,35 @@ const ESTADOS: Record<string, (page: Page) => Promise<void>> = {
 
 const LONGA = 'Ana Beatriz da recepção '.repeat(12).trim();
 
-async function chegarAoResumo(page: Page, clinica: string, nome: string) {
+/** Um dia de dezembro de 2026, na grade. */
+const dia = (page: Page, numero: number) => cartao(page).locator(`[data-dia="2026-12-${numero}"]`);
+
+/** Responde às quatro primeiras perguntas numa terça, 22 de dezembro de 2026. */
+async function chegarAoCalendario(page: Page, clinica: string, nome: string) {
+  await page.clock.setFixedTime(new Date('2026-12-22T12:00:00-03:00'));
   await opcao(page, 'Confirmar consultas').click();
   await opcao(page, 'Odontologia').click();
   await campo(page).fill(clinica);
   await enviar(page).click();
   await campo(page).fill(nome);
   await enviar(page).click();
+  await expect(pergunta(page)).toHaveText('Que dia fica melhor para a gente conversar?');
+  // A pausa de uma pessoa: perto do toque em "Enviar", o próximo contaria como toque duplo.
+  await page.waitForTimeout(400);
+}
+
+/** Escolhe amanhã, deixa o dia virar e tenta continuar: o calendário volta com o aviso. */
+async function deixarODiaVencer(page: Page) {
+  await chegarAoCalendario(page, 'Clínica Exemplo', 'Ana');
+  await dia(page, 23).click();
+  await page.clock.setFixedTime(new Date('2026-12-23T00:05:00-03:00'));
+  await opcao(page, 'Continuar').click();
+  await expect(cartao(page).getByRole('alert')).toHaveText(/não está mais disponível/);
+}
+
+async function chegarAoResumo(page: Page, clinica: string, nome: string) {
+  await chegarAoCalendario(page, clinica, nome);
+  await opcao(page, 'Seguir sem escolher').click();
   await expect(pergunta(page)).toHaveText('Confira a sua mensagem');
   await page.mouse.move(0, 0);
 }
@@ -93,6 +121,8 @@ for (const [estado, chegar] of Object.entries(ESTADOS)) {
 
   // O axe não decide o contraste sobre o degradê e o vidro: cada texto da seção é medido sobre o fundo real.
   test(`R-10: a conversa ${estado} tem cada texto a 4,5:1, ou 3:1 a partir de 24 px`, async ({ page }) => {
+    // O calendário tem mais de 50 textos, e cada um é uma captura: passa dos 30 s com a máquina ocupada.
+    test.slow(estado === 'no calendário');
     await page.goto('/');
     await chegar(page);
     // Marca cada elemento da seção que tem texto próprio à vista.
@@ -150,6 +180,159 @@ test('R-13: em 320 px, uma palavra de 300 letras quebra dentro do balão', async
   expect(balao).toBeGreaterThan(chat);
   expect(await larguraQueSobra(page)).toBe(0);
   expect(await cartao(page).evaluate((c) => c.scrollWidth - c.clientWidth)).toBe(0);
+});
+
+/** A caixa de cada dia do mês à vista e a do cartão. */
+const medirDias = (page: Page) =>
+  cartao(page).evaluate((c) => ({
+    dentro: { esquerda: c.getBoundingClientRect().left, direita: c.getBoundingClientRect().right },
+    dias: [...c.querySelectorAll('[data-dia]')].map((d) => {
+      const { left, right, top, bottom } = d.getBoundingClientRect();
+      return { left, right, top, bottom };
+    }),
+  }));
+
+// 48 px de largura no computador, 44 em 390 px e 34 em 320 px; a altura é a da tela aprovada.
+for (const [largura, doDia] of [
+  [1440, 48],
+  [390, 44],
+  [320, 34],
+]) {
+  test(`R-07: em ${largura} px, cada dia tem ${doDia} x 42 px, cabe no cartão e não invade o vizinho`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: largura, height: 844 });
+    await page.goto('/');
+    await ESTADOS['no calendário'](page);
+
+    const { dentro, dias } = await medirDias(page);
+
+    expect(dias).toHaveLength(31);
+    expect(new Set(dias.map((d) => Math.round(d.bottom - d.top)))).toEqual(new Set([42]));
+    expect(new Set(dias.map((d) => Math.floor(d.right - d.left)))).toEqual(new Set([doDia]));
+    expect(Math.min(...dias.map((d) => d.left))).toBeGreaterThanOrEqual(dentro.esquerda + 20);
+    expect(Math.max(...dias.map((d) => d.right))).toBeLessThanOrEqual(dentro.direita - 20);
+    const sobrepostos = dias.flatMap((a, i) =>
+      dias
+        .slice(i + 1)
+        .filter(
+          (b) =>
+            a.left < b.right - 0.1 &&
+            b.left < a.right - 0.1 &&
+            a.top < b.bottom - 0.1 &&
+            b.top < a.bottom - 0.1,
+        ),
+    );
+    expect(sobrepostos).toEqual([]);
+  });
+}
+
+test('R-07: o dia que não pode é riscado, e o escolhido tem fundo e peso', async ({ page }) => {
+  await page.goto('/');
+  await ESTADOS['no calendário'](page);
+
+  await expect(dia(page, 26)).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(dia(page, 29)).toHaveCSS('text-decoration-line', 'none');
+  await expect(dia(page, 28)).toHaveCSS('background-color', 'rgb(0, 47, 167)');
+  await expect(dia(page, 28)).toHaveCSS('font-weight', '600');
+});
+
+test('R-07: a letra de cada dia da semana fica no centro da coluna dela', async ({ page }) => {
+  await page.goto('/');
+  await ESTADOS['no calendário'](page);
+
+  const centros = await cartao(page).evaluate((c) => {
+    const centro = (el: Element) => {
+      const texto = document.createRange();
+      texto.selectNodeContents(el);
+      const { left, right } = texto.getBoundingClientRect();
+      return (left + right) / 2;
+    };
+    const semana = c.querySelectorAll('tbody tr')[1].querySelectorAll('td');
+    return [...c.querySelectorAll('th')].map((th, i) => Math.abs(centro(th) - centro(semana[i])));
+  });
+
+  expect(centros).toHaveLength(7);
+  expect(Math.max(...centros)).toBeLessThanOrEqual(1);
+});
+
+test('R-07: hoje tem um traço embaixo, com 3:1', async ({ page }) => {
+  await page.goto('/');
+  await ESTADOS['no calendário'](page);
+  await dia(page, 22).scrollIntoViewIfNeeded();
+  const caixa = await dia(page, 22).boundingBox();
+  if (!caixa) throw new Error('hoje não está na página');
+  const x = caixa.x + caixa.width / 2;
+
+  const contraste = await contrasteDoDesenho(
+    page,
+    { x: x - 6, y: caixa.y + 33, width: 12, height: 5 },
+    { x, y: caixa.y + 40 },
+  );
+
+  expect(contraste).toBeGreaterThanOrEqual(3);
+});
+
+test('R-07: a seta do mês tem 44 px e aparece com 3:1 sobre o cartão', async ({ page }) => {
+  await page.goto('/');
+  await ESTADOS['no calendário'](page);
+  const proximo = opcao(page, 'Próximo mês');
+  await proximo.scrollIntoViewIfNeeded();
+  const caixa = await proximo.boundingBox();
+  if (!caixa) throw new Error('a seta não está na página');
+
+  expect([caixa.width, caixa.height]).toEqual([44, 44]);
+  expect(await contrasteDoDesenho(page, caixa, { x: caixa.x + 1, y: caixa.y + 1 })).toBeGreaterThanOrEqual(3);
+});
+
+test('R-13: pelo teclado, o dia mostra o anel de foco, com 3:1', async ({ page }) => {
+  await page.goto('/');
+  await ESTADOS['no calendário'](page);
+  await opcao(page, 'Próximo mês').focus();
+
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight');
+
+  await expect(dia(page, 29)).toBeFocused();
+  await expect(dia(page, 29)).toHaveCSS('outline', '2px solid rgb(0, 47, 167)');
+  const caixa = await dia(page, 29).boundingBox();
+  if (!caixa) throw new Error('o dia não está na página');
+  const x = caixa.x + caixa.width / 2;
+  expect(
+    await contrasteDoDesenho(page, { x, y: caixa.y - 5, width: 1, height: 5 }, { x, y: caixa.y - 6 }),
+  ).toBeGreaterThanOrEqual(3);
+});
+
+test('R-13: com cores forçadas, o dia escolhido continua com fundo, e as setas, visíveis', async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/');
+  await ESTADOS['no calendário'](page);
+
+  const fundo = (n: number) => dia(page, n).evaluate((d) => getComputedStyle(d).backgroundColor);
+  expect(await fundo(28)).not.toBe(await fundo(29));
+  await expect(opcao(page, 'Mês anterior')).toHaveCSS('opacity', '1');
+});
+
+test('R-07: numa tela baixa, o aviso do dia vencido fica à vista, abaixo do cabeçalho', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto('/');
+
+  await deixarODiaVencer(page);
+
+  const aviso = cartao(page).getByRole('alert');
+  await exigirInteiroNaTela(aviso);
+  expect((await aviso.boundingBox())?.y).toBeGreaterThanOrEqual(72);
+});
+
+test('R-07: o aviso do dia vencido tem 4,5:1 e cabe em 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  await deixarODiaVencer(page);
+
+  expect(await piorContrasteDoTexto(page, '#conversa .aviso')).toBeGreaterThanOrEqual(4.5);
+  expect(await larguraQueSobra(page)).toBe(0);
 });
 
 // O texto de um campo não é um nó de texto, e a medida de cada estado não o vê.
@@ -229,7 +412,7 @@ test('R-08: o link tem 48 px de altura, e "Mudar" e "Copiar mensagem", pelo meno
   const botoes = await cartao(page)
     .getByRole('button')
     .evaluateAll((b) => b.map((el) => el.getBoundingClientRect().height));
-  expect(botoes).toHaveLength(5);
+  expect(botoes).toHaveLength(6);
   expect(Math.min(...botoes)).toBeGreaterThanOrEqual(28);
 });
 
@@ -253,8 +436,8 @@ test('R-08: cada linha do resumo tem 64 px, com "Mudar" centrado à direita', as
       }),
     );
 
-  expect(linhas.map((l) => l.altura)).toEqual([64, 64, 64, 64]);
-  expect(linhas.map((l) => l.aDireita)).toEqual([0, 0, 0, 0]);
+  expect(linhas.map((l) => l.altura)).toEqual([64, 64, 64, 64, 64]);
+  expect(linhas.map((l) => l.aDireita)).toEqual([0, 0, 0, 0, 0]);
   expect(Math.max(...linhas.map((l) => l.foraDoCentro))).toBeLessThanOrEqual(1);
 });
 
@@ -491,9 +674,9 @@ async function contrasteDoAnel(page: Page) {
 test('R-13: pelo teclado, "Mudar", o link e "Copiar mensagem" mostram o anel de foco', async ({ page }) => {
   await page.goto('/');
   await ESTADOS['no resumo'](page);
-  const ultimoMudar = cartao(page).getByRole('button', { name: 'Mudar seu nome' });
+  const ultimoMudar = cartao(page).getByRole('button', { name: 'Mudar preferência para conversar' });
   const link = cartao(page).getByRole('link', { name: 'Abrir no WhatsApp' });
-  await cartao(page).getByRole('button', { name: 'Mudar clínica' }).focus();
+  await cartao(page).getByRole('button', { name: 'Mudar seu nome' }).focus();
 
   await page.keyboard.press('Tab');
   await expect(ultimoMudar).toBeFocused();

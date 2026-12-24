@@ -103,7 +103,7 @@ test('ao abrir, rolar e sair, nada fica gravado no navegador', async ({ page, co
   expect(await context.cookies()).toEqual([]);
 });
 
-// R-06 e R-08: a conversa inteira, até o resumo, com texto que tenta escapar. Aqui a régua é mais dura que a de
+// R-06, R-07 e R-08: a conversa inteira, até o resumo, com texto que tenta escapar. Aqui a régua é mais dura que a de
 // fora do site: enquanto a pessoa responde e confere, nenhuma requisição, nem para o próprio site, nenhuma
 // navegação, nenhum endereço novo e nada na área de transferência. O link "Abrir no WhatsApp", que só existe no
 // resumo, é a única saída, e só com o toque dela.
@@ -121,7 +121,19 @@ async function tocarEmMudar(page: Page, nome: string) {
   await page.locator('#conversa').getByRole('button', { name: nome }).click();
 }
 
-/** Responde às quatro perguntas, passa do limite uma vez, muda a primeira resposta e volta ao resumo. */
+/** Na última pergunta, com a pausa de uma pessoa, escolhe o primeiro dia permitido e "Manhã". */
+async function escolherODia(page: Page) {
+  const conversa = page.locator('#conversa .chat');
+  await page.waitForTimeout(400);
+  await conversa.locator('td[aria-selected="false"]').first().click();
+  await conversa.getByText('Manhã', { exact: true }).click();
+  await expect(conversa.locator('td[aria-selected="true"]')).toHaveCount(1);
+  await expect(conversa.getByRole('radio', { name: 'Manhã' })).toBeChecked();
+}
+/** O dia e o período escolhidos, como aparecem no resumo e na mensagem. */
+const O_DIA = /^(segunda|terça|quarta|quinta|sexta)-feira, \d+º? de [a-zç]+, de manhã$/;
+
+/** Responde às cinco perguntas, passa do limite uma vez, muda a primeira resposta e volta ao resumo. */
 async function conversarInteiro(page: Page) {
   const conversa = page.locator('#conversa .chat');
   const campo = conversa.getByRole('textbox');
@@ -137,6 +149,8 @@ async function conversarInteiro(page: Page) {
   await expect(conversa.getByRole('alert')).toHaveText('São até 300 caracteres. Você escreveu 301.');
   await campo.fill(RESPOSTAS.nome);
   await enviar.click();
+  await escolherODia(page);
+  await conversa.getByRole('button', { name: 'Continuar' }).click();
   await tocarEmMudar(page, 'Mudar o que mais toma tempo');
   await campo.fill(`${RESPOSTAS.dor} de novo`);
   await enviar.click();
@@ -145,6 +159,7 @@ async function conversarInteiro(page: Page) {
     RESPOSTAS.tipo,
     /SEGREDO3\s+segunda linha/,
     RESPOSTAS.nome,
+    O_DIA,
   ]);
 }
 
@@ -239,7 +254,7 @@ const destinosDaPagina = (page: Page) =>
       ['href', 'src', 'action', 'formaction'].map((a) => el.getAttribute(a) ?? '').join(' '),
     ),
   );
-const LEVA_RESPOSTA = /SEGREDO|%53|text=/i;
+const LEVA_RESPOSTA = /SEGREDO|%53|text=|feira|manh|\d{4}-\d{2}-\d{2}/i;
 
 test('R-06: até o resumo, nenhum link nem formulário da página leva uma resposta', async ({ page }) => {
   await page.goto('/');
@@ -254,6 +269,12 @@ test('R-06: até o resumo, nenhum link nem formulário da página leva uma respo
   const destinos = await destinosDaPagina(page);
   expect(destinos.length).toBeGreaterThan(3);
   expect(destinos.filter((d) => LEVA_RESPOSTA.test(d))).toEqual([]);
+  await expect(conversa.getByRole('link')).toHaveCount(0);
+
+  await conversa.getByRole('button', { name: 'Enviar resposta' }).click();
+  await escolherODia(page);
+
+  expect((await destinosDaPagina(page)).filter((d) => LEVA_RESPOSTA.test(d))).toEqual([]);
   await expect(conversa.getByRole('link')).toHaveCount(0);
 });
 
@@ -327,6 +348,26 @@ test('R-06: ao recarregar, o que estava escrito no campo não reaparece', async 
   await expect(page.locator('#conversa textarea')).toHaveValue('');
 });
 
+test('R-07: ao recarregar, o dia e o período escolhidos não reaparecem', async ({ page }) => {
+  await page.goto('/');
+  const conversa = page.locator('#conversa .chat');
+  const responderAsQuatro = async () => {
+    for (const resposta of ['a', 'b', 'c', 'd']) {
+      await conversa.getByRole('textbox').fill(resposta);
+      await conversa.getByRole('button', { name: 'Enviar resposta' }).click();
+    }
+    await expect(conversa.getByRole('heading')).toHaveText('Que dia fica melhor para a gente conversar?');
+  };
+  await responderAsQuatro();
+  await escolherODia(page);
+
+  await page.reload();
+
+  await responderAsQuatro();
+  await expect(conversa.locator('[aria-selected="true"]')).toHaveCount(0);
+  await expect(conversa.locator('input:checked')).toHaveCount(0);
+});
+
 // Para restaurar a sessão, o navegador guarda em disco o texto dos campos, menos os com autocomplete="off"
 // (no Firefox, toolkit/components/sessionstore/SessionStoreUtils.cpp). O campo só sugere o nome enquanto está
 // vazio; com algo escrito, sai dessa conta.
@@ -371,6 +412,23 @@ test('R-06: na página que volta do cache do navegador, a conversa recomeça vaz
   await expect(conversa.locator('.resumo')).toHaveCount(0);
   await expect(conversa.getByRole('link')).toHaveCount(0);
   expect(await page.content()).not.toContain('SEGREDO');
+});
+
+test('R-07: na página que volta do cache, o dia e o período também se apagam', async ({ page }) => {
+  await page.goto('/');
+  await conversarInteiro(page);
+
+  await voltarDoCache(page, true);
+
+  const conversa = page.locator('#conversa .chat');
+  expect(await conversa.innerHTML()).not.toMatch(/feira|manhã/);
+  for (const resposta of ['a', 'b', 'c', 'd']) {
+    await conversa.getByRole('textbox').fill(resposta);
+    await conversa.getByRole('button', { name: 'Enviar resposta' }).click();
+  }
+  await expect(conversa.getByRole('heading')).toHaveText('Que dia fica melhor para a gente conversar?');
+  await expect(conversa.locator('[aria-selected="true"]')).toHaveCount(0);
+  await expect(conversa.locator('input:checked')).toHaveCount(0);
 });
 
 // Sem a permissão, o Chromium dos testes recusa a cópia, e a mensagem aparece num campo, fora do HTML da página.

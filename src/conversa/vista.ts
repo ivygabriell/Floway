@@ -1,11 +1,24 @@
-// A tela da conversa (R-06 e R-08): mostra uma pergunta por vez e as respostas dadas e, no fim, a mensagem para
+// A tela da conversa (R-06, R-07 e R-08): mostra uma pergunta por vez e as respostas dadas e, no fim, a mensagem para
 // conferir, no lugar do link direto que vem no HTML. É a única parte da conversa que toca na página. O que a
 // pessoa escreve entra só como texto (append, textContent e value) e fica nas variáveis daqui. Fechar ou
 // recarregar a página apaga tudo. Sair dela, não: o navegador pode guardá-la inteira, e quem apaga é a volta, no
 // pageshow. As respostas só saem daqui pelo toque em "Abrir no WhatsApp" ou em "Copiar mensagem".
-import { type PassoDeTexto, type Recusa, type Respostas, responder } from './estado';
-import { enderecoDoWhatsapp, montarMensagem } from './mensagem';
-import { avisoDoErro, type Passo, passoDe, proximoPasso, ROTEIRO } from './roteiro';
+import { moverFoco, mudarMes, ondeComeca, semanasDoMes } from './calendario';
+import { type Dia, diaPorExtenso, hojeNoAparelho, mesEAno, podeEscolher } from './datas';
+import { type PassoDeTexto, type Preferencia, type Recusa, type Respostas, responder } from './estado';
+import { enderecoDoWhatsapp, montarMensagem, respostaEmTexto } from './mensagem';
+import {
+  avisoDoErro,
+  DIA_VENCIDO,
+  type Passo,
+  type PassoDoDia,
+  type PassoEscrito,
+  PERIODOS,
+  passoDe,
+  proximoPasso,
+  ROTEIRO,
+  SO_PREFERENCIA,
+} from './roteiro';
 
 /** A altura do campo: de uma a cinco linhas de 24 px, com 20 px de espaço interno. */
 const ALTURA_DE_UMA_LINHA = 44;
@@ -17,6 +30,8 @@ const TEMPO_DO_TOQUE_DUPLO = 350;
 const DISTANCIA_DO_TOQUE_DUPLO = 24;
 /** Quanto o recado da cópia fica vazio antes de voltar, em ms: alguns quadros, para a mudança ser percebida. */
 const TEMPO_DO_RECADO_VAZIO = 100;
+const SEM_ESCOLHA: Preferencia = { dia: null, periodo: null };
+const DIAS_DA_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 function novo<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -31,6 +46,7 @@ function novo<K extends keyof HTMLElementTagNameMap>(
 
 const PARA_CIMA = 'M12 19V5M6 11l6-6 6 6';
 const PARA_A_DIREITA = 'M5 12h14M13 6l6 6-6 6';
+const PARA_A_ESQUERDA = 'M19 12H5M11 6l-6 6 6 6';
 
 function seta(desenho: string) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -43,19 +59,26 @@ function seta(desenho: string) {
   return svg;
 }
 
+/** A página pode ficar aberta de um dia para o outro: o dia de hoje é lido a cada toque. */
+const hojeAgora = () => hojeNoAparelho(new Date());
+const venceu = (p: Preferencia | undefined) => Boolean(p?.dia && !podeEscolher(p.dia, hojeAgora()));
+
 /** Troca o link direto do cartão pela conversa. Se a montagem falhar, o cartão fica como estava. */
 export function ligarConversa(cartao: HTMLElement) {
   if (!cartao.querySelector('.direto')) return;
 
   let respostas: Respostas = {};
   // O que a pessoa escreveu e ainda não enviou, para não se perder quando ela muda outra resposta.
-  let rascunhos: Respostas = {};
+  let rascunhos: Partial<Record<PassoDeTexto, string>> = {};
+  // O calendário como a pessoa o deixou, também antes de ela seguir.
+  let escolha = SEM_ESCOLHA;
 
   // O segundo clique de um clique duplo cairia no que acabou de aparecer no mesmo lugar: outra opção, ou o
   // link do WhatsApp. Só o primeiro vale, desde que tenha acionado um botão ou o link: um toque no vão não conta.
   // O iPhone manda os dois com detail 1, e aí contam o tempo e o lugar. O teclado manda detail 0 e passa sempre;
   // escrever entre um clique e outro também libera o segundo. O clique barrado conta como o último: um terceiro,
-  // logo depois dele, ainda é da mesma sequência.
+  // logo depois dele, ainda é da mesma sequência. Na seta do mês, os dois valem: ela fica no lugar, e quem toca
+  // duas vezes quer andar dois meses.
   let ultimo: MouseEvent | null = null;
   cartao.addEventListener(
     'click',
@@ -66,12 +89,15 @@ export function ligarConversa(cartao: HTMLElement) {
         Math.hypot(evento.clientX - ultimo.clientX, evento.clientY - ultimo.clientY) <
           DISTANCIA_DO_TOQUE_DUPLO;
       if (ultimo && (evento.detail > 1 || (evento.detail === 1 && perto))) {
+        const seta = (evento.target as Element).closest('.seta-do-mes');
+        const naMesmaSeta = seta?.contains(ultimo.target as Node) ?? false;
+        ultimo = evento;
+        if (naMesmaSeta) return;
         evento.preventDefault();
         evento.stopPropagation();
-        ultimo = evento;
         return;
       }
-      const acionou = evento.detail > 0 && (evento.target as Element).closest('button, a');
+      const acionou = evento.detail > 0 && (evento.target as Element).closest('button, a, [data-dia]');
       ultimo = acionou ? evento : null;
     },
     { capture: true },
@@ -104,6 +130,7 @@ export function ligarConversa(cartao: HTMLElement) {
     const focoNoCartao = cartao.contains(document.activeElement);
     respostas = {};
     rascunhos = {};
+    escolha = SEM_ESCOLHA;
     mostrar(proximoPasso(respostas));
     if (focoNoCartao) cartao.querySelector('h3')?.focus({ preventScroll: true });
   }
@@ -125,6 +152,20 @@ export function ligarConversa(cartao: HTMLElement) {
     const campo = cartao.querySelector('textarea');
     // Vazio, o campo já tem a altura do CSS: a primeira montagem não depende de medir a página.
     if (campo?.value) ajustarAltura(campo);
+  }
+
+  /** Esquece o dia que deixou de valer com a página aberta, e diz se havia um. O período fica. */
+  function esquecerDiaVencido() {
+    const havia = venceu(respostas.preferencia) || venceu(escolha);
+    if (venceu(respostas.preferencia)) delete respostas.preferencia;
+    if (venceu(escolha)) escolha = { ...escolha, dia: null };
+    return havia;
+  }
+
+  /** Guarda o que a pessoa mexeu no calendário. O que ela tinha confirmado deixa de valer até ela seguir de novo. */
+  function mexerNaEscolha(mudanca: Partial<Preferencia>) {
+    escolha = { ...escolha, ...mudanca };
+    delete respostas.preferencia;
   }
 
   /** A mensagem para conferir. É o único lugar da página em que um link leva respostas. */
@@ -172,13 +213,14 @@ export function ligarConversa(cartao: HTMLElement) {
       copia.scrollIntoView({ block: 'nearest' });
     });
 
-    return novo(
+    const acoes = novo('div', { class: 'acoes' }, link, copiar);
+    const tela = novo(
       'div',
       { class: 'resumo' },
       novo('p', { class: 'rotulo' }, 'Floway'),
       novo('h3', { tabindex: '-1' }, 'Confira a sua mensagem'),
       novo('dl', {}, ...ROTEIRO.map(linhaDoResumo)),
-      novo('div', { class: 'acoes' }, link, copiar),
+      acoes,
       novo(
         'p',
         { id: 'conversa-abre', class: 'ajuda' },
@@ -186,6 +228,19 @@ export function ligarConversa(cartao: HTMLElement) {
       ),
       copia,
     );
+
+    // Com o dia vencido, a mensagem não sai daqui, e a conversa volta ao calendário. Os botões "Mudar" seguem valendo.
+    const segurar = (evento: Event) => {
+      if (!venceu(respostas.preferencia)) return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      seguirPara(null);
+    };
+    // O clique, o Enter e o botão do meio; e o menu, o arraste e a cópia do que está selecionado.
+    for (const tipo of ['click', 'auxclick']) acoes.addEventListener(tipo, segurar, { capture: true });
+    for (const tipo of ['contextmenu', 'dragstart', 'copy'])
+      tela.addEventListener(tipo, segurar, { capture: true });
+    return tela;
   }
 
   function linhaDoResumo(p: Passo) {
@@ -199,13 +254,17 @@ export function ligarConversa(cartao: HTMLElement) {
       'div',
       {},
       novo('dt', {}, p.rotulo),
-      novo('dd', {}, respostas[p.id] ?? ''),
+      novo('dd', {}, respostaEmTexto(respostas, p) ?? ''),
       novo('dd', {}, mudar),
     );
   }
 
   /** Mostra o próximo passo e leva o foco ao título dele, para o leitor de tela o ler. */
-  function seguirPara(passo: Passo | null, mudando = false) {
+  function seguirPara(pedido: Passo | null, mudando = false) {
+    // O dia só é conferido onde ele importa: no calendário e no resumo.
+    const olhaODia = pedido === null || pedido.id === 'preferencia';
+    const semODia = olhaODia && esquecerDiaVencido();
+    const passo = pedido ?? proximoPasso(respostas);
     mostrar(passo, mudando);
     const titulo = cartao.querySelector('h3');
     if (!titulo) return;
@@ -217,6 +276,9 @@ export function ligarConversa(cartao: HTMLElement) {
     const falta = alto - ALTO_DA_PERGUNTA;
     if (falta < 0) scrollBy({ top: falta });
     else if (fim > innerHeight) scrollBy({ top: Math.min(fim - innerHeight + 24, falta) });
+    // Entra depois da troca, numa região que já está na página, para o leitor de tela o ouvir.
+    const aviso = cartao.querySelector('.aviso');
+    if (aviso && semODia && passo?.id === 'preferencia') aviso.textContent = DIA_VENCIDO;
   }
 
   function guardar(id: PassoDeTexto, novas: Respostas) {
@@ -237,7 +299,12 @@ export function ligarConversa(cartao: HTMLElement) {
           'Mudar resposta',
         );
         mudar.addEventListener('click', () => seguirPara(passoDe(p.id), true));
-        return novo('li', {}, novo('span', { class: 'balao azul' }, respostas[p.id] ?? ''), mudar);
+        return novo(
+          'li',
+          {},
+          novo('span', { class: 'balao azul' }, respostaEmTexto(respostas, p) ?? ''),
+          mudar,
+        );
       }),
     );
   }
@@ -247,11 +314,153 @@ export function ligarConversa(cartao: HTMLElement) {
       novo('p', { class: 'rotulo' }, 'Floway'),
       novo('h3', { id: 'conversa-pergunta', tabindex: '-1' }, passo.pergunta),
     ];
+    if (passo.id === 'preferencia')
+      return novo('div', { class: 'pergunta' }, ...partes, ...calendarioDe(passo));
     if (passo.opcoes.length > 0) partes.push(opcoesDe(passo, mudando));
     return novo('div', { class: 'pergunta' }, ...partes, campoDe(passo));
   }
 
-  function opcoesDe(passo: Passo, mudando: boolean) {
+  /** O aviso, o calendário, o período e os dois jeitos de seguir (R-07). Escolher é opcional. */
+  function calendarioDe(passo: PassoDoDia) {
+    const aviso = novo('p', { class: 'aviso', role: 'alert' });
+    const mes = novo('p', { id: 'conversa-mes', 'aria-live': 'polite' });
+    const corpo = novo('tbody', {});
+    let hoje = hojeAgora();
+    let foco = ondeComeca(escolha.dia, hoje);
+
+    const celula = (dia: Dia | null) => {
+      if (dia === null) return novo('td', {});
+      const td = novo(
+        'td',
+        { 'data-dia': dia, 'aria-label': diaPorExtenso(dia) },
+        String(Number(dia.slice(8))),
+      );
+      if (dia === hoje) td.setAttribute('aria-current', 'date');
+      if (!podeEscolher(dia, hoje)) td.setAttribute('aria-disabled', 'true');
+      return td;
+    };
+    // As células só são refeitas quando o mês ou o dia de hoje muda: escolher um dia não tira o leitor de tela do lugar.
+    let desenhado = '';
+    const pintar = (focar: boolean) => {
+      const titulo = mesEAno(foco);
+      if (desenhado !== titulo + hoje) {
+        desenhado = titulo + hoje;
+        if (mes.textContent !== titulo) mes.textContent = titulo;
+        corpo.replaceChildren(...semanasDoMes(foco).map((semana) => novo('tr', {}, ...semana.map(celula))));
+      }
+      for (const td of corpo.querySelectorAll<HTMLElement>('[data-dia]')) {
+        td.tabIndex = td.dataset.dia === foco ? 0 : -1;
+        if (!td.ariaDisabled) td.ariaSelected = String(td.dataset.dia === escolha.dia);
+        if (focar && td.tabIndex === 0) td.focus();
+      }
+      anterior.setAttribute('aria-disabled', String(mudarMes(foco, -1, hoje) === null));
+      proximo.setAttribute('aria-disabled', String(mudarMes(foco, 1, hoje) === null));
+    };
+
+    // A seta sem mês para mostrar continua no caminho do Tab: desligada de verdade, ela perderia o foco.
+    const setaDoMes = (nome: string, desenho: string, meses: 1 | -1) => {
+      const botao = novo(
+        'button',
+        { type: 'button', class: 'seta-do-mes', 'aria-label': nome },
+        seta(desenho),
+      );
+      botao.addEventListener('click', () => {
+        hoje = hojeAgora();
+        foco = mudarMes(foco, meses, hoje) ?? ondeComeca(foco, hoje);
+        pintar(false);
+      });
+      return botao;
+    };
+    const anterior = setaDoMes('Mês anterior', PARA_A_ESQUERDA, -1);
+    const proximo = setaDoMes('Próximo mês', PARA_A_DIREITA, 1);
+
+    const escolher = (td: HTMLElement) => {
+      const dia = td.dataset.dia;
+      if (!dia || td.ariaDisabled) return;
+      hoje = hojeAgora();
+      const vale = podeEscolher(dia, hoje);
+      mexerNaEscolha({ dia: vale && escolha.dia === dia ? null : dia });
+      // O dia valia quando a tela foi desenhada, e a página ficou aberta: o calendário volta com o aviso.
+      if (!vale) return seguirPara(passo);
+      foco = dia;
+      aviso.textContent = '';
+      pintar(true);
+    };
+
+    const tabela = novo(
+      'table',
+      { role: 'grid', 'aria-labelledby': 'conversa-mes' },
+      novo(
+        'thead',
+        {},
+        novo('tr', {}, ...DIAS_DA_SEMANA.map((d) => novo('th', { scope: 'col', abbr: d }, d[0]))),
+      ),
+      corpo,
+    );
+    tabela.addEventListener('click', (evento) => {
+      const td = (evento.target as Element).closest<HTMLElement>('[data-dia]');
+      if (td) escolher(td);
+    });
+    tabela.addEventListener('keydown', (evento) => {
+      if (evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+      if (evento.key === 'Enter' || evento.key === ' ') {
+        evento.preventDefault();
+        // Segurar a tecla não escolhe e desfaz sem parar.
+        if (!evento.repeat) escolher(evento.target as HTMLElement);
+        return;
+      }
+      hoje = hojeAgora();
+      // Parte do dia que está com o foco: o clique num dia riscado o leva até ele, sem escolher.
+      const partida = (evento.target as HTMLElement).dataset.dia ?? foco;
+      const novoFoco = moverFoco(partida, evento.key, hoje);
+      if (novoFoco === null) return;
+      evento.preventDefault();
+      foco = novoFoco;
+      pintar(true);
+    });
+    pintar(false);
+
+    const seguirCom = (preferencia: Preferencia) => {
+      escolha = preferencia;
+      respostas = { ...respostas, preferencia };
+      seguirPara(proximoPasso(respostas));
+    };
+    const continuar = novo('button', { type: 'button', class: 'botao' }, 'Continuar', seta(PARA_A_DIREITA));
+    continuar.addEventListener('click', () => seguirCom(escolha));
+    const semEscolher = novo('button', { type: 'button', class: 'botao texto' }, 'Seguir sem escolher');
+    semEscolher.addEventListener('click', () => seguirCom(SEM_ESCOLHA));
+
+    return [
+      aviso,
+      novo('div', { class: 'calendario' }, novo('div', { class: 'mes' }, anterior, mes, proximo), tabela),
+      periodos(),
+      novo('p', { class: 'ajuda' }, SO_PREFERENCIA),
+      novo('div', { class: 'acoes' }, continuar, semEscolher),
+    ];
+  }
+
+  function periodos() {
+    return novo(
+      'fieldset',
+      { class: 'periodo' },
+      novo('legend', {}, 'Período'),
+      novo(
+        'div',
+        { class: 'chips' },
+        ...PERIODOS.map(({ valor, nome }) => {
+          // Com "off", o navegador não guarda a escolha com a sessão, como no campo de escrever.
+          const radio = novo('input', { type: 'radio', name: 'periodo', value: valor, autocomplete: 'off' });
+          radio.checked = escolha.periodo === valor;
+          radio.addEventListener('change', () => {
+            mexerNaEscolha({ periodo: valor });
+          });
+          return novo('label', { class: 'chip' }, radio, novo('span', {}, nome));
+        }),
+      ),
+    );
+  }
+
+  function opcoesDe(passo: PassoEscrito, mudando: boolean) {
     return novo(
       'div',
       { class: 'chips', role: 'group', 'aria-labelledby': 'conversa-pergunta' },
@@ -265,7 +474,7 @@ export function ligarConversa(cartao: HTMLElement) {
     );
   }
 
-  function campoDe(passo: Passo) {
+  function campoDe(passo: PassoEscrito) {
     // No toque, o Enter do teclado quebra a linha, quem envia é o botão, e a ajuda não aparece.
     const toque = matchMedia('(pointer: coarse)').matches;
     const campo = novo('textarea', {

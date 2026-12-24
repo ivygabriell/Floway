@@ -1,8 +1,16 @@
 import { expect, test } from 'vitest';
-import { avisoDoErro, passoDe, proximoPasso, ROTEIRO } from './roteiro';
+import {
+  avisoDoErro,
+  DIA_VENCIDO,
+  PERIODOS,
+  passoDe,
+  proximoPasso,
+  ROTEIRO,
+  SO_PREFERENCIA,
+} from './roteiro';
 
 test('R-06: as perguntas vêm na ordem do requisito', () => {
-  expect(ROTEIRO.map((p) => p.id)).toEqual(['dor', 'tipo', 'clinica', 'nome']);
+  expect(ROTEIRO.map((p) => p.id)).toEqual(['dor', 'tipo', 'clinica', 'nome', 'preferencia']);
 });
 
 test('R-06: as perguntas são as das telas aprovadas', () => {
@@ -11,11 +19,12 @@ test('R-06: as perguntas são as das telas aprovadas', () => {
     'A sua clínica é de quê?',
     'Qual é o nome da clínica?',
     'Como você se chama?',
+    'Que dia fica melhor para a gente conversar?',
   ]);
 });
 
 test('R-06: as opções da primeira pergunta são as quatro do requisito', () => {
-  expect(ROTEIRO[0].opcoes).toEqual([
+  expect(passoDe('dor').opcoes).toEqual([
     'Confirmar consultas',
     'Responder mensagens',
     'Organizar a agenda',
@@ -24,11 +33,11 @@ test('R-06: as opções da primeira pergunta são as quatro do requisito', () =>
 });
 
 test('R-06: as opções da segunda pergunta são as quatro do requisito', () => {
-  expect(ROTEIRO[1].opcoes).toEqual(['Odontologia', 'Estética', 'As duas', 'Outra']);
+  expect(passoDe('tipo').opcoes).toEqual(['Odontologia', 'Estética', 'As duas', 'Outra']);
 });
 
 test('R-06: o nome da clínica e o da pessoa são só de escrever', () => {
-  expect([ROTEIRO[2].opcoes, ROTEIRO[3].opcoes]).toEqual([[], []]);
+  expect([passoDe('clinica').opcoes, passoDe('nome').opcoes]).toEqual([[], []]);
 });
 
 test('R-06: a conversa começa pela primeira pergunta', () => {
@@ -43,10 +52,32 @@ test('R-06: a próxima pergunta é a primeira sem resposta, na ordem', () => {
   expect(proximoPasso({ dor: 'Outra coisa', clinica: 'Clínica Exemplo' })?.id).toBe('tipo');
 });
 
-test('R-06: com as quatro respondidas, não há próxima pergunta', () => {
-  expect(
-    proximoPasso({ dor: 'Outra coisa', tipo: 'Outra', clinica: 'Clínica Exemplo', nome: 'Ana' }),
-  ).toBeNull();
+const QUATRO = { dor: 'Outra coisa', tipo: 'Outra', clinica: 'Clínica Exemplo', nome: 'Ana' };
+
+test('R-07: depois das quatro, a última pergunta é o dia preferido', () => {
+  expect(proximoPasso(QUATRO)?.id).toBe('preferencia');
+});
+
+test('R-07: seguir sem escolher responde à última pergunta, e a conversa acaba', () => {
+  expect(proximoPasso({ ...QUATRO, preferencia: { dia: null, periodo: null } })).toBeNull();
+});
+
+test('R-07: os períodos são os três do requisito', () => {
+  expect(PERIODOS.map((p) => p.nome)).toEqual(['Manhã', 'Tarde', 'Tanto faz']);
+});
+
+test('R-07: a linha do resumo tem o nome da tela aprovada', () => {
+  expect(passoDe('preferencia').rotulo).toBe('Preferência para conversar');
+});
+
+test('R-07: a tela diz que é preferência, e não reserva', () => {
+  expect(SO_PREFERENCIA).toBe('É só a sua preferência. A gente combina o horário no WhatsApp.');
+});
+
+test('R-07: o aviso do dia que venceu diz o que fazer', () => {
+  expect(DIA_VENCIDO).toBe(
+    'O dia que você escolheu não está mais disponível. Escolha outro ou siga sem escolher.',
+  );
 });
 
 test('R-06: enviar vazio numa pergunta com opções avisa para escrever ou tocar', () => {
