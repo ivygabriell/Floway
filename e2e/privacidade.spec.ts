@@ -348,6 +348,26 @@ test('R-06: ao recarregar, o que estava escrito no campo não reaparece', async 
   await expect(page.locator('#conversa textarea')).toHaveValue('');
 });
 
+test('R-07: ao recarregar, o dia e o período escolhidos não reaparecem', async ({ page }) => {
+  await page.goto('/');
+  const conversa = page.locator('#conversa .chat');
+  const responderAsQuatro = async () => {
+    for (const resposta of ['a', 'b', 'c', 'd']) {
+      await conversa.getByRole('textbox').fill(resposta);
+      await conversa.getByRole('button', { name: 'Enviar resposta' }).click();
+    }
+    await expect(conversa.getByRole('heading')).toHaveText('Que dia fica melhor para a gente conversar?');
+  };
+  await responderAsQuatro();
+  await escolherODia(page);
+
+  await page.reload();
+
+  await responderAsQuatro();
+  await expect(conversa.locator('[aria-selected="true"]')).toHaveCount(0);
+  await expect(conversa.locator('input:checked')).toHaveCount(0);
+});
+
 // Para restaurar a sessão, o navegador guarda em disco o texto dos campos, menos os com autocomplete="off"
 // (no Firefox, toolkit/components/sessionstore/SessionStoreUtils.cpp). O campo só sugere o nome enquanto está
 // vazio; com algo escrito, sai dessa conta.
