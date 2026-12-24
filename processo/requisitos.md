@@ -337,7 +337,7 @@ O MVP aprovado mostra os cases sem link. As páginas ficam para depois: cada uma
 
 - **Necessidade:** tirar as dúvidas que seguram o contato. Hipótese; trocar pelas dúvidas reais quando elas chegarem.
 - **História:** como gestor(a), quero respostas curtas, para decidir se chamo.
-- **Regras de negócio:** três perguntas: se os cases são de clientes, se o site guarda o que se escreve e se precisa marcar horário. A resposta sobre guardar confere com o R-06: "Não. O texto só vai para o WhatsApp quando você toca em "Abrir no WhatsApp". A Floway usa a sua mensagem para responder, e você pode pedir para apagar por lá mesmo."
+- **Regras de negócio:** três perguntas: se os cases são de clientes, se o site guarda o que se escreve e se precisa marcar horário. A resposta sobre guardar confere com o R-06: "Não. O texto só vai para o WhatsApp quando você toca em "Abrir no WhatsApp". A Floway usa a sua mensagem para responder, e você pode pedir para apagar por lá mesmo." A resposta sobre marcar horário vem do MVP aprovado em 2026-12-22: "Não. Se quiser, diga o dia que prefere, e a gente combina o horário no WhatsApp."
 - **Casos de erro:** sem JavaScript, as perguntas abrem igual.
 - **Critérios de sucesso:**
   - [ ] Cada pergunta abre e fecha pelo toque e pelo teclado, e o leitor de tela diz se está aberta.

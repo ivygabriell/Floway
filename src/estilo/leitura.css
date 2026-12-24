@@ -1,0 +1,170 @@
+/* As seções de leitura, como em R-15-clinicas-padrao, R-16-como-padrao e R-17-perguntas-aberta: papel liso, sem
+   efeito próprio. O título, o rótulo e o vidro são do base.css, e a largura (.miolo), do secoes.css. */
+.clinicas,
+.como,
+.perguntas {
+  padding-block: 44px;
+}
+
+.clinicas .rotulo,
+.como .rotulo,
+.perguntas .rotulo {
+  margin-bottom: var(--espaco-3);
+}
+
+/* O número da etapa e do passo é texto, e não marcador: o leitor de tela o ouve em qualquer navegador. */
+.numero {
+  color: var(--acento);
+  font: 400 0.8125rem / 1.5 var(--fonte-mono);
+}
+
+/* ---------- Para a sua clínica (R-15): dois cartões, sempre do mesmo tamanho. */
+.clinicas,
+.perguntas {
+  text-align: center;
+}
+
+.clinicas h2 {
+  max-width: 16em;
+  margin-inline: auto;
+}
+
+.clinicas .cartoes {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 20px;
+  max-width: 860px;
+  margin: 36px auto 0;
+  list-style: none;
+  text-align: left;
+}
+
+.clinicas .vidro {
+  padding: 28px;
+}
+
+.clinicas h3 {
+  font-size: 1.75rem;
+}
+
+.clinicas .vidro p {
+  margin-top: 6px;
+}
+
+.clinicas ol {
+  margin-top: var(--espaco-4);
+  list-style: none;
+}
+
+.clinicas ol > li {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  padding-block: 11px;
+  border-top: var(--traco-fino) solid color-mix(in srgb, var(--cor-grafite) 14%, transparent);
+  font-weight: 600;
+}
+
+/* ---------- Como trabalhamos (R-16): três passos, que no computador descem em escada até a mesma base. */
+.como .cartoes {
+  display: grid;
+  gap: 20px;
+  margin-top: var(--espaco-8);
+  list-style: none;
+}
+
+.como .numero {
+  line-height: var(--altura-corpo);
+}
+
+.como h3 {
+  margin-block: var(--espaco-2) 6px;
+  font-size: 1.5rem;
+  line-height: 1.5;
+}
+
+/* ---------- Perguntas (R-17): details e summary, que abrem sem JavaScript e dizem ao leitor de tela se estão
+   abertos. */
+.perguntas .vidro {
+  max-width: 680px;
+  margin: var(--espaco-8) auto 0;
+  padding: var(--espaco-2) 26px;
+  text-align: left;
+}
+
+.perguntas details + details {
+  border-top: var(--traco-fino) solid color-mix(in srgb, var(--cor-grafite) 14%, transparent);
+}
+
+.perguntas summary {
+  position: relative;
+  display: block;
+  padding: var(--espaco-4) var(--espaco-8) var(--espaco-4) 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Aberta, a pergunta encolhe embaixo: o anel de foco cabe entre ela e a resposta. */
+.perguntas details[open] summary {
+  padding-bottom: 6px;
+}
+
+/* O Safari antigo desenha a seta por este seletor, mesmo sem list-item. */
+.perguntas summary::-webkit-details-marker {
+  display: none;
+}
+
+/* O sinal: "+" fechada e "−" aberta. Os traços são bordas, que continuam à vista com cores forçadas. */
+.perguntas summary::before,
+.perguntas summary::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  right: 0;
+  width: 16px;
+  border-top: var(--traco-medio) solid var(--acento);
+}
+
+.perguntas summary::after {
+  transform: rotate(90deg);
+}
+
+/* Aberta, com 10 px a menos embaixo, o meio da pergunta fica 5 px abaixo do meio da caixa. */
+.perguntas details[open] summary::before {
+  top: calc(50% + 4px);
+}
+
+.perguntas details[open] summary::after {
+  display: none;
+}
+
+.perguntas .vidro p {
+  padding: var(--espaco-1) var(--espaco-8) var(--espaco-4) 0;
+  font-size: 0.9375rem;
+}
+
+/* 48em são 768 px com a fonte normal. Com a fonte do navegador maior, as colunas só chegam quando cabem. */
+@media (min-width: 48em) {
+  .clinicas,
+  .como,
+  .perguntas {
+    padding-block: 56px 72px;
+  }
+
+  .clinicas .cartoes {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .como .cartoes {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .como .cartoes > :nth-child(2) {
+    margin-top: var(--espaco-8);
+  }
+
+  .como .cartoes > :nth-child(3) {
+    margin-top: var(--espaco-16);
+  }
+}

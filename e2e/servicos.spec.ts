@@ -246,10 +246,10 @@ test('R-10: da rotina para os serviços, a cor do fundo passa sem corte', async 
   expect(await saltoDeCorNoComeco(page, '#servicos')).toBeLessThanOrEqual(2);
 });
 
-test('R-10: dos serviços para os cases, a cor do fundo passa sem corte', async ({ page }) => {
+test('R-10: dos serviços para as clínicas, a cor do fundo passa sem corte', async ({ page }) => {
   await page.goto('/');
 
-  expect(await saltoDeCorNoComeco(page, '#cases')).toBeLessThanOrEqual(2);
+  expect(await saltoDeCorNoComeco(page, '#clinicas')).toBeLessThanOrEqual(2);
 });
 
 test.describe('sem mouse e sem animação', () => {
