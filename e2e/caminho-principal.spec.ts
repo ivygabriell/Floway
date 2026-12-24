@@ -56,6 +56,12 @@ const PERGUNTAS = [
     responder: escreverEDarEnter,
   },
   { pergunta: 'Como você se chama?', rotulo: 'Seu nome', resposta: 'Conceição', responder: escrever },
+  {
+    pergunta: 'Que dia fica melhor para a gente conversar?',
+    rotulo: 'Preferência para conversar',
+    resposta: 'Sem preferência de dia',
+    responder: (page: Page) => tocar(page, 'Seguir sem escolher'),
+  },
 ];
 
 /** O que a conferência mostra e o endereço que o link leva, com a primeira resposta trocada ou não. */

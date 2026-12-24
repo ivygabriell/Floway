@@ -28,9 +28,17 @@ const MENSAGEM = [
   'Tipo de clínica: Odontologia',
   'Clínica: Clínica Exemplo',
   'Seu nome: Ana',
+  'Preferência para conversar: Sem preferência de dia',
 ].join('\n');
 
-/** Abre a página e responde a tudo: as duas primeiras por toque e as outras duas escritas. */
+/** Segue pelo calendário sem escolher um dia (o dia: conversa-dia.spec.ts). */
+async function pularODia(page: Page) {
+  // A pausa de uma pessoa: perto do toque em "Enviar", este contaria como toque duplo.
+  await page.waitForTimeout(400);
+  await opcao(page, 'Seguir sem escolher').click();
+}
+
+/** Abre a página e responde a tudo: as duas primeiras por toque, as outras duas escritas, e sem escolher o dia. */
 async function chegarAoResumo(page: Page, clinica = 'Clínica Exemplo', nome = 'Ana') {
   await page.goto('/');
   await opcao(page, 'Confirmar consultas').click();
@@ -39,6 +47,7 @@ async function chegarAoResumo(page: Page, clinica = 'Clínica Exemplo', nome = '
   await enviar(page).click();
   await campo(page).fill(nome);
   await enviar(page).click();
+  await pularODia(page);
   await expect(titulo(page)).toHaveText(TITULO);
 }
 
@@ -90,6 +99,10 @@ test.describe('R-08: conferir', () => {
       - definition: Ana
       - definition:
         - button "Mudar seu nome"
+      - term: Preferência para conversar
+      - definition: Sem preferência de dia
+      - definition:
+        - button "Mudar preferência para conversar"
       - link "Abrir no WhatsApp"
       - button "Copiar mensagem"
       - paragraph: O WhatsApp abre com a mensagem escrita. Você confere e envia.
@@ -101,13 +114,6 @@ test.describe('R-08: conferir', () => {
     await chegarAoResumo(page);
 
     await expect(titulo(page)).toBeFocused();
-  });
-
-  test('a preferência de dia ainda não aparece', async ({ page }) => {
-    await chegarAoResumo(page);
-
-    await expect(respostas(page)).toHaveCount(4);
-    await expect(cartao(page)).not.toContainText('Preferência');
   });
 
   test('caso de abuso 1: HTML e script nas respostas aparecem como texto, e nada executa', async ({
@@ -272,6 +278,7 @@ test.describe('R-08: abrir o WhatsApp', () => {
       await campo(page).fill(letra.repeat(300));
       await enviar(page).click();
     }
+    await pularODia(page);
 
     const { destino, parametros } = await lerLink(page);
     expect(destino).toBe('https://wa.me/5500000000000');
@@ -283,28 +290,33 @@ test.describe('R-08: abrir o WhatsApp', () => {
         `Tipo de clínica: ${'b'.repeat(300)}`,
         `Clínica: ${'ç'.repeat(300)}`,
         `Seu nome: ${'d'.repeat(300)}`,
+        'Preferência para conversar: Sem preferência de dia',
       ].join('\n'),
     );
   });
 });
 
-// O segundo toque cairia no que acabou de aparecer no lugar do botão de enviar.
-test.describe('R-08: o toque duplo na quarta resposta', () => {
-  /** Deixa a quarta resposta escrita e o cartão pronto para o toque duplo. */
-  async function escreverAQuarta(page: Page) {
+// O segundo toque cairia no que acabou de aparecer no lugar do botão de seguir.
+test.describe('R-08: o toque duplo que chega ao resumo', () => {
+  const seguir = (page: Page) => opcao(page, 'Continuar');
+  /** Deixa o calendário, a última pergunta, pronto para o toque duplo em "Continuar". */
+  async function chegarAoCalendario(page: Page) {
     await page.goto('/');
     await opcao(page, 'Confirmar consultas').click();
     await opcao(page, 'Odontologia').click();
     await campo(page).fill('Clínica Exemplo');
     await enviar(page).click();
     await campo(page).fill('Ana');
+    await enviar(page).click();
+    await expect(seguir(page)).toBeVisible();
+    await page.waitForTimeout(400);
   }
 
   test('com o mouse, não abre o WhatsApp nem volta a uma pergunta', async ({ page, context }) => {
     const pedidos = await interceptarWhatsapp(context);
-    await escreverAQuarta(page);
+    await chegarAoCalendario(page);
 
-    await enviar(page).dblclick();
+    await seguir(page).dblclick();
     await page.waitForTimeout(300);
 
     await expect(titulo(page)).toHaveText(TITULO);
@@ -315,7 +327,7 @@ test.describe('R-08: o toque duplo na quarta resposta', () => {
   // No iPhone, os dois toques chegam como cliques separados, com detail 1. O segundo cai no link.
   test('com o dedo, o segundo toque em cima do link não abre o WhatsApp', async ({ page, context }) => {
     const pedidos = await interceptarWhatsapp(context);
-    await escreverAQuarta(page);
+    await chegarAoCalendario(page);
 
     const abriria = await page.evaluate(() => {
       const tocar = (seletor: string) =>
@@ -328,7 +340,7 @@ test.describe('R-08: o toque duplo na quarta resposta', () => {
             clientY: 300,
           }),
         );
-      tocar('#conversa .enviar');
+      tocar('#conversa .acoes .botao');
       return tocar('#conversa a.botao');
     });
     await page.waitForTimeout(300);
@@ -345,7 +357,7 @@ test.describe('R-08: o toque duplo na quarta resposta', () => {
     context,
   }) => {
     const pedidos = await interceptarWhatsapp(context);
-    await escreverAQuarta(page);
+    await chegarAoCalendario(page);
 
     const abriria = await page.evaluate(() => {
       const tocar = (seletor: string, momento: number) => {
@@ -360,7 +372,7 @@ test.describe('R-08: o toque duplo na quarta resposta', () => {
         Object.defineProperty(toque, 'timeStamp', { value: performance.now() + momento });
         return document.querySelector(seletor)?.dispatchEvent(toque);
       };
-      tocar('#conversa .enviar', 0);
+      tocar('#conversa .acoes .botao', 0);
       return [tocar('#conversa a.botao', 200), tocar('#conversa a.botao', 400)];
     });
     await page.waitForTimeout(300);
@@ -372,8 +384,8 @@ test.describe('R-08: o toque duplo na quarta resposta', () => {
 
   test('depois de uma pausa, o toque no link abre', async ({ page, context }) => {
     await interceptarWhatsapp(context);
-    await escreverAQuarta(page);
-    await enviar(page).dblclick();
+    await chegarAoCalendario(page);
+    await seguir(page).dblclick();
     await page.waitForTimeout(500);
 
     const [aba] = await Promise.all([context.waitForEvent('page'), link(page).click()]);
@@ -394,7 +406,13 @@ test.describe('R-08: mudar pelo resumo', () => {
 
     await expect(titulo(page)).toHaveText(TITULO);
     await expect(titulo(page)).toBeFocused();
-    await expect(respostas(page)).toHaveText(['Organizar a agenda', 'Odontologia', 'Clínica Exemplo', 'Ana']);
+    await expect(respostas(page)).toHaveText([
+      'Organizar a agenda',
+      'Odontologia',
+      'Clínica Exemplo',
+      'Ana',
+      'Sem preferência de dia',
+    ]);
     expect(await lerLink(page)).toEqual(
       linkCom(MENSAGEM.replace('Confirmar consultas', 'Organizar a agenda')),
     );

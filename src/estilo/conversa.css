@@ -1,4 +1,4 @@
-/* A conversa (R-06 e R-08), como nas telas R-06-conversa-* e R-08-conversa-resumo: o cartão de vidro com uma
+/* A conversa (R-06, R-07 e R-08), como nas telas R-06-conversa-*, R-07-conversa-calendario e R-08-conversa-resumo: o cartão de vidro com uma
    pergunta por vez, as respostas de tocar, o campo de escrever, as respostas dadas e o resumo do fim. O alto da
    seção e o título ficam no secoes.css, e o botão, o chip e o vidro, no base.css. A rede de luz (#12), o
    movimento (#11) e o bot (#18) chegam depois. */
@@ -244,6 +244,102 @@
   margin: 0;
 }
 
+/* O calendário (R-07): linhas de 42 px, como na tela. As sete colunas dividem a largura: 48 px no computador, 44
+   no celular e 34 em 320 px. Os dias não se sobrepõem, e o alvo é a célula inteira. */
+.calendario {
+  max-width: 336px;
+  margin-top: var(--espaco-4);
+}
+
+.mes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.seta-do-mes {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--raio-pilula);
+  background: none;
+  cursor: pointer;
+}
+
+.seta-do-mes[aria-disabled="true"] {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.calendario table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.calendario th {
+  height: 28px;
+  font: 400 0.75rem / 1.4 var(--fonte-mono);
+  text-align: center;
+}
+
+.calendario td {
+  position: relative;
+  height: 42px;
+  border-radius: var(--raio-pilula);
+  text-align: center;
+}
+
+.calendario td[data-dia]:not([aria-disabled]) {
+  cursor: pointer;
+}
+
+/* Os que não podem: riscados e mais claros, com 6:1 sobre o cartão. */
+.calendario td[aria-disabled] {
+  color: color-mix(in srgb, var(--cor-grafite) 68%, var(--cor-papel));
+  text-decoration: line-through;
+}
+
+.calendario td[aria-selected="true"] {
+  background-color: var(--acao-fundo);
+  color: var(--acao-texto);
+  font-weight: 600;
+}
+
+/* Hoje: um traço embaixo do número. */
+.calendario td[aria-current]::after {
+  content: "";
+  position: absolute;
+  bottom: 6px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: var(--traco-medio);
+  background-color: var(--acento);
+}
+
+/* No toque, o hover ficaria preso depois do toque. */
+@media (hover: hover) {
+  .calendario td[aria-selected="false"]:hover {
+    box-shadow: inset 0 0 0 var(--traco-medio) var(--texto-principal);
+  }
+}
+
+.periodo {
+  margin-top: var(--espaco-3);
+}
+
+.periodo legend {
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+}
+
+.periodo .chips {
+  margin-top: 0;
+}
+
 /* O resumo: uma linha por resposta, com o rótulo em cima, a resposta em negrito e "Mudar" à direita. */
 .resumo dl {
   margin-top: var(--espaco-3);
@@ -332,6 +428,21 @@
   .caixa:has([aria-invalid]),
   .chat .chip[aria-pressed="true"] {
     border-width: var(--traco-medio);
+  }
+
+  .calendario td[aria-selected="true"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .calendario td[aria-current]::after {
+    background-color: currentColor;
+  }
+
+  .seta-do-mes[aria-disabled="true"] {
+    color: GrayText;
+    opacity: 1;
   }
 }
 

@@ -28,7 +28,7 @@ async function abrirComFonteDobrada(page: Page, tela: { width: number; height: n
   await expect(cartao(page).getByRole('heading')).toHaveText('O que mais toma tempo da recepção hoje?');
 }
 
-async function chegarAoResumo(page: Page) {
+async function chegarAoCalendario(page: Page) {
   const campo = cartao(page).getByRole('textbox');
   const enviar = cartao(page).getByRole('button', { name: 'Enviar resposta' });
   await cartao(page).getByRole('button', { name: 'Confirmar consultas', exact: true }).click();
@@ -37,6 +37,14 @@ async function chegarAoResumo(page: Page) {
   await enviar.click();
   await campo.fill('Ana');
   await enviar.click();
+  await expect(cartao(page).getByRole('heading')).toHaveText('Que dia fica melhor para a gente conversar?');
+  // A pausa de uma pessoa: perto do toque em "Enviar", o próximo contaria como toque duplo.
+  await page.waitForTimeout(400);
+}
+
+async function chegarAoResumo(page: Page) {
+  await chegarAoCalendario(page);
+  await cartao(page).getByRole('button', { name: 'Seguir sem escolher' }).click();
   await expect(cartao(page).getByRole('heading')).toHaveText('Confira a sua mensagem');
 }
 
@@ -83,6 +91,19 @@ for (const tela of TELAS) {
       await abrirComFonteDobrada(page, tela);
 
       expect(await larguraAMais(page)).toBe(0);
+    });
+
+    test('R-13: com o calendário da conversa, a página não rola de lado, e nada sai do cartão', async ({
+      page,
+    }) => {
+      await abrirComFonteDobrada(page, tela);
+      await chegarAoCalendario(page);
+
+      expect(await larguraAMais(page)).toBe(0);
+      expect(
+        await textosForaDaCaixa(page, '#conversa .calendario td, #conversa .mes, #conversa .chip'),
+      ).toEqual([]);
+      expect(await caixasForaDaTela(page, '#conversa .calendario, #conversa .chip')).toEqual([]);
     });
 
     test('R-13: com o resumo da conversa, a página não rola de lado', async ({ page }) => {
