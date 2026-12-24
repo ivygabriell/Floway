@@ -4,6 +4,7 @@
 // Fonte: https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-setFontSizes
 import { expect, type Page, test } from '@playwright/test';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
+import { exigirInteiroNaTela } from './visivel';
 
 test.use({ reducedMotion: 'reduce' });
 
@@ -15,17 +16,20 @@ const TELAS = [
   { width: 1024, height: 768 },
 ];
 
-/** Abre a página com a fonte padrão do navegador em 32 px, já com a primeira pergunta da conversa. */
-async function abrirComFonteDobrada(page: Page, tela: { width: number; height: number }) {
+/** Abre a página com a fonte padrão do navegador no tamanho dado, já com a primeira pergunta da conversa. */
+async function abrirComFonte(page: Page, fonte: number, tela: { width: number; height: number }) {
   await page.setViewportSize(tela);
   const sessao = await page.context().newCDPSession(page);
   await sessao.send('Page.enable');
-  await sessao.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await sessao.send('Page.setFontSizes', { fontSizes: { standard: fonte } });
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+  await expect(page.locator('html')).toHaveCSS('font-size', `${fonte}px`);
   await expect(cartao(page).getByRole('heading')).toHaveText('O que mais toma tempo da recepção hoje?');
 }
+
+const abrirComFonteDobrada = (page: Page, tela: { width: number; height: number }) =>
+  abrirComFonte(page, 32, tela);
 
 async function chegarAoCalendario(page: Page) {
   const campo = cartao(page).getByRole('textbox');
@@ -215,4 +219,278 @@ test('R-13: com a fonte do navegador em 32 px, em 1024 px, "Automações" fica i
     );
 
   expect(linhas).toBe(1);
+});
+
+/**
+ * O tamanho da letra e a altura da linha de cada texto da página, em px, divididos pela escala da fonte do navegador:
+ * se tudo cresce na mesma proporção, o resultado é o mesmo com qualquer fonte. O placeholder e o que se digita
+ * entram pelo campo.
+ */
+const medidasDosTextos = (page: Page, escala: number) =>
+  page.locator('body').evaluate((corpo, escala) => {
+    const medidas: Record<string, string> = {};
+    for (const el of corpo.querySelectorAll('*')) {
+      const temTexto = [...el.childNodes].some((no) => no.nodeType === 3 && no.textContent?.trim());
+      if ((!temTexto && el.tagName !== 'TEXTAREA') || el.tagName === 'SCRIPT') continue;
+      const { fontSize, lineHeight } = getComputedStyle(el);
+      const normal = (medida: string) => (Number.parseFloat(medida) / escala).toFixed(1);
+      const secao = el.closest('section')?.id ?? 'cabeçalho';
+      const nome = `${secao}: ${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 40)}`;
+      medidas[nome] = `letra ${normal(fontSize)}, linha ${normal(lineHeight)}`;
+    }
+    return medidas;
+  }, escala);
+
+for (const tela of [...TELAS, { width: 1440, height: 900 }])
+  for (const fonte of [20, 24, 32])
+    test.describe(`com a fonte do navegador em ${fonte} px, em ${tela.width} px`, () => {
+      test('R-13: todo texto da página cresce na mesma proporção', async ({ page }) => {
+        await abrirComFonte(page, 16, tela);
+        const normais = await medidasDosTextos(page, 1);
+        expect(Object.keys(normais).length).toBeGreaterThan(80);
+
+        await abrirComFonte(page, fonte, tela);
+
+        expect(await medidasDosTextos(page, fonte / 16)).toEqual(normais);
+      });
+    });
+
+test('R-13: com a fonte do navegador em 32 px, os textos do calendário crescem na mesma proporção', async ({
+  page,
+}) => {
+  const tela = { width: 390, height: 844 };
+  await abrirComFonte(page, 16, tela);
+  await chegarAoCalendario(page);
+  const normais = await medidasDosTextos(page, 1);
+
+  await abrirComFonte(page, 32, tela);
+  await chegarAoCalendario(page);
+
+  expect(await medidasDosTextos(page, 2)).toEqual(normais);
+});
+
+test('R-13: com a fonte do navegador em 32 px, os textos do resumo crescem na mesma proporção', async ({
+  page,
+}) => {
+  const tela = { width: 390, height: 844 };
+  await abrirComFonte(page, 16, tela);
+  await chegarAoResumo(page);
+  const normais = await medidasDosTextos(page, 1);
+
+  await abrirComFonte(page, 32, tela);
+  await chegarAoResumo(page);
+
+  expect(await medidasDosTextos(page, 2)).toEqual(normais);
+});
+
+const TELA_ESTREITA = { width: 320, height: 640 };
+
+test('R-06: com a fonte do navegador em 32 px, o campo cresce até cinco linhas inteiras', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, { width: 390, height: 844 });
+  await cartao(page).getByRole('textbox').fill('linha\n'.repeat(8));
+
+  // Cinco linhas de 48 px e os 20 px de espaço interno.
+  await expect(cartao(page).getByRole('textbox')).toHaveCSS('height', '260px');
+});
+
+test('R-13: com a fonte do navegador em 32 px, em 320 px, os dias do calendário não encostam um no outro', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, TELA_ESTREITA);
+  await chegarAoCalendario(page);
+
+  const menorVao = await cartao(page)
+    .locator('.calendario tr')
+    .evaluateAll((semanas) => {
+      const vaos = semanas.flatMap((semana) => {
+        const numeros = [...semana.children].map((dia) => {
+          const texto = document.createRange();
+          texto.selectNodeContents(dia);
+          return texto.getBoundingClientRect();
+        });
+        const comNumero = numeros.filter((n) => n.width > 0);
+        return comNumero.slice(1).map((n, i) => n.left - comNumero[i].right);
+      });
+      return Math.min(...vaos);
+    });
+
+  expect(menorVao).toBeGreaterThanOrEqual(3);
+});
+
+test('R-13: com a fonte do navegador em 32 px, em 320 px, uma palavra da resposta dada não quebra no meio', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, TELA_ESTREITA);
+  await cartao(page).getByRole('button', { name: 'Confirmar consultas', exact: true }).click();
+  await cartao(page).getByRole('button', { name: 'Odontologia', exact: true }).click();
+  const resposta = cartao(page).locator('.dadas .balao', { hasText: 'Odontologia' });
+
+  const linhas = await resposta.evaluate((el) => {
+    const texto = document.createRange();
+    texto.selectNodeContents(el);
+    return texto.getClientRects().length;
+  });
+
+  expect(linhas).toBe(1);
+});
+
+for (const tela of [...TELAS, { width: 1440, height: 900 }])
+  for (const [chamado, titulo] of [
+    ['#conversa', '#t-conversa'],
+    ['#cases', '#t-cases'],
+  ])
+    test(`R-13: com a fonte do navegador em 32 px, em ${tela.width} px, o link para ${chamado} mostra o título inteiro, abaixo do cabeçalho`, async ({
+      page,
+    }) => {
+      await abrirComFonteDobrada(page, tela);
+      await page.locator(`.abertura-acoes a[href="${chamado}"]`).click();
+      await expect(page.locator('.cabecalho')).toHaveAttribute('data-rolado', 'sim');
+
+      await exigirInteiroNaTela(page.locator(titulo));
+      const cabecalho = await page.locator('.cabecalho').boundingBox();
+      const caixa = await page.locator(titulo).boundingBox();
+      expect(caixa?.y).toBeGreaterThanOrEqual(cabecalho?.height ?? Number.POSITIVE_INFINITY);
+    });
+
+/**
+ * Quantas linhas inteiras de texto a tela mostra abaixo do cabeçalho, na pior posição da rolagem, de 100 em 100 px. Com
+ * movimento reduzido, nada muda de lugar ao rolar: basta a conta sobre as posições das linhas na página.
+ */
+const menosLinhasInteiras = (page: Page) =>
+  page.locator('main').evaluate((principal) => {
+    const cabecalho = document.querySelector<HTMLElement>('.cabecalho')?.offsetHeight ?? 0;
+    const textos = document.createTreeWalker(principal, NodeFilter.SHOW_TEXT);
+    const linhas: DOMRect[] = [];
+    while (textos.nextNode()) {
+      const pai = textos.currentNode.parentElement;
+      const naRespostaFechada = pai?.closest('details:not([open])') && !pai.closest('summary');
+      if (!textos.currentNode.textContent?.trim() || naRespostaFechada) continue;
+      const texto = document.createRange();
+      texto.selectNodeContents(textos.currentNode);
+      linhas.push(...texto.getClientRects());
+    }
+    const ultima = document.documentElement.scrollHeight - innerHeight;
+    const contagens = Array.from({ length: Math.ceil(ultima / 100) + 1 }, (_, i) => {
+      const y = Math.min(i * 100, ultima) - scrollY;
+      const inteiras = linhas.filter((l) => l.top - y >= cabecalho && l.bottom - y <= innerHeight);
+      return new Set(inteiras.map((l) => Math.round(l.top))).size;
+    });
+    return Math.min(...contagens);
+  });
+
+for (const fonte of [20, 24, 32])
+  test(`R-13: com a fonte do navegador em ${fonte} px, em 320 x 640, toda posição da rolagem tem linhas inteiras para ler`, async ({
+    page,
+  }) => {
+    await abrirComFonte(page, fonte, TELA_ESTREITA);
+
+    expect(await menosLinhasInteiras(page)).toBeGreaterThanOrEqual(3);
+  });
+
+// O código da conversa chega depois da página: a troca do link direto pela conversa não pode empurrar o que vem depois.
+for (const { tela, fonte } of [
+  { tela: { width: 320, height: 640 }, fonte: 24 },
+  { tela: { width: 390, height: 844 }, fonte: 24 },
+  { tela: { width: 1024, height: 768 }, fonte: 20 },
+])
+  test(`R-13: com a fonte do navegador em ${fonte} px, em ${tela.width} px, o cartão guarda a altura da conversa`, async ({
+    page,
+  }) => {
+    await abrirComFonte(page, fonte, tela);
+    const comConversa = (await cartao(page).boundingBox())?.height ?? 0;
+
+    await cartao(page).evaluate((el) => el.removeAttribute('data-ligada'));
+    const guardada = await cartao(page).evaluate((el) => {
+      el.replaceChildren();
+      return el.getBoundingClientRect().height;
+    });
+
+    expect(Math.abs(guardada - comConversa)).toBeLessThanOrEqual(4);
+  });
+
+// O botão corta o que passa dele, e a lateral não acusa: "Fale com a Floway" ocupa duas linhas nesta tela.
+test('R-13: com a fonte do navegador em 32 px, em 320 px, o texto de cada botão cabe inteiro nele', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, TELA_ESTREITA);
+  const botoes = page.locator('.botao');
+  await expect(botoes.filter({ hasText: 'Fale com a Floway' })).toHaveCount(2);
+
+  const cortados = await botoes.evaluateAll((els) =>
+    els
+      .filter((el) => {
+        const texto = document.createRange();
+        texto.selectNodeContents(el);
+        const [dentro, caixa] = [texto.getBoundingClientRect(), el.getBoundingClientRect()];
+        return dentro.top < caixa.top || dentro.bottom > caixa.bottom;
+      })
+      .map((el) => el.textContent?.trim()),
+  );
+
+  expect(cortados).toEqual([]);
+});
+
+test('R-13: com a fonte do navegador em 32 px, em 320 px, os botões da abertura terminam dentro dela', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, TELA_ESTREITA);
+
+  const fimDaAbertura = await page.locator('.abertura').evaluate((el) => el.getBoundingClientRect().bottom);
+  const fimDosBotoes = await page
+    .locator('.abertura-acoes')
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+
+  expect(fimDosBotoes).toBeLessThanOrEqual(fimDaAbertura);
+});
+
+// A proporção não acusa um tamanho errado que cresce certo: aqui vale o da tela aprovada.
+test('R-06: com a fonte normal, a resposta de tocar tem letra de 15 px', async ({ page }) => {
+  await abrirComFonte(page, 16, { width: 390, height: 844 });
+
+  await expect(cartao(page).getByRole('button', { name: 'Confirmar consultas', exact: true })).toHaveCSS(
+    'font-size',
+    '15px',
+  );
+});
+
+/** Rola até o fim dos botões da abertura ficar na altura dada da tela. */
+const rolarComFimDosBotoesEm = (page: Page, altura: number) =>
+  page.locator('.abertura-acoes').evaluate((el, altura) => {
+    scrollBy({ top: el.getBoundingClientRect().bottom - altura, behavior: 'instant' });
+  }, altura);
+
+/** Com os botões da abertura à vista, o chamado some; daí eles passam para trás do cabeçalho, 10 px acima do fim dele. */
+async function esconderBotoesAtrasDoCabecalho(page: Page) {
+  const cabecalho = page.locator('.cabecalho');
+  await rolarComFimDosBotoesEm(page, 200);
+  await expect(cabecalho).toHaveAttribute('data-rolado', 'sim');
+  await expect(cabecalho).toHaveAttribute('data-chamado', 'escondido');
+  const altura = await cabecalho.evaluate((el: HTMLElement) => el.offsetHeight);
+  await rolarComFimDosBotoesEm(page, altura - 10);
+}
+
+for (const fonte of [16, 32])
+  test(`R-09: com a fonte do navegador em ${fonte} px, o chamado do cabeçalho aparece quando os da abertura somem atrás dele`, async ({
+    page,
+  }) => {
+    await abrirComFonte(page, fonte, TELA_ESTREITA);
+
+    await esconderBotoesAtrasDoCabecalho(page);
+
+    await exigirInteiroNaTela(page.locator('.cabecalho-chamado'));
+  });
+
+test('R-09: se a fonte do navegador muda com a página aberta, o chamado do cabeçalho segue a altura nova', async ({
+  page,
+}) => {
+  await abrirComFonte(page, 16, TELA_ESTREITA);
+  const sessao = await page.context().newCDPSession(page);
+  await sessao.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+
+  await esconderBotoesAtrasDoCabecalho(page);
+
+  await exigirInteiroNaTela(page.locator('.cabecalho-chamado'));
 });

@@ -2,6 +2,7 @@
    tokens.json e repita aqui. O teste tokens.test.ts confere os dois lados.
    Grupos: Primitivos, Movimento, Tipografia (celular), Efeitos e Pagina na raiz; os quatro temas do grupo
    Tema por atributo data-tema; o modo Desktop da Tipografia a partir de 768 px.
+   As medidas que seguram texto ficam em rem, sobre a fonte normal de 16 px, para crescer com a do navegador (R-13).
    Pagina é a página inicial aprovada em 2026-12-22: onde ela e a base divergem, vale ela. */
 :root {
   /* Primitivos: as cinco cores, o espaço, o raio, o traço e o vidro. */
@@ -54,27 +55,27 @@
   --transicao-olhar: var(--duracao-olhar) var(--curva-olhar) 0ms;
   --transicao-cabecalho-rolado: var(--duracao-saida) var(--curva-entrada) 0ms;
   /* Tipografia no celular. */
-  --altura-botao: 20px;
-  --altura-corpo: 24px;
-  --altura-corpo-grande: 28px;
-  --altura-display: 48px;
-  --altura-pequeno: 20px;
-  --altura-rotulo: 16px;
-  --altura-titulo-2: 40px;
-  --altura-titulo-3: 30px;
-  --altura-titulo-4: 26px;
+  --altura-botao: 1.25rem;
+  --altura-corpo: 1.5rem;
+  --altura-corpo-grande: 1.75rem;
+  --altura-display: 3rem;
+  --altura-pequeno: 1.25rem;
+  --altura-rotulo: 1rem;
+  --altura-titulo-2: 2.5rem;
+  --altura-titulo-3: 1.875rem;
+  --altura-titulo-4: 1.625rem;
   --fonte-mono: "Geist Mono", ui-monospace, monospace;
   --fonte-texto: "Funnel Sans", system-ui, sans-serif;
   --fonte-titulos: "Funnel Display", system-ui, sans-serif;
-  --tamanho-botao: 16px;
-  --tamanho-corpo: 16px;
-  --tamanho-corpo-grande: 18px;
-  --tamanho-display: 48px;
-  --tamanho-pequeno: 14px;
-  --tamanho-rotulo: 12px;
-  --tamanho-titulo-2: 36px;
-  --tamanho-titulo-3: 24px;
-  --tamanho-titulo-4: 20px;
+  --tamanho-botao: 1rem;
+  --tamanho-corpo: 1rem;
+  --tamanho-corpo-grande: 1.125rem;
+  --tamanho-display: 3rem;
+  --tamanho-pequeno: 0.875rem;
+  --tamanho-rotulo: 0.75rem;
+  --tamanho-titulo-2: 2.25rem;
+  --tamanho-titulo-3: 1.5rem;
+  --tamanho-titulo-4: 1.25rem;
   /* Sombras, sempre grafite, e o reflexo do vidro. */
   --sombra-contato: 0px 12px 24px -8px rgb(18 18 18 / 0.16);
   --sombra-cabecalho: 0px 1px 0px 0px rgb(18 18 18 / 0.08), 0px 8px 24px -12px rgb(18 18 18 / 0.06);
@@ -85,25 +86,25 @@
   /* Pagina: a página inicial aprovada. */
   --pagina-cor-ceu1: #d9dfec;
   --pagina-cor-ceu2: #c1cbe4;
-  --pagina-tamanho-abertura-celular: 42px;
-  --pagina-tamanho-abertura-desktop: 84px;
-  --pagina-tamanho-secao-celular: 30px;
-  --pagina-tamanho-secao-desktop: 48px;
-  --pagina-tamanho-servico-celular: 44px;
-  --pagina-tamanho-servico-desktop: 68px;
-  --pagina-tamanho-case-celular: 30px;
-  --pagina-tamanho-case-desktop: 44px;
+  --pagina-tamanho-abertura-celular: 2.625rem;
+  --pagina-tamanho-abertura-desktop: 5.25rem;
+  --pagina-tamanho-secao-celular: 1.875rem;
+  --pagina-tamanho-secao-desktop: 3rem;
+  --pagina-tamanho-servico-celular: 2.75rem;
+  --pagina-tamanho-servico-desktop: 4.25rem;
+  --pagina-tamanho-case-celular: 1.875rem;
+  --pagina-tamanho-case-desktop: 2.75rem;
   --pagina-entrelinha-abertura: 0.98;
   --pagina-entrelinha-secao: 1.06;
   --pagina-entrelinha-servico: 1.12;
   --pagina-entrelinha-case: 1.1;
-  --pagina-largura-conteudo: 1040px;
+  --pagina-largura-conteudo: 65rem;
   --pagina-margem-minima: 20px;
   --pagina-margem-maxima: 64px;
-  --pagina-altura-cabecalho-topo: 72px;
-  --pagina-altura-cabecalho-rolado: 60px;
-  --pagina-altura-botao: 44px;
-  --pagina-altura-chip: 44px;
+  --pagina-altura-cabecalho-topo: 4.5rem;
+  --pagina-altura-cabecalho-rolado: 3.75rem;
+  --pagina-altura-botao: 2.75rem;
+  --pagina-altura-chip: 2.75rem;
   --pagina-raio-cartao: 20px;
   --pagina-raio-painel: 22px;
   --pagina-raio-case: 24px;
@@ -228,17 +229,17 @@
 /* Tipografia no desktop: só o que muda. */
 @media (min-width: 768px) {
   :root {
-    --altura-corpo-grande: 30px;
-    --altura-display: 104px;
-    --altura-rotulo: 18px;
-    --altura-titulo-2: 64px;
-    --altura-titulo-3: 38px;
-    --altura-titulo-4: 30px;
-    --tamanho-corpo-grande: 20px;
-    --tamanho-display: 112px;
-    --tamanho-rotulo: 13px;
-    --tamanho-titulo-2: 64px;
-    --tamanho-titulo-3: 32px;
-    --tamanho-titulo-4: 24px;
+    --altura-corpo-grande: 1.875rem;
+    --altura-display: 6.5rem;
+    --altura-rotulo: 1.125rem;
+    --altura-titulo-2: 4rem;
+    --altura-titulo-3: 2.375rem;
+    --altura-titulo-4: 1.875rem;
+    --tamanho-corpo-grande: 1.25rem;
+    --tamanho-display: 7rem;
+    --tamanho-rotulo: 0.8125rem;
+    --tamanho-titulo-2: 4rem;
+    --tamanho-titulo-3: 2rem;
+    --tamanho-titulo-4: 1.5rem;
   }
 }
