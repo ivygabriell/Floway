@@ -159,6 +159,8 @@ h4 {
   background-color: var(--acao-fundo);
   color: var(--acao-texto);
   font: 600 0.9375rem / 1.5 var(--fonte-texto);
+  /* Com a fonte do navegador maior, o texto pode ocupar duas linhas. */
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   transition:

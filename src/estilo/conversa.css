@@ -452,6 +452,24 @@
   }
 }
 
+/* Letra grande numa tela estreita: 12em são 192 px com a fonte normal, e 384 px com ela em 32 px. A resposta dada usa a
+   largura toda, para uma palavra não quebrar no meio, e o calendário avança sobre o espaço interno do cartão, para
+   os números de dois algarismos não encostarem um no outro. */
+@media (max-width: 12em) {
+  .dadas .balao {
+    max-width: 100%;
+  }
+
+  .calendario {
+    margin-inline: -14px;
+  }
+
+  .calendario td {
+    height: auto;
+    letter-spacing: -0.04em;
+  }
+}
+
 /* O papel a 80% daqui vem depois do base.css: as duas saídas sem transparência se repetem. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .chat {
