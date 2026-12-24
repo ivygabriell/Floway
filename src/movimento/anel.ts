@@ -132,9 +132,8 @@ export function ligarAnel() {
       escrever(saida);
       return gira;
     },
-    // Parado, na pose da tela aprovada.
+    // Parado onde o giro estiver. Com movimento reduzido desde o começo, é a pose da tela aprovada.
     soltar() {
-      segundos = 0;
       anterior = 0;
       escrever(0);
     },
