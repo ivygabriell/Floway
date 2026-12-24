@@ -145,6 +145,8 @@ test('R-10: ao voltar ao topo, o anel aparece de novo e continua a girar', async
 
   await expect(camadas(page).first()).toBeVisible();
   await expect(page.locator('.anel-frente .anel-lugar')).toHaveCSS('opacity', '1');
+  // O desenho ainda alcança a rolagem, e a volta devolve os graus dela: a conta só começa com o anel no lugar.
+  await expect.poll(() => pose(page)).toContain('translateY(0px)');
   const antes = await giro(page);
   await expect.poll(() => giro(page)).toBeLessThan(antes - 1);
 });
