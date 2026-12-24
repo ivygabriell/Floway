@@ -4,22 +4,61 @@ import type { Page } from '@playwright/test';
 
 type Area = { x: number; y: number; width: number; height: number };
 
-/** Espera a página parar de se desenhar: um tempo sem nenhum quadro pedido, depois da entrada da rede. */
+/**
+ * Espera a página parar de se desenhar: nenhum quadro pedido que ainda não rodou, em duas olhadas seguidas. Conta os
+ * pedidos, e não o tempo: numa máquina lenta, um quadro demora mais do que qualquer espera.
+ */
 export async function esperarParar(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
     const original = window.requestAnimationFrame;
-    let ultimo = performance.now();
+    const quadro = () => new Promise((pronto) => original.call(window, pronto));
+    let pendentes = 0;
     window.requestAnimationFrame = (f) => {
-      ultimo = performance.now();
+      pendentes += 1;
       return original.call(window, (agora) => {
-        ultimo = performance.now();
+        pendentes -= 1;
         f(agora);
       });
     };
-    while (performance.now() - ultimo < 250) await new Promise((pronto) => setTimeout(pronto, 50));
+    // A rede liga depois da primeira imagem, numa tarefa própria.
+    const rede = document.querySelector<HTMLCanvasElement>('.rede-de-luz');
+    for (let i = 0; i < 20 && rede?.width === 300; i++) await quadro();
+    for (let quietos = 0; quietos < 3; ) {
+      await quadro();
+      await new Promise((pronto) => setTimeout(pronto));
+      quietos = pendentes === 0 ? quietos + 1 : 0;
+    }
     window.requestAnimationFrame = original;
+    // As transições do cabeçalho e dos botões também assentam.
+    await Promise.all(document.getAnimations().map((animacao) => animacao.finished.catch(() => {})));
   });
+}
+
+/**
+ * A rede como num aparelho com placa de vídeo e em dia: no nível mais pesado, com o relógio dos quadros na mão do
+ * teste, para o alívio não depender da máquina. Chame antes de abrir a página.
+ */
+export async function fingirPlaca(page: Page, msPorQuadro = 16) {
+  await page.addInitScript((ms) => {
+    const abrir = HTMLCanvasElement.prototype.getContext as (tipo: string, jeito?: object) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      tipo: string,
+      jeito?: object,
+    ) {
+      return abrir.call(this, tipo, { ...jeito, failIfMajorPerformanceCaveat: false });
+    } as typeof HTMLCanvasElement.prototype.getContext;
+    const original = window.requestAnimationFrame;
+    let agora = 0;
+    let anterior = 0;
+    window.requestAnimationFrame = (f) =>
+      original.call(window, (real) => {
+        if (real !== anterior) agora += ms;
+        anterior = real;
+        f(agora);
+      });
+  }, msPorQuadro);
 }
 
 /** Rola até a posição e espera tudo parar. */
@@ -69,4 +108,81 @@ export async function marcaDaRede(page: Page, area: Area) {
     },
     [com.toString('base64'), sem.toString('base64')],
   );
+}
+
+/**
+ * Os textos à vista com contraste abaixo da meta, medidos pixel a pixel sobre o fundo real, e quantos foram medidos.
+ * Só conta o texto que já chegou: inteiro na tela, abaixo do cabeçalho e sem transparência. A meta é 4,5:1, ou 3:1 a
+ * partir de 24 px. As letras ficam transparentes, uma foto só da tela serve a todas, e o que se mede é o pior pixel
+ * embaixo de cada linha.
+ */
+export async function textosSemContraste(page: Page) {
+  const textos = await page.evaluate(() => {
+    const achados: { texto: string; cor: number[]; minimo: number; caixa: Area }[] = [];
+    type Area = { x: number; y: number; width: number; height: number };
+    const alto = document.querySelector('.cabecalho')?.getBoundingClientRect().bottom ?? 0;
+    const caminho = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (caminho.nextNode()) {
+      const no = caminho.currentNode as Text;
+      const pai = no.parentElement;
+      if (!pai || no.data.trim() === '' || pai.closest('[aria-hidden], [aria-disabled="true"], .pular'))
+        continue;
+      // A resposta de uma pergunta fechada tem caixa, mas ninguém a vê.
+      if (!pai.checkVisibility()) continue;
+      const estilo = getComputedStyle(pai);
+      let opacidade = estilo.visibility === 'visible' ? 1 : 0;
+      for (let e: Element | null = pai; e; e = e.parentElement)
+        opacidade *= Number(getComputedStyle(e).opacity);
+      if (opacidade < 1) continue;
+      const canais = (estilo.color.match(/[\d.]+/g) ?? []).map(Number);
+      const cor = estilo.color.startsWith('color(srgb')
+        ? canais.map((c, i) => (i < 3 ? c * 255 : c))
+        : canais;
+      const intervalo = document.createRange();
+      intervalo.selectNodeContents(no);
+      for (const { x, y, width, height } of intervalo.getClientRects()) {
+        const noCabecalho = pai.closest('.cabecalho') !== null;
+        if (width < 1 || x < 0 || x + width > innerWidth || y + height > innerHeight) continue;
+        if (!noCabecalho && y < alto) continue;
+        const minimo = Number.parseFloat(estilo.fontSize) >= 24 ? 3 : 4.5;
+        achados.push({ texto: no.data.trim().slice(0, 40), cor, minimo, caixa: { x, y, width, height } });
+      }
+    }
+    for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.style.color = 'transparent';
+    return achados;
+  });
+  const foto = (await page.screenshot({ scale: 'css', animations: 'disabled' })).toString('base64');
+  const fracos = await page.evaluate(
+    async ({ foto, textos }) => {
+      for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.style.removeProperty('color');
+      const bytes = Uint8Array.from(atob(foto), (c) => c.charCodeAt(0));
+      const imagem = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const contexto = new OffscreenCanvas(imagem.width, imagem.height).getContext('2d');
+      if (!contexto) throw new Error('sem canvas para ler a captura');
+      contexto.drawImage(imagem, 0, 0);
+      const linear = (c: number) =>
+        c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4;
+      const luz = (cor: number[]) =>
+        0.2126 * linear(cor[0]) + 0.7152 * linear(cor[1]) + 0.0722 * linear(cor[2]);
+      return textos.flatMap(({ texto, cor, minimo, caixa }) => {
+        const { data } = contexto.getImageData(
+          Math.floor(caixa.x),
+          Math.floor(caixa.y),
+          Math.ceil(caixa.width),
+          Math.ceil(caixa.height),
+        );
+        const alfa = cor[3] ?? 1;
+        let pior = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < data.length; i += 4) {
+          const fundo = [data[i], data[i + 1], data[i + 2]];
+          const letra = fundo.map((c, n) => alfa * cor[n] + (1 - alfa) * c);
+          const [claro, escuro] = [luz(fundo), luz(letra)].sort((a, b) => b - a);
+          pior = Math.min(pior, (claro + 0.05) / (escuro + 0.05));
+        }
+        return pior < minimo ? [`${texto}: ${pior.toFixed(2)}, e a meta é ${minimo}`] : [];
+      });
+    },
+    { foto, textos },
+  );
+  return { medidos: textos.length, fracos };
 }

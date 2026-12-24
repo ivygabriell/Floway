@@ -1,6 +1,18 @@
 // R-10: as contas da rede de luz. O desenho em WebGL é provado no navegador, em e2e/rede.spec.ts.
 import { describe, expect, test } from 'vitest';
-import { escalaDaRede, juntarTextos, MAXIMO_DE_PONTOS, percurso, type Secao } from './contas-da-rede';
+import {
+  escalaDaRede,
+  FOLEGO_CHEIO,
+  fluxo,
+  juntarTextos,
+  MAXIMO_DE_PONTOS,
+  NIVEIS,
+  naRolagem,
+  percurso,
+  ponta,
+  respirar,
+  type Secao,
+} from './contas-da-rede';
 
 /** As seções da página de hoje, com 1000 px cada uma, na ordem dada. */
 const secoes = (...nomes: string[]): Secao[] =>
@@ -140,5 +152,81 @@ describe('R-10: os textos que enfraquecem a rede', () => {
     const lista = [texto(0, 0, 10, 10), texto(0, 500, 10, 510), texto(0, 600, 10, 610)];
 
     expect(juntarTextos(lista, 2)).toEqual([texto(0, 0, 10, 10), texto(0, 500, 10, 610)]);
+  });
+});
+
+describe('R-10: a ponta acompanha quem rola', () => {
+  const tela = { altura: 900, ultima: 7100 };
+
+  test('na abertura, a rede já passa do pé da tela', () => {
+    expect(ponta(0, tela)).toBeGreaterThan(900);
+  });
+
+  test('no meio da página, ela se desenha à frente de quem rola, sem chegar ao pé da tela', () => {
+    const naTela = ponta(3000, tela) - 3000;
+
+    expect(naTela).toBeGreaterThan(900 * 0.75);
+    expect(naTela).toBeLessThan(900);
+  });
+
+  test('ao descer ela avança, e ao subir recolhe pelo mesmo caminho', () => {
+    expect(ponta(3100, tela)).toBeGreaterThan(ponta(3000, tela));
+  });
+
+  test('no fim da página, ela se completa, com folga para a ponta desfiada', () => {
+    expect(ponta(7100, tela)).toBeGreaterThan(7100 + 900 + 450);
+  });
+
+  test('numa página que não rola, ela já nasce inteira', () => {
+    expect(ponta(0, { altura: 900, ultima: 0 })).toBeGreaterThan(900 + 450);
+  });
+
+  test('os fios correm com a posição da página, e não com o relógio', () => {
+    expect(fluxo(500)).not.toEqual(fluxo(0));
+    expect(fluxo(500)).toEqual(fluxo(500));
+  });
+});
+
+describe('R-10: o texto de uma cena presa', () => {
+  const nome = { esquerda: 0, topo: 1100, direita: 300, base: 1150, preso: { inicio: 1000, folga: 800 } };
+
+  test('fica no lugar até a cena prender', () => {
+    expect(naRolagem(nome, 900).topo).toBe(1100);
+  });
+
+  test('desce junto com a rolagem enquanto está preso, e a proteção vai com ele', () => {
+    expect(naRolagem(nome, 1500)).toMatchObject({ topo: 1600, base: 1650 });
+  });
+
+  test('para no fim da cena', () => {
+    expect(naRolagem(nome, 5000).topo).toBe(1900);
+  });
+});
+
+describe('R-10: a rede alivia sozinha quando os quadros atrasam', () => {
+  const depoisDe = (quadros: number, ms: number, folego = FOLEGO_CHEIO) =>
+    Array.from({ length: quadros }).reduce<typeof FOLEGO_CHEIO>((f) => respirar(f, ms), folego);
+
+  test('com os quadros em dia, ela continua inteira', () => {
+    expect(depoisDe(1000, 16.7).nivel).toBe(0);
+  });
+
+  test('um tropeço de meio segundo não a muda', () => {
+    expect(depoisDe(1000, 16.7, depoisDe(15, 33, depoisDe(100, 16.7))).nivel).toBe(0);
+  });
+
+  test('com os quadros atrasados, ela desce um nível, e não dois de uma vez', () => {
+    expect(depoisDe(89, 33).nivel).toBe(0);
+    expect(depoisDe(100, 33).nivel).toBe(1);
+  });
+
+  test('se ainda atrasa, desce até o último nível, e para nele', () => {
+    expect(depoisDe(5000, 33).nivel).toBe(NIVEIS.length - 1);
+  });
+
+  test('cada nível desenha menos do que o anterior, e nenhum passa do limite', () => {
+    expect(NIVEIS[0].fios).toEqual({ computador: 560, celular: 300 });
+    expect(NIVEIS.map((n) => n.fios.celular)).toEqual([300, 260, 120]);
+    expect(NIVEIS.map((n) => n.nitidez)).toEqual([1.5, 1, 0.7]);
   });
 });

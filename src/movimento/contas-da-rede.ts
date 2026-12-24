@@ -182,3 +182,42 @@ export function juntarTextos(textos: Texto[], maximo: number): Texto[] {
     };
   }
 }
+
+/**
+ * Até onde a rede está desenhada, em px da página. Na abertura ela enche a tela; depois anda pouco à frente de quem
+ * rola, e recolhe ao subir; no fim da página, ela se completa.
+ */
+export function ponta(y: number, { altura, ultima }: { altura: number; ultima: number }): number {
+  const fim = suave(ultima - 0.7 * altura, ultima - 0.05 * altura, y);
+  return y + altura * (1.2 - 0.32 * suave(0, 0.5 * altura, y) + 0.9 * fim);
+}
+
+/**
+ * O quanto os fios correram e ondularam. Vem só da posição da página: parada, a rede não gasta nada, e ao subir ela
+ * volta pelo mesmo caminho.
+ */
+export const fluxo = (y: number) => ({ corre: 0.56 + y * 0.0002, onda: 8 + y * 0.002 });
+
+/** O texto no lugar em que ele está com a página naquela posição: o de uma cena presa desce junto com a rolagem. */
+export function naRolagem(texto: Texto, rolagem: number): Texto {
+  const desce = entre(0, texto.preso.folga, rolagem - texto.preso.inicio);
+  return { ...texto, topo: texto.topo + desce, base: texto.base + desce };
+}
+
+/** Do desenho inteiro ao mais leve: pixels desenhados por px da tela, no máximo, e quantos fios. */
+export const NIVEIS = [
+  { nitidez: 1.5, fios: { computador: 560, celular: 300 } },
+  { nitidez: 1, fios: { computador: 260, celular: 260 } },
+  { nitidez: 0.7, fios: { computador: 120, celular: 120 } },
+] as const;
+
+/** O nível de agora, quantos quadros ele já teve e que parte dos últimos atrasou, de 0 a 1. */
+export type Folego = { nivel: number; quadros: number; atraso: number };
+export const FOLEGO_CHEIO: Folego = { nivel: 0, quadros: 0, atraso: 0 };
+
+/** Um quadro novo, que levou `ms`. Se a maioria dos últimos atrasou, a rede desce um nível e começa a contar de novo. */
+export function respirar({ nivel, quadros, atraso }: Folego, ms: number): Folego {
+  const novo = { nivel, quadros: quadros + 1, atraso: atraso * 0.95 + (ms > 22 ? 0.05 : 0) };
+  if (novo.quadros <= 90 || novo.atraso <= 0.6 || nivel === NIVEIS.length - 1) return novo;
+  return { ...FOLEGO_CHEIO, nivel: nivel + 1 };
+}
