@@ -32,6 +32,8 @@ type Pr = {
   respostaApi?: string;
   /** O commit que o `gh pr view` devolve da segunda vez em diante, como se o PR mudasse no meio da leitura. */
   shaDepois?: string;
+  /** A segunda leitura do commit responde, mas sai com erro. */
+  segundaLeituraFalha?: boolean;
 };
 
 /** O ambiente sem as variáveis GIT_*, para nenhum comando cair no repositório de quem roda o teste. */
@@ -93,6 +95,7 @@ function rodarPolitica(pr: Pr) {
       "  writeFileSync(dir + '/vezes', String(vez + 1));",
       "  const v = JSON.parse(readFileSync(dir + (vez === 0 ? '/vista.json' : '/vista2.json'), 'utf8'));",
       "  const campos = args[args.indexOf('--json') + 1].split(',');",
+      `  if (vez > 0 && ${pr.segundaLeituraFalha ? 'true' : 'false'}) process.exitCode = 1;`,
       '  process.stdout.write(JSON.stringify(Object.fromEntries(campos.filter((c) => c in v).map((c) => [c, v[c]]))));',
       '}',
       `else if (args[0] === 'api' && args[1] === 'repos/{owner}/{repo}/pulls/${PR}/files' && args.includes('--paginate') && args.includes('--slurp')) {`,
@@ -357,6 +360,71 @@ describe('as configurações do PostCSS e da Vercel são protegidas também numa
 describe('segunda passada da revisão: a comparação segue a caixa do Unicode', () => {
   test('o s longo (U+017F) no nome da pasta toca a área de regras', () => {
     const nome = 'proce\u017Fso/hooks/x.mjs';
+    const r = rodarPolitica({ paginas: [[{ filename: nome, status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual([nome]);
+  });
+});
+
+describe('issue #32: a segunda leitura do commit precisa dar certo', () => {
+  test('com a segunda leitura saindo com erro, o PR não passa, mesmo com o mesmo commit na resposta', () => {
+    const r = rodarPolitica({
+      paginas: [[{ filename: 'src/a.ts', status: 'modified' }]],
+      segundaLeituraFalha: true,
+    });
+    expect(r.codigo).toBe(1);
+    expect(r.resultado.erros.join()).toMatch(/mudou durante a leitura/);
+  });
+});
+
+describe('issue #32: o que pode desligar os hooks ou trocar o destino do WhatsApp é regra', () => {
+  test('.claude/settings.local.json toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: '.claude/settings.local.json', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['.claude/settings.local.json']);
+  });
+
+  test('.claude/settings.json continua na área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: '.claude/settings.json', status: 'modified' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['.claude/settings.json']);
+  });
+
+  test('uma skill dentro de .claude toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: '.claude/skills/x/SKILL.md', status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['.claude/skills/x/SKILL.md']);
+  });
+
+  test('src/config.ts toca a área de regras', () => {
+    const r = rodarPolitica({ paginas: [[{ filename: 'src/config.ts', status: 'modified' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual(['src/config.ts']);
+  });
+
+  test('src/config.test.ts e src/principal.ts não tocam nenhuma área', () => {
+    const r = rodarPolitica({
+      paginas: [
+        [
+          { filename: 'src/config.test.ts', status: 'modified' },
+          { filename: 'src/principal.ts', status: 'modified' },
+        ],
+      ],
+    });
+    expect(areas(r)).toEqual([]);
+  });
+});
+
+describe('issue #32: os nomes que o macOS trata como o mesmo arquivo tocam a mesma área', () => {
+  test('o \u00DF no lugar de ss', () => {
+    const nome = 'proce\u00DFo/hooks/x.mjs';
+    const r = rodarPolitica({ paginas: [[{ filename: nome, status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual([nome]);
+  });
+
+  test('o \u1E9E, a versão maiúscula, no lugar de ss', () => {
+    const nome = 'proce\u1E9Eo/hooks/x.mjs';
+    const r = rodarPolitica({ paginas: [[{ filename: nome, status: 'added' }]] });
+    expect(arquivosDaArea(r, 'regras')).toEqual([nome]);
+  });
+
+  test('a ligadura fi no lugar de fi', () => {
+    const nome = 'src/con\uFB01g.ts';
     const r = rodarPolitica({ paginas: [[{ filename: nome, status: 'added' }]] });
     expect(arquivosDaArea(r, 'regras')).toEqual([nome]);
   });
