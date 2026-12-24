@@ -1,0 +1,116 @@
+/* O rodapé (R-12), como em R-12-rodape-completo: o logo com a frase de privacidade, o contato, as cidades e
+   "em fluxo." grande. O fundo segue o degradê da conversa, que termina na mesma cor. */
+.rodape {
+  background-image: linear-gradient(var(--pagina-cor-ceu1), var(--cor-papel) 46%, var(--pagina-cor-ceu1));
+}
+
+.rodape .miolo {
+  padding-block: 56px var(--espaco-6);
+}
+
+.rodape-dados {
+  display: grid;
+  gap: var(--espaco-8) 88px;
+  font-size: 0.9375rem;
+}
+
+.rodape-dados p {
+  max-width: 19em;
+}
+
+.rodape-dados img {
+  display: block;
+  margin-bottom: 14px;
+}
+
+.rodape .rotulo {
+  margin-bottom: var(--espaco-2);
+  color: var(--texto-principal);
+}
+
+/* O texto do link fica numa linha só: é ele que dá a largura mínima da coluna. */
+.rodape-dados a {
+  display: inline-block;
+  padding-block: 2px;
+  color: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rodape-dados ul {
+  list-style: none;
+  font-weight: 600;
+}
+
+/* As larguras em em: com a fonte do navegador maior, as colunas só chegam quando cabem. */
+@media (min-width: 20em) {
+  .rodape-dados {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .rodape-dados > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 48em) {
+  .rodape-dados {
+    grid-template-columns: 1fr auto auto;
+  }
+
+  .rodape-dados > :first-child {
+    grid-column: auto;
+  }
+}
+
+/* "em fluxo.": enfeite, escondido do leitor de tela. Tudo é medido em em, e a palavra ocupa 0,91 da largura da
+   tela, ou menos: nunca passa dela. A palavra é cheia em cima e se desfaz embaixo nas letras miúdas. */
+.rodape-fluxo {
+  display: grid;
+  justify-content: center;
+  height: 0.98em;
+  margin-top: 88px;
+  color: var(--acento);
+  font: 600 min(12.25rem, 23.2vw) / 0.93 var(--fonte-titulos);
+  letter-spacing: -0.05em;
+  white-space: pre;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.rodape-fluxo > span,
+.rodape-fluxo::after {
+  grid-area: 1 / 1;
+}
+
+.rodape-fluxo > span {
+  mask-image: linear-gradient(#000 0.48em, transparent 0.68em);
+}
+
+/* As letras miúdas: cada uma está onde a palavra passa, e o desenho sai da própria fonte. No celular a grade é
+   mais larga, para as letras não sumirem. */
+.rodape-fluxo::after {
+  content: "rmada14:0 re    oag    le     evé  er  ac    equ    09:   va     oc\a  vé        ie    uin    :0     iaç  co  ir    14:   etor   ge     mb\a  aç    nf  ma    :00    rn     dal  br  evé   rap  ien eq  nta   00a al\a   lembret  és    pac    eq     09:  av   açãoc nfirma   4:  retorno gen";
+  margin-top: 7.13em;
+  padding-left: 0.08em;
+  font: 500 0.073em / 1.03 var(--fonte-mono);
+  letter-spacing: 0.1576em;
+  opacity: 0.86;
+  mask-image: linear-gradient(transparent, #000 2.1em, rgb(0 0 0 / 0.75));
+}
+
+@media (min-width: 634px) {
+  .rodape-fluxo::after {
+    content: "9:00       ãoco  irma      0ret      enda         éspe    cie  equi       0ava      confir    14:0        agen\a  ornoagendalembr  evé       cien      ta09         çãoc    rma  14:0       oage       rete     rapa        inta\a  teq              iaç       rmad      reto         lemb    vés  rapa       uint      avalia    onfi        00re\a  a14:             dal       vésp      ient         :00a    açã  onfi       :00r     oagendal   rete        aci\a   rapa     equi   09:       ação      mada         rnoa    ale   etev     apacien  quin  09:0   alia     nfirm da14\a    nfirmada14:0   tor       alem      éspe         equi    9:0   aliaçãoconf rmad 14:0    orno   ndalembretev  pera\a     tevéspera     nte       9:00      çãoc         14:0    orn     dalembre  vésperap      equi   09:00aval    ocon";
+    margin-top: 11.25em;
+    font-size: 0.0449em;
+    mask-image: linear-gradient(transparent 0.5em, #000 3.9em, rgb(0 0 0 / 0.75));
+  }
+}
+
+@media (min-width: 48em) {
+  .rodape-fluxo {
+    margin-top: 104px;
+  }
+}
