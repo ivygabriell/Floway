@@ -314,7 +314,7 @@ function lerTextos(): Texto[] {
 
 type Montagem = Awaited<ReturnType<typeof montar>>;
 
-function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem: Montagem) {
+function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem: Montagem) {
   let programas = montagem;
   const veus = new Float32Array(VEUS * 4);
   let caminho = { pontos: new Float32Array(), passo: 1 };
@@ -458,33 +458,30 @@ function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
     },
   };
 
-  function ligar() {
-    const pedirQuadro = acompanhar(parte);
-    const moverMouse = (dentro: boolean) => (evento: PointerEvent) => {
-      if (evento.pointerType === 'touch') return;
-      Object.assign(mouse, { x: evento.clientX, y: evento.clientY, dentro });
-      if (!parada) pedirQuadro();
-    };
-    addEventListener('pointermove', moverMouse(true), { passive: true });
-    document.documentElement.addEventListener('pointerleave', moverMouse(false));
+  const pedirQuadro = acompanhar(parte);
+  const moverMouse = (dentro: boolean) => (evento: PointerEvent) => {
+    if (evento.pointerType === 'touch') return;
+    Object.assign(mouse, { x: evento.clientX, y: evento.clientY, dentro });
+    if (!parada) pedirQuadro();
+  };
+  addEventListener('pointermove', moverMouse(true), { passive: true });
+  document.documentElement.addEventListener('pointerleave', moverMouse(false));
 
-    // O navegador pode tomar a placa de vídeo de volta: a rede some, e volta quando ele a devolver.
-    tela.addEventListener('webglcontextlost', (evento) => {
-      evento.preventDefault();
-      perdido = true;
-      tela.style.visibility = 'hidden';
-    });
-    tela.addEventListener('webglcontextrestored', async () => {
-      programas = await montar(gl);
-      if (gl.isContextLost()) return;
-      perdido = false;
-      ajustarTela();
-      enviarCaminho();
-      tela.style.visibility = '';
-      pedirQuadro();
-    });
-  }
-  return { ligar };
+  // O navegador pode tomar a placa de vídeo de volta: a rede some, e volta quando ele a devolver.
+  tela.addEventListener('webglcontextlost', (evento) => {
+    evento.preventDefault();
+    perdido = true;
+    tela.style.visibility = 'hidden';
+  });
+  tela.addEventListener('webglcontextrestored', async () => {
+    programas = await montar(gl);
+    if (gl.isContextLost()) return;
+    perdido = false;
+    ajustarTela();
+    enviarCaminho();
+    tela.style.visibility = '';
+    pedirQuadro();
+  });
 }
 
 /**
@@ -499,5 +496,5 @@ export async function ligarRede(tela: HTMLCanvasElement) {
     depth: false,
     failIfMajorPerformanceCaveat: true,
   });
-  if (gl) criarRede(tela, gl, await montar(gl)).ligar();
+  if (gl) moverRede(tela, gl, await montar(gl));
 }
