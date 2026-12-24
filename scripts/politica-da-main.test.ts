@@ -56,7 +56,11 @@ function gravar(dir: string, nome: string, texto: string) {
 }
 
 /** Um programa que responde como o gh: o PR mexe em `arquivo`. */
-function ghDeMentira(base: string, arquivo: string, comeco = '') {
+function ghDeMentira(
+  base: string,
+  arquivo: string,
+  { comeco = '', etiqueta = 'precisa-da-sua-aprovacao' } = {},
+) {
   const vista = {
     number: PR,
     headRefOid: SHA,
@@ -69,7 +73,7 @@ function ghDeMentira(base: string, arquivo: string, comeco = '') {
     changedFiles: 1,
     additions: 1,
     deletions: 0,
-    labels: [{ name: 'precisa-da-sua-aprovacao' }],
+    labels: [{ name: etiqueta }],
   };
   const gh = join(base, 'gh-falso.mjs');
   writeFileSync(
@@ -241,6 +245,92 @@ describe('os registros continuam na pasta de sempre', () => {
   });
 });
 
+describe('só o que foi conferido e aprovado é integrado', () => {
+  const OUTRO_SHA = 'e'.repeat(40);
+
+  test('o commit do comando diferente do commit atual do PR é recusado', () => {
+    const command = CERTO.replace(SHA, OUTRO_SHA);
+    const r = integrar(novoPar({ registro: APROVADO }), { command });
+    expect(r.motivo).toMatch(/não é o commit atual do PR #901/);
+    expect(r.codigo).toBe(2);
+  });
+
+  test.each([
+    ['de um commit antigo do mesmo PR', { pr: PR, sha: OUTRO_SHA }],
+    ['de outro PR', { pr: 902, sha: SHA }],
+  ])('a aprovação %s não vale', (_nome, aprovacao) => {
+    const r = integrar(novoPar({ registro: JSON.stringify([aprovacao]) }));
+    expect(r.motivo).toMatch(/o PR #901 precisa da aprovação da pessoa/);
+    expect(r.codigo).toBe(2);
+  });
+
+  test('um PR aprovado, com a etiqueta errada, é recusado pela política', () => {
+    const par = novoPar({ registro: APROVADO });
+    ghDeMentira(par.base, 'CONSTRAINTS.md', { etiqueta: 'lead-integra' });
+    const r = integrar(par);
+    expect(r.motivo).toMatch(/o PR #901 não segue a política:\n- A etiqueta do PR/);
+    expect(r.codigo).toBe(2);
+  });
+
+  test.each([
+    ['uma skill', 'skill'],
+    ['uma persona', 'persona'],
+  ])('um PR aprovado a que falta %s é recusado', (_nome, tipo) => {
+    const par = novoPar({ registro: APROVADO });
+    const caminho = join(par.pasta, '.git', SKILLS);
+    const linhas = readFileSync(caminho, 'utf8').split('\n');
+    const falta = linhas.findIndex((l) => JSON.parse(l).tipo === tipo);
+    const { skill } = JSON.parse(linhas[falta] ?? '');
+    writeFileSync(caminho, linhas.filter((_l, i) => i !== falta).join('\n'));
+    const r = integrar(par);
+    expect(r.motivo).toContain(`o registro não mostra o que o PR #901 exige:\n- ${skill}`);
+    expect(r.codigo).toBe(2);
+  });
+});
+
+describe('os prazos padrão', () => {
+  // Um hook que estoura o prazo de 600 s deixa a ação seguir: https://code.claude.com/docs/en/hooks#timeouts
+  // O espião entra antes do guarda e anota o prazo que ele dá à leitura do comando e a cada programa que chama.
+  const ESPIAO = `
+import cp from 'node:child_process';
+import vm from 'node:vm';
+import { appendFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+if (process.argv[1] === process.env.ESPIAO_SO) {
+  const anotar = (nome, opcoes) => appendFileSync(process.env.ESPIAO_SAIDA, JSON.stringify([nome, opcoes?.timeout ?? null]) + '\\n');
+  const { spawnSync } = cp;
+  const { runInNewContext } = vm;
+  cp.spawnSync = (programa, args, opcoes) => { anotar([programa, ...args].join(' '), opcoes); return spawnSync(programa, args, opcoes); };
+  vm.runInNewContext = (codigo, contexto, opcoes) => { anotar('leitura', opcoes); return runInNewContext(codigo, contexto, opcoes); };
+  syncBuiltinESMExports();
+}
+`;
+
+  test('somados, ficam bem abaixo dos 600 s do hook, e nenhum passo que pode demorar fica sem prazo', () => {
+    const par = novoPar({ registro: APROVADO });
+    const espiao = join(par.base, 'espiao.mjs');
+    const saida = join(par.base, 'prazos.jsonl');
+    writeFileSync(espiao, ESPIAO);
+    const env = { NODE_OPTIONS: `--import=${espiao}`, ESPIAO_SO: GUARDA, ESPIAO_SAIDA: saida };
+    expect(integrar(par, { env }).codigo).toBe(0);
+    const passos: [string, number | null][] = readFileSync(saida, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    // Só a pergunta "onde fica o .git" vai sem prazo: é local e não espera ninguém.
+    const comPrazo = passos.filter(([nome]) => !nome.startsWith('git rev-parse '));
+    expect(comPrazo.map(([nome]) => nome.match(/leitura|git fetch|git archive|tar|--pr/)?.[0])).toEqual([
+      'leitura',
+      'git fetch',
+      'git archive',
+      'tar',
+      '--pr',
+    ]);
+    for (const [nome, ms] of comPrazo) expect(ms, nome).toBeGreaterThan(0);
+    expect(comPrazo.reduce((soma, [, ms]) => soma + (ms ?? 0), 0)).toBeLessThan(300_000);
+  });
+});
+
 describe('a leitura da main não mexe no trabalho de ninguém', () => {
   test('a branch, o commit e as mudanças sem commit ficam como estavam', () => {
     const par = novoPar({ registro: APROVADO });
@@ -291,11 +381,11 @@ describe('sem a main, nada é integrado', () => {
 
   test('com o GitHub sem responder à consulta do PR, recusa no prazo do guarda', () => {
     const par = novoPar({ registro: APROVADO });
-    ghDeMentira(par.base, 'CONSTRAINTS.md', 'await new Promise((ok) => setTimeout(ok, 8_000));');
-    const r = integrar(par, { env: { GUARDA_PRAZO_MS: '1500' } });
+    ghDeMentira(par.base, 'CONSTRAINTS.md', { comeco: 'await new Promise((ok) => setTimeout(ok, 15_000));' });
+    const r = integrar(par, { env: { GUARDA_PRAZO_MS: '3000' } });
     expect(r.codigo).toBe(2);
-    expect(r.motivo).toMatch(/passou do prazo/);
-    expect(r.ms).toBeLessThan(6_000);
+    expect(r.motivo).toMatch(/a consulta do PR ao GitHub passou do prazo/);
+    expect(r.ms).toBeLessThan(14_000);
     expect(readdirSync(par.temporaria)).toEqual([]);
   });
 
