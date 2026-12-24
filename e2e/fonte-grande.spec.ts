@@ -10,6 +10,7 @@ test.use({ reducedMotion: 'reduce' });
 const cartao = (page: Page) => page.locator('#conversa .chat');
 const TELAS = [
   { width: 320, height: 640 },
+  { width: 390, height: 844 },
   { width: 768, height: 1024 },
   { width: 1024, height: 768 },
 ];
@@ -117,6 +118,32 @@ for (const tela of TELAS) {
       expect(await caixasForaDaTela(page, cartoes)).toEqual([]);
     });
 
+    test('R-13: nas clínicas, nos passos e nas perguntas abertas, nenhum texto sai da própria caixa', async ({
+      page,
+    }) => {
+      await abrirComFonteDobrada(page, tela);
+      await page.locator('#perguntas summary').nth(1).click();
+      await page.locator('#perguntas summary').nth(2).click();
+      await expect(page.locator('#perguntas details[open]')).toHaveCount(3);
+
+      expect(
+        await textosForaDaCaixa(
+          page,
+          ':is(.clinicas, .como, .perguntas) :is(h2, h3, .vidro p, .cartoes ol > li, summary)',
+        ),
+      ).toEqual([]);
+    });
+
+    test('R-13: cada cartão das clínicas, dos passos e das perguntas termina dentro da tela', async ({
+      page,
+    }) => {
+      await abrirComFonteDobrada(page, tela);
+      const cartoes = ':is(.clinicas, .como, .perguntas) .vidro';
+
+      await expect(page.locator(cartoes)).toHaveCount(6);
+      expect(await caixasForaDaTela(page, cartoes)).toEqual([]);
+    });
+
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {
       await abrirComFonteDobrada(page, tela);
       const titulo = '#servicos .site .grande';
@@ -161,6 +188,18 @@ test('R-13: com a fonte do navegador em 32 px, os textos da rotina e dos serviç
   await expect(page.locator('.servicos-lista h3').first()).toHaveCSS('font-size', '64px');
   await expect(page.locator('.servicos .linha').first()).toHaveCSS('font-size', '28px');
   await expect(page.locator('.servicos .linha b').first()).toHaveCSS('font-size', '30px');
+});
+
+test('R-13: com a fonte do navegador em 32 px, os textos das clínicas, dos passos e das perguntas dobram', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, { width: 320, height: 640 });
+
+  await expect(page.locator('.clinicas h3').first()).toHaveCSS('font-size', '56px');
+  await expect(page.locator('.como h3').first()).toHaveCSS('font-size', '48px');
+  await expect(page.locator('.numero').first()).toHaveCSS('font-size', '26px');
+  await expect(page.locator('.perguntas summary').first()).toHaveCSS('font-size', '34px');
+  await expect(page.locator('.perguntas details p').first()).toHaveCSS('font-size', '30px');
 });
 
 // Só na tela mais estreita a palavra não cabe inteira, e aí ela quebra com hífen.
