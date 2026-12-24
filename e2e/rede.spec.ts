@@ -5,7 +5,7 @@ import { expect, type Page, test } from '@playwright/test';
 import {
   esconderRede,
   esperarParar,
-  fingirPlaca,
+  fingirEmDia,
   maiorDegrau,
   marcaDaRede,
   rolarParado,
@@ -16,7 +16,7 @@ import {
 const COMPUTADOR = { width: 1440, height: 900 };
 
 test('R-10: a rede aparece na abertura, no centro, onde o anel vai girar', async ({ page }) => {
-  await fingirPlaca(page);
+  await fingirEmDia(page);
   await page.goto('/');
   await esperarParar(page);
   const { width, height } = page.viewportSize() ?? COMPUTADOR;
@@ -35,7 +35,7 @@ test('R-10: a rede atravessa a página: toda seção tem um pedaço dela', async
   test.setTimeout(90_000);
   // Com movimento reduzido ela está inteira, sem esperar a rolagem alcançar cada seção.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await fingirPlaca(page);
+  await fingirEmDia(page);
   await page.goto('/');
   const { width, height } = page.viewportSize() ?? COMPUTADOR;
   const vazias: string[] = [];
@@ -59,7 +59,7 @@ test('R-10: a rede atravessa a página: toda seção tem um pedaço dela', async
 });
 
 test('R-10: a rede é enfeite: fora da leitura, sem clique e sem foco', async ({ page }) => {
-  await fingirPlaca(page, { fios: 60 });
+  await fingirEmDia(page, { fios: 60 });
   await page.goto('/');
   const rede = page.locator('.rede-de-luz');
 
@@ -74,7 +74,7 @@ test('R-10: a rede é enfeite: fora da leitura, sem clique e sem foco', async ({
 });
 
 test('R-10: a rede fica atrás do conteúdo: não pinta em cima de um botão', async ({ page }) => {
-  await fingirPlaca(page);
+  await fingirEmDia(page);
   await page.goto('/');
   await esperarParar(page);
   const botao = await page.locator('.abertura-acoes .botao').first().boundingBox();
@@ -95,7 +95,7 @@ test.describe('a rede se desenha à frente de quem rola', () => {
   }
 
   test('R-10: o que está no pé da tela só se desenha ao rolar mais, e recolhe ao subir', async ({ page }) => {
-    await fingirPlaca(page, { fios: 60 });
+    await fingirEmDia(page, { fios: 60 });
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     const { height } = page.viewportSize() ?? COMPUTADOR;
@@ -112,7 +112,7 @@ test.describe('a rede se desenha à frente de quem rola', () => {
 
   test('R-10: com movimento reduzido, ela aparece inteira, e parada', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await fingirPlaca(page);
+    await fingirEmDia(page);
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
     const { height } = page.viewportSize() ?? COMPUTADOR;
@@ -165,7 +165,7 @@ test.describe('sem a rede, a página funciona igual', () => {
     });
 
   test('R-10: com o contexto perdido ela some, e volta quando ele é recuperado', async ({ page }) => {
-    await fingirPlaca(page, { fios: 60 });
+    await fingirEmDia(page, { fios: 60 });
     await page.goto('/');
     await esperarParar(page);
     const meio = { x: 0, y: 400, width: page.viewportSize()?.width ?? 1440, height: 200 };
@@ -200,7 +200,7 @@ test.describe('sem a rede, a página funciona igual', () => {
 });
 
 test('R-10: com a página parada, a rede fica na tela sem pedir nenhum quadro', async ({ page }) => {
-  await fingirPlaca(page, { fios: 60 });
+  await fingirEmDia(page, { fios: 60 });
   await page.goto('/');
   await rolarParado(page, 600);
 
@@ -222,7 +222,7 @@ test('R-10: com a página parada, a rede fica na tela sem pedir nenhum quadro', 
 
 test('R-10: o cursor afasta os fios, e eles voltam quando ele sai', async ({ page }) => {
   await page.setViewportSize(COMPUTADOR);
-  await fingirPlaca(page, { fios: 60 });
+  await fingirEmDia(page, { fios: 60 });
   await page.goto('/');
   await esperarParar(page);
   const area = { x: 640, y: 560, width: 160, height: 120 };
@@ -245,7 +245,7 @@ test.describe('em aparelho sem folga', () => {
 
   /** Rola por 120 quadros com o relógio dado, em ms por quadro, e devolve quantos pixels a rede desenha de lado. */
   async function larguraDepoisDeRolar(page: Page, msPorQuadro: number) {
-    await fingirPlaca(page, { ms: msPorQuadro });
+    await fingirEmDia(page, { ms: msPorQuadro });
     // Aqui importa a decisão, e não o desenho.
     await page.addInitScript(() => {
       WebGL2RenderingContext.prototype.drawElements = () => {};
@@ -271,35 +271,67 @@ test.describe('em aparelho sem folga', () => {
   });
 });
 
-for (const movimento of ['no-preference', 'reduce'] as const)
+/**
+ * Rola a página inteira, com a rede inteira, que é o pior caso para a leitura, e mede todos os
+ * textos. `passo`: quanto rolar por vez, em frações da tela.
+ */
+async function medirPagina(page: Page, passo: number) {
+  await fingirEmDia(page);
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const { ultima, px } = await page.evaluate(
+    (passo) => ({ ultima: document.documentElement.scrollHeight - innerHeight, px: innerHeight * passo }),
+    passo,
+  );
+  const posicoes = Array.from({ length: Math.ceil(ultima / px) + 1 }, (_, i) =>
+    Math.round(Math.min(i * px, ultima)),
+  );
+  const metade = Math.ceil(posicoes.length / 2);
+  const fracos: string[] = [];
+  let medidos = 0;
+
+  // De um lado e do outro da página: num salto de mais de duas telas, o desenho não precisa alcançar a rolagem.
+  for (const y of posicoes
+    .slice(0, metade)
+    .flatMap((y, i) => [y, ...posicoes.slice(metade + i, metade + i + 1)])) {
+    await rolarParado(page, y);
+    const medida = await textosSemContraste(page);
+    medidos += medida.medidos;
+    fracos.push(...medida.fracos.map((texto) => `em ${y}: ${texto}`));
+  }
+  return { medidos, fracos };
+}
+
+for (const [movimento, passo] of [
+  // Um título só chega inteiro perto do meio da tela: o passo é menor, para todos passarem por ele.
+  ['no-preference', 0.45],
+  ['reduce', 0.65],
+] as const)
   test(`R-10: todo texto tem contraste sobre a rede, o degradê e o vidro (movimento: ${movimento})`, async ({
     page,
   }) => {
     test.setTimeout(120_000);
-    // O pior caso para a leitura é a rede inteira, a de quem tem placa de vídeo.
-    await fingirPlaca(page);
     await page.emulateMedia({ reducedMotion: movimento });
-    await page.goto('/');
-    await page.evaluate(() => document.fonts.ready);
-    const { height } = page.viewportSize() ?? COMPUTADOR;
-    const ultima = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-    const fracos: string[] = [];
-    let medidos = 0;
 
-    const passo = height * 0.45;
-    const posicoes = Array.from({ length: Math.ceil(ultima / passo) + 1 }, (_, i) =>
-      Math.round(Math.min(i * passo, ultima)),
-    );
-    // De um lado e do outro da página: num salto de mais de duas telas, o desenho não precisa alcançar a rolagem.
-    const metade = Math.ceil(posicoes.length / 2);
-    for (const y of posicoes
-      .slice(0, metade)
-      .flatMap((y, i) => [y, ...posicoes.slice(metade + i, metade + i + 1)])) {
-      await rolarParado(page, y);
-      const medida = await textosSemContraste(page);
-      medidos += medida.medidos;
-      fracos.push(...medida.fracos.map((texto) => `em ${y}: ${texto}`));
-    }
+    const { medidos, fracos } = await medirPagina(page, passo);
+
+    expect(medidos).toBeGreaterThan(100);
+    expect(fracos).toEqual([]);
+  });
+
+for (const { caso, tela, fonte } of [
+  { caso: 'com a fonte do navegador em 32 px', tela: null, fonte: 32 },
+  { caso: 'com o zoom em 400%', tela: { width: 320, height: 256 }, fonte: 16 },
+  { caso: 'numa tela muito alta', tela: { width: 1200, height: 1920 }, fonte: 16 },
+])
+  test(`R-10: ${caso}, todo texto continua com contraste sobre a rede`, async ({ page }) => {
+    test.setTimeout(120_000);
+    if (tela) await page.setViewportSize(tela);
+    const sessao = await page.context().newCDPSession(page);
+    await sessao.send('Page.setFontSizes', { fontSizes: { standard: fonte } });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+
+    const { medidos, fracos } = await medirPagina(page, 0.65);
 
     expect(medidos).toBeGreaterThan(100);
     expect(fracos).toEqual([]);
@@ -309,7 +341,7 @@ test('R-10: nenhum corte entre as seções, nem no fundo nem na rede', async ({ 
   test.setTimeout(90_000);
   // Com movimento reduzido, a rede está inteira: o que faltar de um lado é corte, e não a ponta que ainda não chegou.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await fingirPlaca(page);
+  await fingirEmDia(page);
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
   const { width, height } = page.viewportSize() ?? COMPUTADOR;

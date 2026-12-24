@@ -36,12 +36,12 @@ export async function esperarParar(page: Page) {
 }
 
 /**
- * A rede como num aparelho com placa de vídeo. O navegador dos testes não tem placa, e nele a rede não aparece. O
- * relógio dos quadros fica na mão do teste, para o alívio não depender da máquina: 21 ms é o quadro mais longo que
- * ainda conta como em dia, e a entrada passa num salto. Com `fios`, ela desenha só alguns, para o teste em que a
- * quantidade não importa: por programa, cada quadro inteiro demora. Chame antes de abrir a página.
+ * A rede inteira, como num aparelho em dia. O navegador dos testes a desenha por programa, devagar, e ela logo se
+ * aliviaria: aqui o relógio dos quadros fica na mão do teste. 21 ms é o quadro mais longo que ainda conta como em dia,
+ * e a entrada passa num salto. Com `fios`, ela desenha só alguns, para o teste em que a quantidade não importa. Chame
+ * antes de abrir a página.
  */
-export async function fingirPlaca(page: Page, { ms = 21, fios = 560 } = {}) {
+export async function fingirEmDia(page: Page, { ms = 21, fios = 560 } = {}) {
   await page.addInitScript(
     ({ ms, fios }) => {
       const abrir = HTMLCanvasElement.prototype.getContext as (tipo: string, jeito?: object) => unknown;
@@ -185,7 +185,10 @@ export async function textosSemContraste(page: Page) {
         if (width < 1 || x < 0 || x + width > innerWidth || y + height > innerHeight) continue;
         if (!noCabecalho && y < alto) continue;
         const minimo = Number.parseFloat(estilo.fontSize) >= 24 ? 3 : 4.5;
-        achados.push({ texto: no.data.trim().slice(0, 40), cor, minimo, caixa: { x, y, width, height } });
+        // O alto da linha não tem letra, e num botão redondo o canto dela cai fora do botão.
+        const folga = height * 0.15;
+        const caixa = { x, y: y + folga, width, height: height - folga };
+        achados.push({ texto: no.data.trim().slice(0, 40), cor, minimo, caixa });
       }
     }
     for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.style.color = 'transparent';

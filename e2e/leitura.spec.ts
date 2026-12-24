@@ -3,6 +3,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { corNoPonto } from './pixels';
+import { esconderRede } from './rede';
 
 // O estado parado é o do movimento reduzido.
 test.use({ reducedMotion: 'reduce' });
@@ -124,6 +125,7 @@ test('R-13: com a letra do navegador em 24 px, em 768 px, nada passa dos cartõe
 /** A cor logo acima e logo abaixo do começo da seção, a 4 px da borda, fora do conteúdo. */
 async function coresNaDivisa(page: Page, seletor: string) {
   await page.goto('/');
+  await esconderRede(page);
   await page.locator(seletor).evaluate((el) => {
     const topo = el.getBoundingClientRect().top + scrollY;
     scrollTo({ top: topo - innerHeight / 2, behavior: 'instant' });

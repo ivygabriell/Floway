@@ -473,8 +473,9 @@ function criarRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext) {
 }
 
 /**
- * Liga a rede no canvas. Sem WebGL2 ela não aparece, e a página segue igual, só com os degradês. Sem placa de vídeo
- * também não: o navegador a desenharia por programa, e a rolagem travaria até com poucos fios.
+ * Liga a rede no canvas. Sem WebGL2 ela não aparece, e a página segue igual, só com os degradês. Quando o navegador
+ * avisa que não há placa de vídeo, também não: ele a desenharia por programa, e a rolagem travaria até no nível mais
+ * leve.
  */
 export function ligarRede(tela: HTMLCanvasElement) {
   const gl = tela.getContext('webgl2', {

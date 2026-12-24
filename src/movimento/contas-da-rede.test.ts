@@ -203,9 +203,19 @@ describe('R-10: o texto de uma cena presa', () => {
   });
 });
 
+test('R-10: já no lugar, textos de cenas diferentes cabem todos no limite do desenho', () => {
+  const daCena = (topo: number, inicio: number) => ({
+    ...{ esquerda: 0, topo, direita: 100, base: topo + 40 },
+    preso: { inicio, folga: 100 },
+  });
+  const aVista = [daCena(0, 0), daCena(300, 10), daCena(600, 20)].map((texto) => naRolagem(texto, 50));
+
+  expect(juntarTextos(aVista, 2)).toHaveLength(2);
+});
+
 describe('R-10: a rede alivia sozinha quando os quadros atrasam', () => {
   const depoisDe = (quadros: number, ms: number, folego = FOLEGO_CHEIO) =>
-    Array.from({ length: quadros }).reduce<typeof FOLEGO_CHEIO>((f) => respirar(f, ms), folego);
+    Array.from({ length: Math.floor(quadros) }).reduce<typeof FOLEGO_CHEIO>((f) => respirar(f, ms), folego);
 
   test('com os quadros em dia, ela continua inteira', () => {
     expect(depoisDe(1000, 16.7).nivel).toBe(0);
@@ -216,8 +226,12 @@ describe('R-10: a rede alivia sozinha quando os quadros atrasam', () => {
   });
 
   test('com os quadros atrasados, ela desce um nível, e não dois de uma vez', () => {
-    expect(depoisDe(89, 33).nivel).toBe(0);
-    expect(depoisDe(100, 33).nivel).toBe(1);
+    expect(depoisDe(44, 33).nivel).toBe(0);
+    expect(depoisDe(60, 33).nivel).toBe(1);
+  });
+
+  test('quanto mais lento o aparelho, menos quadros ela espera: em 3 segundos já desceu', () => {
+    expect(depoisDe(3000 / 140, 140).nivel).toBe(1);
   });
 
   test('se ainda atrasa, desce até o último nível, e para nele', () => {

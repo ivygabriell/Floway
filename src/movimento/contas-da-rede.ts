@@ -198,10 +198,13 @@ export function ponta(y: number, { altura, ultima }: { altura: number; ultima: n
  */
 export const fluxo = (y: number) => ({ corre: 0.56 + y * 0.0002, onda: 8 + y * 0.002 });
 
-/** O texto no lugar em que ele está com a página naquela posição: o de uma cena presa desce junto com a rolagem. */
+/**
+ * O texto no lugar em que ele está com a página naquela posição: o de uma cena presa desce junto com a rolagem. Já no
+ * lugar, ele não é mais de cena nenhuma, e pode dividir a proteção com qualquer vizinho.
+ */
 export function naRolagem(texto: Texto, rolagem: number): Texto {
   const desce = entre(0, texto.preso.folga, rolagem - texto.preso.inicio);
-  return { ...texto, topo: texto.topo + desce, base: texto.base + desce };
+  return { ...texto, topo: texto.topo + desce, base: texto.base + desce, preso: { inicio: 0, folga: 0 } };
 }
 
 /** Do desenho inteiro ao mais leve: pixels desenhados por px da tela, no máximo, e quantos fios. */
@@ -211,13 +214,14 @@ export const NIVEIS = [
   { nitidez: 0.7, fios: { computador: 120, celular: 120 } },
 ] as const;
 
-/** O nível de agora, quantos quadros ele já teve e que parte dos últimos atrasou, de 0 a 1. */
-export type Folego = { nivel: number; quadros: number; atraso: number };
-export const FOLEGO_CHEIO: Folego = { nivel: 0, quadros: 0, atraso: 0 };
+/** O nível de agora, há quantos ms de movimento ele vale e que parte dos últimos quadros atrasou, de 0 a 1. */
+export type Folego = { nivel: number; tempo: number; atraso: number };
+export const FOLEGO_CHEIO: Folego = { nivel: 0, tempo: 0, atraso: 0 };
 
 /** Um quadro novo, que levou `ms`. Se a maioria dos últimos atrasou, a rede desce um nível e começa a contar de novo. */
-export function respirar({ nivel, quadros, atraso }: Folego, ms: number): Folego {
-  const novo = { nivel, quadros: quadros + 1, atraso: atraso * 0.95 + (ms > 22 ? 0.05 : 0) };
-  if (novo.quadros <= 90 || novo.atraso <= 0.6 || nivel === NIVEIS.length - 1) return novo;
+export function respirar({ nivel, tempo, atraso }: Folego, ms: number): Folego {
+  const novo = { nivel, tempo: tempo + ms, atraso: atraso * 0.95 + (ms > 22 ? 0.05 : 0) };
+  // Conta tempo, e não quadros: num aparelho muito lento, 90 quadros seriam mais de dez segundos travando.
+  if (novo.tempo <= 1500 || novo.atraso <= 0.6 || nivel === NIVEIS.length - 1) return novo;
   return { ...FOLEGO_CHEIO, nivel: nivel + 1 };
 }
