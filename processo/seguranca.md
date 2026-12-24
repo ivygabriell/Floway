@@ -43,7 +43,7 @@ Com `style-src 'self'`, o navegador bloqueia o atributo `style` no HTML e aceita
 2. Escrever `&text=outra` ou `#` no nome: a mensagem chega inteira e o destino não muda.
 3. Colar 10 mil caracteres: o campo avisa o limite, não corta e não envia.
 4. Publicar o site final sem o número, com o número de teste ou de um commit fora da `origin/main`: o comando falha antes de construir.
-   Publicar a demonstração com e-mail, CNPJ ou telefone real, ou no projeto do site final: o comando falha antes de enviar.
+   Publicar a demonstração com e-mail, CNPJ ou telefone real, ou com o mesmo projeto ligado aos dois modos: o comando falha antes de enviar. Ele só compara as ligações desta pasta. Numa cópia nova, sem a do site final, não percebe a demonstração ligada ao projeto errado, e quem liga precisa conferir o nome.
 5. Abrir o site dentro de outro: o navegador recusa.
 
 ## Riscos aceitos

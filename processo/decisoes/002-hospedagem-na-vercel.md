@@ -19,7 +19,7 @@ Vercel, sem função de servidor, publicada pela linha de comando.
 - Os cabeçalhos ficam no `vercel.json` ([documentação](https://vercel.com/docs/project-configuration/vercel-json#headers)).
 - A publicação automática pelo Git fica desligada, com `git.deploymentEnabled: false` ([documentação](https://vercel.com/docs/project-configuration/git-configuration)). Integrar um PR não publica nada, e o `merge_publica` continua `false`.
 - O site é construído no computador, conferido e só então enviado pronto, com `vercel deploy --prebuilt` ([documentação](https://vercel.com/docs/cli/deploy)). O `npm run publicar` monta a pasta `.vercel/output` ele mesmo, no formato que a Vercel documenta ([Build Output API](https://vercel.com/docs/build-output-api)), em vez de usar o `vercel build`. Assim só sobem os arquivos construídos e os cabeçalhos.
-- A demonstração e o site final têm cada um o seu projeto na Vercel. Num projeto só, uma demonstração publicada depois do lançamento tomaria o lugar do site final.
+- A demonstração e o site final têm cada um o seu projeto na Vercel. Num projeto só, uma demonstração publicada depois do lançamento tomaria o lugar do site final. O comando recusa o mesmo projeto nos dois modos, mas só compara as ligações desta pasta: numa cópia nova, sem a do site final, quem liga a demonstração precisa conferir o nome do projeto.
 - Toda publicação usa `--prod`. Sem ele, só a primeira iria para o endereço principal.
 - O repositório não é ligado à Vercel. Assim, nem um erro no `vercel.json` publica sozinho.
 - A ferramenta da Vercel fica em `ferramentas/vercel/`, com versão e `package-lock.json` próprios. Ela traz falhas conhecidas nas dependências dela, e separada não afrouxa a checagem do site. A exceção está no `CONSTRAINTS.md`, com prazo.

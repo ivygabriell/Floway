@@ -552,10 +552,17 @@ describe('dado real na demonstração', () => {
     ['um CNPJ', 'CNPJ', `${cnpj.join('.')}/0001-90`],
     ['um CNPJ só com dígitos', 'CNPJ', `${cnpj.join('')}000190`],
     ['um CNPJ com letras', 'CNPJ', '12.ABC.345/01DE-35'],
+    ['um CNPJ colado na palavra', 'CNPJ', `CNPJ${cnpj.join('.')}/0001-90`],
+    ['um CNPJ com espaços em volta da barra', 'CNPJ', `${cnpj.join('.')} / 0001-90`],
+    ['um CNPJ com travessão', 'CNPJ', `${cnpj.join('.')}/0001—90`],
+    ['um CNPJ com letras, colado e com meia-risca', 'CNPJ', 'CNPJ12.ABC.345 / 01DE–35'],
     ['um celular', 'telefone', `(${ddd}) ${comeco}-${fim}`],
     ['um celular com o 55', 'telefone', `+55 ${ddd} ${comeco} ${fim}`],
     ['um celular com pontos', 'telefone', [ddd, comeco, fim].join('.')],
     ['um celular sem o DDD', 'telefone', `${comeco}-${fim}`],
+    ['um celular com o 9 separado', 'telefone', `(${ddd}) 9 ${comeco.slice(1)}-${fim}`],
+    ['um celular com o 9 separado por pontos', 'telefone', [ddd, 9, comeco.slice(1), fim].join('.')],
+    ['um celular com o 9 separado e sem o DDD', 'telefone', `9 ${comeco.slice(1)}-${fim}`],
     ['um fixo', 'telefone', `(${ddd}) 3000-${fim}`],
     ['um 0800', 'telefone', '0800 000 0000'],
     ['um link do WhatsApp sem o 55', 'telefone', `https://wa.me/${local}`],
@@ -582,7 +589,7 @@ describe('dado real na demonstração', () => {
   });
 
   test('aceita o número de teste escrito para leitura, anos e nomes de imagem', () => {
-    porNaPagina('+55 (00) 00000-0000, 2025-2026, logo@2x.png, 33.33333333%');
+    porNaPagina('+55 (00) 00000-0000, 2025-2026, logo@2x.png, 33.33333333%, M12 9.12345678');
     expect(publicarDemonstracao({ VITE_WHATSAPP: `+${TESTE}` })).toMatchObject({ codigo: 0 });
   });
 });
@@ -907,6 +914,11 @@ describe('interrupção', () => {
   // O afterEach confere que a pasta temporária, com o número real, não ficou para trás.
   test.each(['SIGINT', 'SIGTERM', 'SIGHUP'])('%s no meio da construção: para, limpa e não envia', (sinal) => {
     npmFalso({ antes: `if (args[0] === 'run') process.kill(process.ppid, '${sinal}');` });
+    recusou(publicarFinal(), 'interrompido');
+  });
+
+  test('interrompido na última instalação, para antes do envio', () => {
+    npmFalso({ antes: `if (process.cwd().endsWith('vercel')) process.kill(process.ppid, 'SIGTERM');` });
     recusou(publicarFinal(), 'interrompido');
   });
 

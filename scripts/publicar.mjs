@@ -5,7 +5,8 @@
 //   npm run publicar -- --site-final       o site final, com os dados reais
 //
 // O modo é sempre escrito: sem o -- do meio, o npm fica com a opção e não a repassa. Cada modo tem o seu projeto na
-// Vercel, para uma demonstração nunca tomar o lugar do site final.
+// Vercel, para uma demonstração não tomar o lugar do site final. O comando só compara as ligações desta pasta: numa
+// cópia nova, sem a do site final, ele não percebe a demonstração ligada ao projeto errado.
 //
 // O que vai para o ar é o commit, e não a pasta de quem publica: o comando baixa a main do GitHub numa pasta
 // temporária, instala e constrói ali. Um dist antigo, um .env.local, uma origin trocada ou um arquivo que o Git
@@ -285,10 +286,10 @@ const DO_SITE = ['.html', '.css', '.js', '.svg', '.png', '.jpg', '.webp', '.ico'
 
 const EMAIL = /[\w.+-]+@(?!\dx\.)[\w-]+\.[\w.-]*[a-z]/i; // logo@2x.png não é e-mail
 const CNPJ =
-  /(?<![\dA-Z.])(?:\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|[\dA-Z]{2}\.[\dA-Z]{3}\.[\dA-Z]{3}\/[\dA-Z]{4}-\d{2})(?!\d)/;
-// Num link; com o DDD; sem o DDD; 0800 e 0300. Um ponto só, como em 12.12345678, é número decimal.
+  /(?<![\d.])\d{2}\.?\d{3}\.?\d{3}(?:\s*\/\s*)?\d{4}(?:\s*[-–—]\s*)?\d{2}(?!\d)|[\dA-Z]{2}\.[\dA-Z]{3}\.[\dA-Z]{3}\s*\/\s*[\dA-Z]{4}\s*[-–—]\s*\d{2}(?!\d)/;
+// Num link; com o DDD; sem o DDD; 0800 e 0300. O 9 do celular pode vir separado. Um ponto só, como em 12.12345678, é número decimal.
 const TELEFONE =
-  /(?<=wa\.me\/|tel:)\+?\d+|(?<![\d.])(?:(?:\+?55[\s-]*)?\(?\d{2}\)?(?:[\s–-]*\d{4,5}[\s.–-]?\d{4}|\.\d{4,5}[.–-]\d{4})|[3-59]\d{3,4}[–-]\d{4}|0[38]00[\s.-]?\d{3}[\s.-]?\d{4})(?!\d)/g;
+  /(?<=wa\.me\/|tel:)\+?\d+|(?<![\d.])(?:(?:\+?55[\s-]*)?\(?\d{2}\)?(?:[\s–-]*(?:9[\s–-]+)?\d{4,5}[\s.–-]?\d{4}|\.(?:9\.)?\d{4,5}[.–-]\d{4})|(?:9[\s–-]+\d{4}|[3-59]\d{3,4})[–-]\d{4}|0[38]00[\s.-]?\d{3}[\s.-]?\d{4})(?!\d)/g;
 
 /** O dado de contato que a demonstração não pode ter: só o número e o endereço de teste passam. */
 function dadoReal(texto, dados, valores) {
