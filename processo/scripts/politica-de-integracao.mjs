@@ -27,6 +27,9 @@ function sair(codigo, mensagem) {
 // Issue #27, revisão do PR #29: a comparação ignora maiúsculas (no macOS, processo/Hooks é a mesma pasta),
 // o ** casa nome com quebra de linha (flag s), a caixa segue o Unicode (flag u: o s longo, U+017F, é um s) e
 // "X/**" casa também o próprio X (um symlink ou submódulo). Os escapes abaixo só tocam caracteres de sintaxe, válidos com a flag u.
+// Issue #32: quem compara dobra os dois lados, porque o macOS abre o mesmo arquivo com uma ligadura ou com o U+00DF no
+// lugar de "ss". É a mesma conta do dobrar dos hooks; a política não importa nada para rodar sozinha.
+const dobrar = (texto) => String(texto).normalize('NFD').toLowerCase().toUpperCase().toLowerCase();
 function globParaRegex(glob) {
   if (glob.endsWith('/**')) return new RegExp(`${globParaRegex(glob.slice(0, -3)).source.slice(0, -1)}(?:/.*)?$`, 'isu');
   let r = '';
@@ -144,8 +147,8 @@ function exigencias({ papel, cenarios, trilha, quantidade, linhas, exigirPapel =
 function avaliar({ arquivos, quantidade = arquivos.length, trilha, papel, cenarios, linhas = null, exigirPapel = true, aprovacao = null, etiquetas = null, errosDeLeitura = [] }, politica) {
   const areas = [];
   for (const [area, globs] of Object.entries(politica.areas_sensiveis || {})) {
-    const padroes = globs.map(globParaRegex);
-    const tocados = arquivos.filter((a) => padroes.some((p) => p.test(a)));
+    const padroes = globs.map((g) => globParaRegex(dobrar(g)));
+    const tocados = arquivos.filter((a) => padroes.some((p) => p.test(dobrar(a))));
     if (tocados.length) areas.push({ area, arquivos: tocados });
   }
   const erros = [...errosDeLeitura];

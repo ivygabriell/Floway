@@ -50,7 +50,8 @@ function ambienteSemGit(extra: Record<string, string> = {}) {
 function novoRepo(registro?: string, { semGit = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'registro-'));
   dirs.push(dir);
-  if (!semGit) execFileSync('git', ['init', '-q'], { cwd: dir, env: ambienteSemGit() });
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, env: ambienteSemGit() });
+  if (!semGit) git('init', '-q', '-b', 'main');
   mkdirSync(join(dir, 'processo', 'scripts'), { recursive: true });
   cpSync(
     join(RAIZ, 'processo', 'scripts', 'politica-de-integracao.mjs'),
@@ -58,6 +59,15 @@ function novoRepo(registro?: string, { semGit = false } = {}) {
   );
   cpSync(join(RAIZ, 'processo', 'aprovacoes.json'), join(dir, 'processo', 'aprovacoes.json'));
   cpSync(join(RAIZ, 'processo', 'agentes'), join(dir, 'processo', 'agentes'), { recursive: true });
+  // A integração lê a política da origin/main (issue #32): aqui a origin é o próprio repositório descartável.
+  if (!semGit) {
+    git('config', 'user.name', 'Teste');
+    git('config', 'user.email', junto('teste', '@', 'exemplo.invalid'));
+    git('config', 'commit.gpgsign', 'false');
+    git('add', 'processo');
+    git('commit', '-q', '-m', 'a política');
+    git('remote', 'add', 'origin', dir);
+  }
   if (registro !== undefined) writeFileSync(join(dir, '.git', REGISTRO), registro);
   const vista = {
     number: PR,
