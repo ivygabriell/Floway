@@ -8,7 +8,15 @@
 // A frase de aprovação é só da pessoa: aqui ela é montada em partes, sempre com um PR fictício.
 
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -19,6 +27,8 @@ const junto = (...partes: string[]) => partes.join('');
 const FRASE = junto('apro', 'vo #', '901');
 const HOOK = junto('processo/hooks/registrar-', 'aprovacao.mjs');
 const REGISTRO_MJS = junto('processo/hooks/', 'registro.mjs');
+// Pelo caminho montado, porque o módulo não tem tipos.
+const { dobrar } = await import(join(RAIZ, REGISTRO_MJS));
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -34,15 +44,21 @@ function ambienteSemGit(extra: Record<string, string> = {}) {
 
 /** Roda o guarda com uma ferramenta e a entrada dela; devolve o código de saída e o motivo. */
 function guardar(tool_name: string, tool_input: Record<string, unknown>) {
+  return rodar(GUARDA, JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, tool_input }));
+}
+
+/** Roda um hook com o texto da entrada como ele chega, inteiro ou não. */
+function rodar(hook: string, input: string) {
   const dir = mkdtempSync(join(tmpdir(), 'guarda-'));
   dirs.push(dir);
-  const r = spawnSync(process.execPath, [GUARDA], {
-    input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: dir, tool_name, tool_input }),
+  const r = spawnSync(process.execPath, [hook], {
+    cwd: dir,
+    input,
     encoding: 'utf8',
     env: ambienteSemGit({ CLAUDE_PROJECT_DIR: dir }),
     timeout: 30_000,
   });
-  return { codigo: r.status, motivo: r.stderr };
+  return { codigo: r.status, motivo: r.stderr, saida: r.stdout };
 }
 
 const bash = (command: string) => guardar('Bash', { command });
@@ -493,5 +509,87 @@ describe('segunda passada da revisão: o s longo nos nomes que o Bash só lê', 
 
   test('node no registro.mjs, escrito com o s longo (U+017F), é bloqueado', () => {
     expect(bash(`node -e "import('./processo/hooks/${junto('regi\u017Ftro', '.mjs')}')"`).codigo).toBe(2);
+  });
+});
+
+describe('issue #32: cada sinal proibido, sozinho, recusa a leitura que cita o hook', () => {
+  test('o ponto e vírgula', () => {
+    expect(bash(`cat ${HOOK}; ls`).codigo).toBe(2);
+  });
+
+  test('a crase', () => {
+    expect(bash(`cat ${HOOK} \`id\``).codigo).toBe(2);
+  });
+
+  test('o sinal de maior, que grava por cima de um arquivo', () => {
+    expect(bash(`cat ${REGISTRO_MJS} > /tmp/x/copia`).codigo).toBe(2);
+  });
+
+  test('git -c, que pode apontar o hook como programa', () => {
+    expect(bash(`git -c core.pager=./${HOOK} log`).codigo).toBe(2);
+  });
+});
+
+// No macOS, estes nomes abrem o mesmo arquivo: a ligadura \uFB06 é "st", o \u00DF e o \u1E9E são "ss" e o \u212A é "k".
+describe('issue #32: uma entrada que não dá para ler', () => {
+  const inteira = JSON.stringify({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: { command: 'gh pr merge 901 --squash' },
+  });
+  const ILEGIVEIS = [
+    ['cortada', inteira.slice(0, -3)],
+    ['vazia', ''],
+    ['que não é JSON', 'gh pr merge 901 --squash'],
+    ['nula', 'null'],
+    ['que é uma lista', `[${inteira}]`],
+    ['sem o nome da ferramenta', '{"tool_input":{"command":"gh pr merge 901 --squash"}}'],
+  ];
+
+  test.each(ILEGIVEIS)('%s é recusada pelo guarda, com a causa', (_nome, entrada) => {
+    const r = rodar(GUARDA, entrada);
+    expect(r.motivo).toMatch(/não consegui ler o que o Claude Code mandou/);
+    expect(r.codigo).toBe(2);
+  });
+
+  // Os outros dois hooks só registram: sem entrada, não há o que registrar, e eles não atrapalham a sessão.
+  test.each([
+    ['de aprovação', HOOK],
+    ['de skills', 'processo/hooks/registrar-skill.mjs'],
+  ])('o hook %s continua saindo quieto com a entrada cortada, vazia ou que não é JSON', (_nome, hook) => {
+    for (const [, entrada] of ILEGIVEIS.slice(0, 3))
+      expect(rodar(join(RAIZ, hook), entrada ?? '')).toEqual({ codigo: 0, motivo: '', saida: '' });
+  });
+});
+
+describe('issue #32: os nomes que o macOS trata como o mesmo arquivo', () => {
+  test('node no hook que registra, escrito com a ligadura st, é bloqueado', () => {
+    expect(bash(`node processo/hooks/${junto('regi\uFB06rar-aprovacao', '.mjs')}`).codigo).toBe(2);
+  });
+
+  test('Write no registro de aprovações com a ligadura st é bloqueado', () => {
+    const file_path = `/tmp/x/.git/${junto('aprovacoes-', 'regi\uFB06radas.json')}`;
+    expect(guardar('Write', { file_path, content: '[]' }).codigo).toBe(2);
+  });
+
+  test('o Bash que escreve no registro de skills com o sinal de kelvin é bloqueado', () => {
+    expect(bash(`echo '{}' >> .git/${junto('registro-de-', 's\u212Aills.jsonl')}`).codigo).toBe(2);
+  });
+
+  // Arquivos de verdade: todo caractere que abre, neste disco, o arquivo de outro nome precisa dobrar para o mesmo texto.
+  // No Linux do CI nenhum abre, e o teste só prova algo no macOS.
+  test('todo caractere que abre outro arquivo neste disco dobra para o nome dele', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nomes-'));
+    dirs.push(dir);
+    const nomes = [...'abcdefghijklmnopqrstuvwxyz0123456789;`-_', 'ss', 'st', 'ff', 'fi', 'fl', 'ffi', 'ffl'];
+    for (const nome of nomes) writeFileSync(join(dir, nome), nome);
+    const escapam: string[] = [];
+    for (let ponto = 0x41; ponto <= 0xffff; ponto++) {
+      const c = String.fromCharCode(ponto);
+      if (/[/\p{Cn}\p{Co}\p{Cs}\p{Script=Han}\p{Script=Hangul}]/u.test(c) || !existsSync(join(dir, c)))
+        continue;
+      if (dobrar(c) !== dobrar(readFileSync(join(dir, c), 'utf8'))) escapam.push(ponto.toString(16));
+    }
+    expect(escapam).toEqual([]);
   });
 });
