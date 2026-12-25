@@ -1,6 +1,6 @@
 // R-02: a rotina da clínica, parada (issue #8). Rótulo, título e os três cartões de vidro, como em
 // R-02-rotina-padrao. Cada cartão tem uma cena pequena, desenhada em HTML e CSS, que é enfeite: o leitor de
-// tela ouve só a tarefa e o que muda no dia. A subida dos cartões com a rolagem chega na issue #11.
+// tela ouve só a tarefa e o que muda no dia. A subida dos cartões com a rolagem está em rolagem.spec.ts.
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
@@ -222,6 +222,8 @@ test('R-13: com a fonte do navegador em 24 px, a agenda da cena não invade "Org
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  // Parada: no meio da chegada, o giro do cartão muda as caixas que o teste compara (issue #11).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const sessao = await page.context().newCDPSession(page);
   await sessao.send('Page.enable');
   await sessao.send('Page.setFontSizes', { fontSizes: { standard: 24 } });

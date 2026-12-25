@@ -4,6 +4,16 @@
 // o fim e sai dela, porque o que a página faz ao rolar ou ao sair também conta.
 import { expect, type Page, test } from '@playwright/test';
 
+/**
+ * Abre a página e desce até a conversa, já assentada. Num salto de mais de duas telas, o cartão se ajusta no primeiro
+ * quadro (R-10), e o robô, que aperta antes disso, soltaria fora do botão.
+ */
+async function abrirNaConversa(page: Page) {
+  await page.goto('/');
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+  await expect(page.locator('#conversa .chat')).toHaveCSS('transform', 'none');
+}
+
 /** Abre a página, adianta os relógios em um minuto e rola com a roda do mouse até o fim. */
 async function abrirERolar(page: Page) {
   await page.clock.install();
@@ -372,7 +382,7 @@ test('R-07: ao recarregar, o dia e o período escolhidos não reaparecem', async
 // (no Firefox, toolkit/components/sessionstore/SessionStoreUtils.cpp). O campo só sugere o nome enquanto está
 // vazio; com algo escrito, sai dessa conta.
 test('R-06: com algo escrito, o campo do nome sai do que o navegador guarda da sessão', async ({ page }) => {
-  await page.goto('/');
+  await abrirNaConversa(page);
   const conversa = page.locator('#conversa .chat');
   const campo = conversa.getByRole('textbox');
   await conversa.getByRole('button', { name: 'Outra coisa' }).click();
@@ -447,7 +457,7 @@ test('R-08: na página que volta do cache, a mensagem mostrada para copiar tamb�
 });
 
 test('R-06: na página que volta do cache, o rascunho de outra pergunta também se apaga', async ({ page }) => {
-  await page.goto('/');
+  await abrirNaConversa(page);
   const conversa = page.locator('#conversa .chat');
   await conversa.getByRole('button', { name: 'Outra coisa' }).click();
   await conversa.getByRole('textbox').fill('SEGREDO7');
@@ -462,7 +472,7 @@ test('R-06: na página que volta do cache, o rascunho de outra pergunta também 
 
 // O mesmo evento, sem o cache, chega no fim da primeira carga: quem respondeu antes dele não perde nada.
 test('R-06: o fim da carga normal não apaga o que a pessoa já respondeu', async ({ page }) => {
-  await page.goto('/');
+  await abrirNaConversa(page);
   const conversa = page.locator('#conversa .chat');
   await conversa.getByRole('button', { name: 'Outra coisa' }).click();
 

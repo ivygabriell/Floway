@@ -38,6 +38,19 @@
   padding: 0;
 }
 
+:root {
+  /* A fonte do navegador dividida pela normal, de 16 px: 1, ou 2 com a fonte em 32 px. Multiplica as medidas da
+     tela (vw, svh) nos títulos, para eles crescerem na mesma proporção do resto. Dividir medidas existe no Chrome
+     140 e no Safari 18.2; nos outros, o título fica entre os dois limites em rem, como no zoom do navegador. */
+  --escala-da-fonte: 1;
+}
+
+@supports (width: calc(1px * (1rem / 16px))) {
+  :root {
+    --escala-da-fonte: calc(1rem / 16px);
+  }
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -84,20 +97,28 @@ h4 {
 }
 
 h1 {
-  font-size: clamp(var(--pagina-tamanho-abertura-celular), 6vw, var(--pagina-tamanho-abertura-desktop));
+  font-size: clamp(
+    var(--pagina-tamanho-abertura-celular),
+    calc(6vw * var(--escala-da-fonte)),
+    var(--pagina-tamanho-abertura-desktop)
+  );
   line-height: var(--pagina-entrelinha-abertura);
   letter-spacing: -0.04em;
 }
 
 h2 {
-  font-size: clamp(var(--pagina-tamanho-secao-celular), 3.5vw, var(--pagina-tamanho-secao-desktop));
+  font-size: clamp(
+    var(--pagina-tamanho-secao-celular),
+    calc(3.5vw * var(--escala-da-fonte)),
+    var(--pagina-tamanho-secao-desktop)
+  );
   line-height: var(--pagina-entrelinha-secao);
   letter-spacing: -0.03em;
 }
 
 /* Título de cartão: de 24 a 28 px. */
 h3 {
-  font-size: clamp(1.5rem, 2vw, 1.75rem);
+  font-size: clamp(1.5rem, 2vw * var(--escala-da-fonte), 1.75rem);
   line-height: 1.2;
   letter-spacing: -0.015em;
 }
@@ -146,6 +167,8 @@ h4 {
   background-color: var(--acao-fundo);
   color: var(--acao-texto);
   font: 600 0.9375rem / 1.5 var(--fonte-texto);
+  /* Com a fonte do navegador maior, o texto pode ocupar duas linhas. */
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   transition:
@@ -190,7 +213,7 @@ h4 {
 /* "Mudar resposta" e "Copiar mensagem": sempre sublinhado, 14 px, no peso do texto em volta, com 28 px de
    alvo (acima dos 24 px do critério 2.5.8). */
 .botao.texto {
-  min-height: 28px;
+  min-height: max(24px, 1.75rem);
   padding: 0 6px;
   background-color: transparent;
   color: var(--acento);

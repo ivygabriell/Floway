@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/src/estilo/base.css" />
     <link rel="stylesheet" href="/src/estilo/secoes.css" />
     <link rel="stylesheet" href="/src/estilo/leitura.css" />
+    <link rel="stylesheet" href="/src/estilo/cases.css" />
     <link rel="stylesheet" href="/src/estilo/conversa.css" />
   </head>
   <body>
@@ -54,8 +55,8 @@
       <section class="rotina" id="rotina" aria-labelledby="t-rotina">
         <div class="miolo">
           <p class="rotulo">A rotina da clínica</p>
-          <h2 id="t-rotina">A recepção faz muita coisa que ninguém vê.</h2>
-          <ul class="rotina-cartoes">
+          <h2 id="t-rotina" data-chega="palavras">A recepção faz muita coisa que ninguém vê.</h2>
+          <ul class="rotina-cartoes" data-chega="cartoes">
             <li class="vidro">
               <div class="cena" aria-hidden="true">
                 <div class="faixa"><span>14:00</span> <b>Confirmada</b></div>
@@ -180,7 +181,7 @@
       <section class="clinicas" id="clinicas" aria-labelledby="t-clinicas">
         <div class="miolo">
           <p class="rotulo">Para a sua clínica</p>
-          <h2 id="t-clinicas">Odontologia e estética, cada uma do seu jeito.</h2>
+          <h2 id="t-clinicas">Odonto&shy;logia e estética, cada uma do seu jeito.</h2>
           <ul class="cartoes">
             <li class="vidro">
               <h3>Odonto&shy;logia</h3>
@@ -206,7 +207,53 @@
 
       <section class="cases" id="cases" aria-labelledby="t-cases">
         <div class="miolo">
-          <h2 id="t-cases">Três ideias para ver de perto.</h2>
+          <p class="rotulo">Cases</p>
+          <h2 id="t-cases" data-chega="palavras">Três ideias para ver de perto.</h2>
+          <ul class="cases-lista">
+            <li class="case case-principal">
+              <div class="case-texto">
+                <p class="case-etiqueta">Conceito</p>
+                <h3>Sorriso em dia</h3>
+                <p>Odontologia. Um app em que a paciente acompanha o tratamento, da avaliação ao retorno.</p>
+                <p class="nota">Projeto conceitual, criado pela Floway. Não é de um cliente.</p>
+              </div>
+              <!-- Uma figura só para o leitor de tela. O role="img" sozinho não basta: o Chromium ainda entrega os
+                   textos de dentro, e por isso o desenho leva aria-hidden. -->
+              <div
+                class="case-app"
+                role="img"
+                aria-label="Tela do app: etapa 3 de 5, ajuste do alinhador, quinta às 14:00"
+              >
+                <div class="case-app-tela" aria-hidden="true">
+                  <p class="case-app-titulo">Seu tratamento</p>
+                  <div class="case-app-etapa">
+                    <p>Etapa 3 de 5</p>
+                    <p>Ajuste do alinhador</p>
+                    <p>Quinta, 14:00</p>
+                  </div>
+                  <ol>
+                    <li class="feito"><span>1</span> <span>Avaliação</span></li>
+                    <li class="feito"><span>2</span> <span>Molde</span></li>
+                    <li class="feito atual"><span>3</span> <span>Ajuste</span></li>
+                    <li><span>4</span> <span>Revisão</span></li>
+                    <li><span>5</span> <span>Retorno</span></li>
+                  </ol>
+                </div>
+              </div>
+            </li>
+            <li class="case">
+              <p class="case-etiqueta">Conceito</p>
+              <h3>Espelho</h3>
+              <p>Estética. Um site que explica sem prometer.</p>
+              <p class="nota">Projeto conceitual, criado pela Floway. Não é de um cliente.</p>
+            </li>
+            <li class="case">
+              <p class="case-etiqueta">Conceito</p>
+              <h3>Véspera</h3>
+              <p>Automação. As consultas de amanhã, confirmadas.</p>
+              <p class="nota">Projeto conceitual, criado pela Floway. Não é de um cliente.</p>
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -261,11 +308,11 @@
       <section class="conversa" id="conversa" aria-labelledby="t-conversa">
         <div class="miolo">
           <p class="rotulo">A sua vez</p>
-          <h2 id="t-conversa" tabindex="-1">Conte o que a sua clínica precisa.</h2>
-          <p class="apoio">São quatro perguntas rápidas. No fim, o WhatsApp abre com a sua mensagem.</p>
+          <h2 id="t-conversa" tabindex="-1" data-chega="palavras">Conte o que a sua clínica precisa.</h2>
+          <p class="apoio">São cinco perguntas rápidas, e a última é opcional. No fim, o WhatsApp abre com a sua mensagem.</p>
           <!-- O link direto é o conteúdo inicial: vale sem JavaScript e se o código falhar. O vista.ts monta a
                conversa fora da página e só troca no fim. O número entra na construção (vite.config.ts). -->
-          <div class="vidro chat">
+          <div class="vidro chat" data-chega="inclina">
             <div class="direto">
               <p class="rotulo">Floway</p>
               <h3 tabindex="-1">Fale com a Floway pelo WhatsApp.</h3>
