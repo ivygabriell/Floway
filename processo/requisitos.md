@@ -156,7 +156,7 @@ O MVP aprovado mostra os cases sem link. As páginas ficam para depois: cada uma
   - [ ] Durante a conversa, o navegador não envia nem grava nenhuma resposta (rede, cookies e armazenamento conferidos).
   - [ ] Cada caso de erro mostra a mensagem descrita, lida pelo leitor de tela.
 - **Dependências:** nenhuma.
-- **Telas:** Conversa: início, pergunta e erro, aprovadas com o MVP.
+- **Telas:** Conversa: início, pergunta e erro, aprovadas com o MVP. A frase de apoio mudou em 2026-12-24, por decisão da pessoa, porque o calendário (R-07) é a quinta pergunta: "São cinco perguntas rápidas, e a última é opcional. No fim, o WhatsApp abre com a sua mensagem." As capturas ainda mostram a anterior.
 - **Peso:** valor alto, porque é o caminho do contato; esforço M; risco médio, por tratar nome e texto livre.
 - **Premissas:** quatro perguntas não cansam; confirmar com o primeiro teste de uso.
 - **Fora do escopo:** IA, respostas automáticas e retomar a conversa em outro dia.

@@ -40,7 +40,7 @@
 
 /* O cartão: papel a 80%, com o espaço de cima guardado para o bot. */
 .chat {
-  max-width: 620px;
+  max-width: 38.75rem;
   margin: 78px auto 0;
   padding: 20px;
   background-color: var(--pagina-vidro-conversa);
@@ -51,43 +51,43 @@
    a troca não empurra o que vem depois. As larguras são as em que as opções, a pergunta ou a ajuda passam a
    ocupar outra quantidade de linhas; a ajuda só existe fora do toque. O e2e/conversa-tela.spec.ts confere. */
 .chat {
-  --conversa-altura: 465px;
-  --conversa-ajuda: 48px;
+  --conversa-altura: 29.0625rem;
+  --conversa-ajuda: 3rem;
 }
 
-@media (min-width: 330px) {
+@media (min-width: 20.625em) {
   .chat {
-    --conversa-altura: 437px;
+    --conversa-altura: 27.3125rem;
   }
 }
 
-@media (min-width: 333px) {
+@media (min-width: 20.8125em) {
   .chat {
-    --conversa-ajuda: 27px;
+    --conversa-ajuda: 1.6875rem;
   }
 }
 
-@media (min-width: 362px) {
+@media (min-width: 22.625em) {
   .chat {
-    --conversa-altura: 385px;
+    --conversa-altura: 24.0625rem;
   }
 }
 
-@media (min-width: 450px) {
+@media (min-width: 28.125em) {
   .chat {
-    --conversa-altura: 333px;
+    --conversa-altura: 20.8125rem;
   }
 }
 
-@media (min-width: 533px) {
+@media (min-width: 33.3125em) {
   .chat {
-    --conversa-altura: 306px;
+    --conversa-altura: 19.125rem;
   }
 }
 
-@media (min-width: 768px) {
+@media (min-width: 48em) {
   .chat {
-    --conversa-altura: 318px;
+    --conversa-altura: 19.875rem;
   }
 }
 
@@ -101,7 +101,8 @@
   .chat:not([data-ligada]) {
     display: grid;
     align-content: center;
-    min-height: calc(var(--conversa-altura) + var(--conversa-ajuda));
+    /* Dos dois números, 130 px (8.125rem) são espaço, que não cresce com a fonte do navegador. */
+    min-height: calc(var(--conversa-altura) + var(--conversa-ajuda) - 8.125rem + 130px);
   }
 }
 
@@ -117,7 +118,7 @@
 }
 
 .direto .botao {
-  min-height: 48px;
+  min-height: 3rem;
   margin-top: 18px;
 }
 
@@ -199,12 +200,12 @@
 .caixa textarea {
   flex: 1;
   min-width: 0;
-  height: 44px;
+  height: 2.75rem;
   padding: 10px 0;
   border: 0;
   outline: 0;
   background: none;
-  line-height: 24px;
+  line-height: 1.5;
   resize: none;
 }
 
@@ -247,7 +248,7 @@
 /* O calendário (R-07): linhas de 42 px, como na tela. As sete colunas dividem a largura: 48 px no computador, 44
    no celular e 34 em 320 px. Os dias não se sobrepõem, e o alvo é a célula inteira. */
 .calendario {
-  max-width: 336px;
+  max-width: 21rem;
   margin-top: var(--espaco-4);
 }
 
@@ -281,14 +282,14 @@
 }
 
 .calendario th {
-  height: 28px;
+  height: 1.75rem;
   font: 400 0.75rem / 1.4 var(--fonte-mono);
   text-align: center;
 }
 
 .calendario td {
   position: relative;
-  height: 42px;
+  height: 2.625rem;
   border-radius: var(--raio-pilula);
   text-align: center;
 }
@@ -384,7 +385,7 @@
 }
 
 .acoes .botao:not(.texto) {
-  min-height: 48px;
+  min-height: 3rem;
 }
 
 /* O recado da cópia e, se ela falhar, a mensagem inteira. Ao rolar até eles, não encostam no fim da tela. */
@@ -411,7 +412,7 @@
   border-radius: 18px;
   background-color: var(--fundo-campo);
   box-shadow: inset 0 0 0 var(--traco-fino) var(--borda-controle);
-  line-height: 24px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
   resize: none;
 }
@@ -446,9 +447,31 @@
   }
 }
 
-@media (min-width: 768px) {
+@media (min-width: 48em) {
   .chat {
     padding: 26px;
+  }
+}
+
+/* Letra grande numa tela estreita: 12em são 192 px com a fonte normal, e 384 px com ela em 32 px. A resposta dada usa a
+   largura toda, para uma palavra não quebrar no meio, e o calendário avança sobre o espaço interno do cartão, para
+   os números de dois algarismos não encostarem um no outro. */
+@media (max-width: 12em) {
+  .chat {
+    --conversa-altura: 35.25rem;
+  }
+
+  .dadas .balao {
+    max-width: 100%;
+  }
+
+  .calendario {
+    margin-inline: -14px;
+  }
+
+  .calendario td {
+    height: auto;
+    letter-spacing: -0.04em;
   }
 }
 

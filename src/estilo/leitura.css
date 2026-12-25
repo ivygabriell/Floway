@@ -33,7 +33,7 @@
   display: grid;
   grid-auto-rows: 1fr;
   gap: 20px;
-  max-width: 860px;
+  max-width: 53.75rem;
   margin: 36px auto 0;
   list-style: none;
   text-align: left;
@@ -86,7 +86,7 @@
 /* ---------- Perguntas (R-17): details e summary, que abrem sem JavaScript e dizem ao leitor de tela se estão
    abertos. */
 .perguntas .vidro {
-  max-width: 680px;
+  max-width: 42.5rem;
   margin: var(--espaco-8) auto 0;
   padding: var(--espaco-2) 26px;
   text-align: left;

@@ -90,6 +90,21 @@ test('R-10: cada cartão da rotina chega com a rolagem e volta ao subir', async 
   await expect(ultimo).toHaveCSS('opacity', '0');
 });
 
+test('R-10: na rotina, a que nenhum link leva, o segundo cartão do celular chega na sua própria hora', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+
+  // Com a seção logo abaixo do cabeçalho, onde um link pararia.
+  await rolarComTopoEm(page, page.locator('#rotina'), 72 / 844);
+
+  const cartoes = page.locator('#rotina li');
+  await expect(cartoes.first()).toHaveCSS('transform', 'none');
+  expect(await cartoes.nth(1).evaluate((el) => el.style.transform)).toContain('rotateX(-');
+});
+
 test('R-10: no computador, os cartões das pontas assentam em 3 graus, e o do meio, reto', async ({
   page,
 }) => {
@@ -375,6 +390,216 @@ test.describe('onde a página para sozinha, o que está à vista está inteiro',
     }
 
     expect(await altura()).toBeGreaterThan(antes);
+  });
+});
+
+test.describe('quem chega à conversa por um link', () => {
+  // Issue #52: o cartão parava inclinado, e ficava assim enquanto a pessoa respondia. Com a página do tamanho de
+  // hoje, o fim dela está perto e esconde o defeito em algumas telas: por isso os testes a deixam mais longa, como
+  // ela fica com o rodapé.
+
+  /** Espera a página e o desenho pararem sozinhos, sem rolar por eles: a rolagem do link é suave. */
+  const esperarParar = (page: Page) =>
+    page.evaluate(async () => {
+      const agora = () =>
+        [
+          scrollY,
+          ...[...document.querySelectorAll<HTMLElement>('[data-chega], [data-chega] *')].map(
+            (el) => el.style.cssText,
+          ),
+        ].join();
+      for (let iguais = 0, antes = agora(); iguais < 15; ) {
+        await new Promise((pronto) => requestAnimationFrame(pronto));
+        iguais = agora() === antes ? iguais + 1 : 0;
+        antes = agora();
+      }
+    });
+
+  const alongarAPagina = (page: Page) =>
+    page.locator('main').evaluate((el: HTMLElement) => {
+      el.style.paddingBottom = '600px';
+    });
+
+  const porMaisUmaLinhaNoApoio = (page: Page) =>
+    page.locator('#conversa .apoio').evaluate((el) => {
+      const antes = el.clientHeight;
+      while (el.clientHeight === antes) el.append(' mais texto');
+    });
+
+  /** Para o que só depende de onde a página para: sem o caminho suave, uma máquina lenta não muda o resultado. */
+  const irDireto = (page: Page) =>
+    page.evaluate(() => {
+      document.documentElement.style.scrollBehavior = 'auto';
+    });
+
+  async function chegarPelaAbertura(page: Page) {
+    await page.locator('.abertura').getByRole('link', { name: 'Fale com a Floway' }).click();
+    await expect(page.locator('#t-conversa')).toBeInViewport({ ratio: 1, timeout: 10_000 });
+  }
+
+  async function chegarPeloCabecalho(page: Page) {
+    await rolarAte(page, await page.locator('#servicos').evaluate((el: HTMLElement) => el.offsetTop));
+    await page.locator('.cabecalho').getByRole('link', { name: 'Fale com a Floway' }).click();
+    await expect(page.locator('#t-conversa')).toBeInViewport({ ratio: 1, timeout: 10_000 });
+  }
+
+  async function exigirCartaoReto(page: Page, quando: string) {
+    await esperarParar(page);
+    const cartao = page.locator('#conversa .chat');
+    expect(await cartao.evaluate((el) => getComputedStyle(el).transform), quando).toBe('none');
+    expect(await cartao.evaluate((el) => getComputedStyle(el).opacity), quando).toBe('1');
+  }
+
+  /** As cinco respostas, o resumo e "Mudar", com o cartão conferido em cada parada. */
+  async function responderComOCartaoReto(page: Page) {
+    const cartao = page.locator('#conversa .chat');
+    const pergunta = cartao.getByRole('heading');
+    const tocar = async (nome: string) => {
+      // Mais depressa que isto, a proteção do toque duplo barra o segundo toque.
+      await page.waitForTimeout(400);
+      await cartao.getByRole('button', { name: nome, exact: true }).click();
+    };
+    const escrever = async (texto: string) => {
+      await cartao.getByRole('textbox', { name: 'Escreva a sua resposta' }).fill(texto);
+      await tocar('Enviar resposta');
+    };
+
+    await exigirCartaoReto(page, 'ao chegar');
+    await tocar('Confirmar consultas');
+    await expect(pergunta).toHaveText('A sua clínica é de quê?');
+    await exigirCartaoReto(page, 'na segunda pergunta');
+    await tocar('Odontologia');
+    await expect(pergunta).toHaveText('Qual é o nome da clínica?');
+    await exigirCartaoReto(page, 'na terceira pergunta');
+    await escrever('Clínica São João');
+    await expect(pergunta).toHaveText('Como você se chama?');
+    await exigirCartaoReto(page, 'na quarta pergunta');
+    await escrever('Conceição');
+    await expect(pergunta).toHaveText('Que dia fica melhor para a gente conversar?');
+    await exigirCartaoReto(page, 'no calendário');
+    await tocar('Seguir sem escolher');
+    await expect(pergunta).toHaveText('Confira a sua mensagem');
+    await exigirCartaoReto(page, 'no resumo');
+    await tocar('Mudar o que mais toma tempo');
+    await expect(pergunta).toHaveText('O que mais toma tempo da recepção hoje?');
+    await exigirCartaoReto(page, 'em "Mudar"');
+    await tocar('Organizar a agenda');
+    await expect(pergunta).toHaveText('Confira a sua mensagem');
+    await exigirCartaoReto(page, 'de volta ao resumo');
+  }
+
+  for (const tela of [
+    { width: 320, height: 640 },
+    { width: 390, height: 844 },
+    { width: 1280, height: 560 },
+    { width: 1440, height: 900 },
+    { width: 2560, height: 1300 },
+  ])
+    test(`R-10: em ${tela.width} x ${tela.height}, com a página mais longa, o cartão fica reto da chegada ao resumo`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(tela);
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await alongarAPagina(page);
+      await porMaisUmaLinhaNoApoio(page);
+
+      await chegarPelaAbertura(page);
+
+      await responderComOCartaoReto(page);
+    });
+
+  for (const [de, chegar] of [
+    ['da abertura', chegarPelaAbertura],
+    ['do cabeçalho', chegarPeloCabecalho],
+  ] as const)
+    test(`R-10: no celular, pelo chamado ${de}, o cartão fica reto da chegada ao resumo`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+
+      await chegar(page);
+
+      await responderComOCartaoReto(page);
+    });
+
+  /** Dos títulos com chegada e do cartão da conversa, o que já aparece e ainda não está inteiro e reto. */
+  const pelaMetade = (page: Page) =>
+    page.locator('h2[data-chega] .palavra, #conversa .chat').evaluateAll((els) =>
+      els.flatMap((el) => {
+        const { opacity, transform } = getComputedStyle(el);
+        const inteiro = opacity === '1' && transform === 'none';
+        return opacity === '0' || inteiro
+          ? []
+          : [`${el.textContent?.trim().slice(0, 20)}: ${opacity} ${transform}`];
+      }),
+    );
+
+  // Numa janela alta, "Ver os cases" para com a conversa já à vista: a parada de um link vale para a página inteira.
+  for (const tela of [
+    { width: 1080, height: 1920 },
+    { width: 1440, height: 2000 },
+    { width: 3840, height: 2160 },
+  ])
+    test(`R-10: em ${tela.width} x ${tela.height}, "Ver os cases" não deixa a conversa pela metade`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(tela);
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await alongarAPagina(page);
+      await irDireto(page);
+
+      await page.locator('.abertura').getByRole('link', { name: 'Ver os cases' }).click();
+      await expect(page).toHaveURL('/#cases');
+      await esperarParar(page);
+
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      expect(await pelaMetade(page)).toEqual([]);
+    });
+
+  for (const [nome, ativar] of [
+    ['o logo', (page: Page) => page.locator('.cabecalho-logo').click()],
+    ['"Pular para o conteúdo"', (page: Page) => page.locator('.pular').press('Enter')],
+  ] as const)
+    test(`R-10: ${nome} leva ao topo, com tudo como ao abrir`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 2000 });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      await alongarAPagina(page);
+      await irDireto(page);
+      await rolarAte(page, 0);
+      const desenho = () =>
+        page
+          .locator('[data-chega], [data-chega] *')
+          .evaluateAll((els) => els.map((el) => (el as HTMLElement).style.cssText));
+      const aoAbrir = await desenho();
+      await rolarAte(page, 1_000_000);
+
+      await ativar(page);
+      await expect.poll(() => page.evaluate(() => scrollY), { timeout: 10_000 }).toBe(0);
+      await esperarParar(page);
+
+      expect(await desenho()).toEqual(aoAbrir);
+      expect(await pelaMetade(page)).toEqual([]);
+    });
+
+  test('R-10: depois do link, subir desfaz a chegada do cartão, e descer a refaz', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    await chegarPelaAbertura(page);
+    await exigirCartaoReto(page, 'ao chegar');
+    const cartao = page.locator('#conversa .chat');
+    const parada = await page.evaluate(() => scrollY);
+
+    await rolarAte(page, parada - 100);
+    expect(await cartao.evaluate((el) => el.style.transform)).toContain('rotateX(-');
+
+    await rolarAte(page, parada);
+    await expect(cartao).toHaveCSS('transform', 'none');
   });
 });
 
