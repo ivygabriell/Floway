@@ -61,7 +61,7 @@
 /* De 30 a 44 px, os tamanhos do case no tokens.css, em rem para crescer com a fonte do navegador. */
 .case-principal h3 {
   margin-block: 18px 10px;
-  font-size: clamp(1.875rem, 3.4vw, 2.75rem);
+  font-size: clamp(1.875rem, 3.4vw * var(--escala-da-fonte), 2.75rem);
   line-height: var(--pagina-entrelinha-case);
   letter-spacing: -0.03em;
 }
