@@ -111,6 +111,9 @@ async function semLetras<T>(page: Page, acao: () => Promise<T>): Promise<T> {
   } finally {
     await folha.evaluate((folha) => {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((outra) => outra !== folha);
+      // A cor de um botão volta com transição: a próxima medida a pegaria no meio.
+      for (const animacao of document.getAnimations())
+        if (animacao instanceof CSSTransition && animacao.transitionProperty === 'color') animacao.finish();
     });
   }
 }
@@ -175,9 +178,9 @@ export async function maiorDegrau(page: Page, area: Area) {
 
 /**
  * Os textos à vista com contraste abaixo da meta, medidos pixel a pixel sobre o fundo real, e quantos foram medidos.
- * Só conta o texto que já chegou: inteiro na tela, abaixo do cabeçalho e sem transparência. A meta é 4,5:1, ou 3:1 a
- * partir de 24 px. As letras ficam transparentes, uma foto só da tela serve a todas, e o que se mede é o pior pixel
- * embaixo de cada linha.
+ * Só conta o texto inteiro na tela, abaixo do cabeçalho e que já chegou. O que é transparente parado conta a partir de
+ * 62%, a opacidade do nome de serviço apagado. A meta é 4,5:1, ou 3:1 a partir de 24 px. As letras ficam
+ * transparentes, uma foto só da tela serve a todas, e o que se mede é o pior pixel embaixo de cada linha.
  */
 export async function textosSemContraste(page: Page) {
   const textos = await page.evaluate(() => {
@@ -196,11 +199,12 @@ export async function textosSemContraste(page: Page) {
       let opacidade = estilo.visibility === 'visible' ? 1 : 0;
       for (let e: Element | null = pai; e; e = e.parentElement)
         opacidade *= Number(getComputedStyle(e).opacity);
-      if (opacidade < 1) continue;
+      if (opacidade < (pai.closest('[data-chega]') ? 1 : 0.62)) continue;
       const canais = (estilo.color.match(/[\d.]+/g) ?? []).map(Number);
       const cor = estilo.color.startsWith('color(srgb')
         ? canais.map((c, i) => (i < 3 ? c * 255 : c))
         : canais;
+      cor[3] = (cor[3] ?? 1) * opacidade;
       const intervalo = document.createRange();
       intervalo.selectNodeContents(no);
       for (const { x, y, width, height } of intervalo.getClientRects()) {
@@ -237,7 +241,7 @@ export async function textosSemContraste(page: Page) {
           Math.ceil(caixa.width),
           Math.ceil(caixa.height),
         );
-        const alfa = cor[3] ?? 1;
+        const alfa = cor[3];
         let pior = Number.POSITIVE_INFINITY;
         for (let i = 0; i < data.length; i += 4) {
           const fundo = [data[i], data[i + 1], data[i + 2]];

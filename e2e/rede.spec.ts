@@ -165,7 +165,7 @@ test.describe('sem a rede, a página funciona igual', () => {
     });
 
   test('R-10: com o contexto perdido ela some, e volta quando ele é recuperado', async ({ page }) => {
-    await fingirEmDia(page, { fios: 60 });
+    await fingirEmDia(page);
     await page.goto('/');
     await esperarParar(page);
     const meio = { x: 0, y: 400, width: page.viewportSize()?.width ?? 1440, height: 200 };
@@ -336,6 +336,40 @@ for (const { caso, tela, fonte } of [
     expect(medidos).toBeGreaterThan(100);
     expect(fracos).toEqual([]);
   });
+
+test('R-10: numa cena presa, o nome apagado e o que acende e cresce continuam legíveis sobre a rede', async ({
+  page,
+}) => {
+  await fingirEmDia(page);
+  await page.goto('/');
+  await esperarParar(page);
+  const folha = await page.evaluateHandle(() => {
+    const folha = new CSSStyleSheet();
+    folha.replaceSync(`
+      .servicos { height: 5000px !important; padding: 0 !important }
+      .servicos .miolo { position: sticky !important; top: 0 !important; height: auto !important; padding-top: 100px !important }
+      .servicos .painel { display: none !important }
+      .servicos h3 { opacity: 0.62; width: fit-content }`);
+    document.adoptedStyleSheets.push(folha);
+    return folha;
+  });
+  await rolarParado(page, (await topoDe(page, '.servicos')) + 1200);
+  // Com a altura da seção fixa, nada avisa que os nomes mudaram de lugar: pede a medida.
+  await page.evaluate(() => dispatchEvent(new Event('resize')));
+  await esperarParar(page);
+  const apagados = await textosSemContraste(page);
+
+  // O nome acende depois da medida, e a transformação não pede outra: a proteção já tem de cobrir o lugar dele.
+  await folha.evaluate((folha) => {
+    folha.insertRule(
+      '.servicos h3 { transform: translateX(14px) scale(1.06) !important; transform-origin: 0 50% }',
+    );
+  });
+  const acesos = await textosSemContraste(page);
+
+  expect(apagados.medidos).toBeGreaterThan(5);
+  expect([...apagados.fracos, ...acesos.fracos]).toEqual([]);
+});
 
 test('R-10: nenhum corte entre as seções, nem no fundo nem na rede', async ({ page }) => {
   test.setTimeout(90_000);

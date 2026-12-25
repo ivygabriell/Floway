@@ -29,8 +29,10 @@ const ENTRADA = 1500;
 const INTEIRA = 1e6;
 /** Quantos textos à vista enfraquecem a rede ao mesmo tempo, quanto, e em que margem em volta deles. */
 const VEUS = 12;
-const FORCA_DO_VEU = 0.86;
+const FORCA_DO_VEU = 0.95;
 const MARGEM_DO_VEU = 90;
+/** Numa cena presa, o nome que acende anda e cresce, em px: a proteção já cobre o lugar dele aceso. */
+const CRESCE_NA_CENA = 28;
 
 // O que as duas partes do desenho têm em comum: a curva, lida da textura do percurso, e os véus.
 const COMUM = `#version 300 es
@@ -305,7 +307,14 @@ function lerTextos(): Texto[] {
     const { left, right, top, bottom, width } = intervalo.getBoundingClientRect();
     if (width === 0) return [];
     const preso = lerCenaPresa(bloco);
-    const medido = { esquerda: left, direita: right, topo: top + scrollY, base: bottom + scrollY, preso };
+    const cresce = preso.folga > 0 ? CRESCE_NA_CENA : 0;
+    const medido = {
+      esquerda: left,
+      direita: right + cresce,
+      topo: top + scrollY,
+      base: bottom + scrollY,
+      preso,
+    };
     // A medida já traz o que a cena desceu: o lugar guardado é o de antes de ela prender.
     const desceu = naRolagem(medido, scrollY).topo - medido.topo;
     return [{ ...medido, topo: medido.topo - desceu, base: medido.base - desceu }];
