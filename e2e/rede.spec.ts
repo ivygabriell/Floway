@@ -82,8 +82,7 @@ test('R-10: a rede fica atrás do conteúdo: não pinta em cima de um botão', a
 
   const dentro = { x: botao.x + 12, y: botao.y + 6, width: botao.width - 24, height: botao.height - 12 };
 
-  // As letras podem mudar de serrilhado entre duas fotos. A rede por cima mudaria o botão quase todo.
-  expect((await marcaDaRede(page, dentro)).cobertura).toBeLessThan(0.02);
+  expect((await marcaDaRede(page, dentro)).cobertura).toBeLessThan(0.001);
 });
 
 test.describe('a rede se desenha à frente de quem rola', () => {

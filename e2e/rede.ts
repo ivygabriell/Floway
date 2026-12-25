@@ -96,15 +96,38 @@ export const topoDe = (page: Page, seletor: string) =>
     .evaluate((el) => el.getBoundingClientRect().top + scrollY);
 
 /**
+ * Apaga as letras enquanto a ação roda, e as traz de volta. Pela folha de estilo, porque a política de segurança da
+ * página recusa um style posto no HTML.
+ */
+async function semLetras<T>(page: Page, acao: () => Promise<T>): Promise<T> {
+  const folha = await page.evaluateHandle(() => {
+    const folha = new CSSStyleSheet();
+    folha.replaceSync('* { color: transparent !important; transition: none !important }');
+    document.adoptedStyleSheets.push(folha);
+    return folha;
+  });
+  try {
+    return await acao();
+  } finally {
+    await folha.evaluate((folha) => {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((outra) => outra !== folha);
+    });
+  }
+}
+
+/**
  * O que a rede muda numa área da tela: a parte dos pixels em que ela aparece, de 0 a 1, e a maior mudança num canal,
  * de 0 a 255.
  */
 export async function marcaDaRede(page: Page, area: Area) {
   const fotografar = () => page.screenshot({ clip: area, scale: 'css', animations: 'disabled' });
   const rede = page.locator('.rede-de-luz');
-  const com = await fotografar();
-  await esconderRede(page);
-  const sem = await fotografar();
+  // No Linux, as letras trocam de serrilhado conforme haja ou não uma camada atrás delas: não é rede.
+  const [com, sem] = await semLetras(page, async () => {
+    const com = await fotografar();
+    await esconderRede(page);
+    return [com, await fotografar()];
+  });
   await rede.evaluate((el: HTMLElement) => el.style.removeProperty('visibility'));
   return page.evaluate(
     async (fotos) => {
@@ -191,13 +214,13 @@ export async function textosSemContraste(page: Page) {
         achados.push({ texto: no.data.trim().slice(0, 40), cor, minimo, caixa });
       }
     }
-    for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.style.color = 'transparent';
     return achados;
   });
-  const foto = (await page.screenshot({ scale: 'css', animations: 'disabled' })).toString('base64');
+  const foto = (
+    await semLetras(page, () => page.screenshot({ scale: 'css', animations: 'disabled' }))
+  ).toString('base64');
   const fracos = await page.evaluate(
     async ({ foto, textos }) => {
-      for (const el of document.body.querySelectorAll<HTMLElement>('*')) el.style.removeProperty('color');
       const bytes = Uint8Array.from(atob(foto), (c) => c.charCodeAt(0));
       const imagem = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
       const contexto = new OffscreenCanvas(imagem.width, imagem.height).getContext('2d');
