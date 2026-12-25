@@ -231,6 +231,20 @@ for (const tela of TELAS) {
       expect(conteudo).toBeLessThanOrEqual(caixa);
     });
 
+    test('R-13: no rodapé, nenhum texto sai da própria coluna, e nada passa da tela', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+      const textos = '.rodape-dados :is(p, a, li)';
+
+      await expect(page.locator(textos)).toHaveCount(6);
+      expect(await textosForaDaCaixa(page, '.rodape-dados > div')).toEqual([]);
+      expect(
+        await caixasForaDaTela(
+          page,
+          `${textos}, .rodape-dados img, .rodape-fluxo > span, .rodape-cheia > span`,
+        ),
+      ).toEqual([]);
+    });
+
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {
       await abrirComFonteDobrada(page, tela);
       const titulo = '#servicos .site .grande';
@@ -302,6 +316,15 @@ test('R-13: com a fonte do navegador em 32 px, os textos dos cases dobram, inclu
   await expect(page.locator('.cases .nota').first()).toHaveCSS('font-size', '26px');
   await expect(page.locator('.case-app-titulo')).toHaveCSS('font-size', '34px');
   await expect(page.locator('.case-app li').first()).toHaveCSS('font-size', '26px');
+});
+
+test('R-13: com a fonte do navegador em 32 px, os textos do rodapé dobram de tamanho', async ({ page }) => {
+  await abrirComFonteDobrada(page, { width: 320, height: 640 });
+
+  await expect(page.locator('.rodape-dados > div > p').first()).toHaveCSS('font-size', '30px');
+  await expect(page.locator('.rodape .rotulo').first()).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.rodape-dados a')).toHaveCSS('font-size', '30px');
+  await expect(page.locator('.rodape-dados li').first()).toHaveCSS('font-size', '30px');
 });
 
 // Só na tela mais estreita a palavra não cabe inteira, e aí ela quebra com hífen.
@@ -481,12 +504,13 @@ for (const tela of [...TELAS, { width: 1440, height: 900 }])
 
 /**
  * Quantas linhas inteiras de texto a tela mostra abaixo do cabeçalho, na pior posição da rolagem, de 100 em 100 px. Com
- * movimento reduzido, nada muda de lugar ao rolar: basta a conta sobre as posições das linhas na página.
+ * movimento reduzido, nada muda de lugar ao rolar: basta a conta sobre as posições das linhas na página. O rodapé
+ * conta: é ele que está na tela no fim da rolagem. O texto do cabeçalho não, porque fica acima da linha de corte.
  */
 const menosLinhasInteiras = (page: Page) =>
-  page.locator('main').evaluate((principal) => {
+  page.locator('body').evaluate((pagina) => {
     const cabecalho = document.querySelector<HTMLElement>('.cabecalho')?.offsetHeight ?? 0;
-    const textos = document.createTreeWalker(principal, NodeFilter.SHOW_TEXT);
+    const textos = document.createTreeWalker(pagina, NodeFilter.SHOW_TEXT);
     const linhas: DOMRect[] = [];
     while (textos.nextNode()) {
       const pai = textos.currentNode.parentElement;
