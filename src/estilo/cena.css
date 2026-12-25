@@ -1,0 +1,73 @@
+/* A cena dos seis serviços (R-03, R-10), como em R-03-servicos-rolando e R-03-servicos-escolhido. Só vale com o
+   data-cena, que o src/movimento/cena.ts põe na seção quando a cena cabe na tela; sem ele, fica a grade do
+   secoes.css. Quem prende é o sticky: a rolagem nunca é segurada. O que muda a cada quadro é escrito pelo
+   cena.ts, direto nos nomes e nos painéis. */
+.servicos[data-cena] {
+  /* Uma tela, mais 21% dela por serviço: o DURA do cena.ts. */
+  height: calc(100svh + 6 * 21svh);
+  padding-block: 0;
+  /* Letras maiores de repente podem não caber por um quadro, até a grade voltar: a página não rola de lado. Só para
+     os lados: embaixo, a sombra do painel passa para a seção seguinte. */
+  overflow-x: clip;
+}
+
+.servicos[data-cena] .miolo {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  padding-top: calc(var(--pagina-altura-cabecalho-rolado) + 4px);
+}
+
+.servicos[data-cena] .servicos-lista {
+  display: block;
+  margin-top: 0;
+}
+
+/* Do tamanho do texto: a conta de caber na tela compara as caixas dos textos com as dos painéis. */
+.servicos[data-cena] .rotulo {
+  width: fit-content;
+  margin-bottom: var(--espaco-3);
+}
+
+.servicos[data-cena] h3 {
+  width: fit-content;
+  margin-bottom: 0;
+  font-size: clamp(1.625rem, 5.2svh * var(--escala-da-fonte, 1), 2.75rem);
+  white-space: nowrap;
+  transform-origin: 0 50%;
+}
+
+.servicos[data-cena] .painel {
+  position: absolute;
+  right: 0;
+  bottom: max(16px, 4svh);
+  left: 0;
+  width: min(21.25rem, 100vw - 48px);
+  margin-inline: auto;
+  padding: 18px;
+}
+
+/* Lado a lado: os nomes à esquerda, no meio da altura, e o painel à direita. */
+@media (min-width: 48em) {
+  .servicos[data-cena] .miolo {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-top: 3.5rem;
+  }
+
+  /* Numa tela baixa, os nomes também cabem pela altura. */
+  .servicos[data-cena] h3 {
+    font-size: clamp(2rem, min(4.8vw, 8svh) * var(--escala-da-fonte, 1), 4.25rem);
+  }
+
+  .servicos[data-cena] .painel {
+    top: calc(50% - 9.375rem);
+    right: calc(var(--lado) + var(--espaco-2));
+    bottom: auto;
+    left: auto;
+    width: 23.125rem;
+    margin-inline: 0;
+    padding: 22px;
+  }
+}

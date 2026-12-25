@@ -62,7 +62,8 @@ function pedirQuadro() {
   requestAnimationFrame(passar);
 }
 
-function medirDeNovo() {
+/** Para o que muda a altura da página sem que o navegador avise. */
+export function medirDeNovo() {
   medidasVelhas = true;
   pedirQuadro();
 }

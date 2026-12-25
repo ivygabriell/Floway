@@ -2,10 +2,14 @@
 // existem, e sem ele tudo aparece pronto.
 import { ligarConversa } from './conversa/vista';
 import { ligarAnel } from './movimento/anel';
+import { ligarCena } from './movimento/cena';
 import { fluxo } from './movimento/fluxo';
 import { acompanhar, ligarChegadas } from './movimento/rolagem';
 
 document.documentElement.dataset.js = 'ligado';
+
+// R-10: antes de tudo o que mede a página, porque muda a altura dela. Se a cena não ligar, fica a grade.
+ligarCena();
 
 const cabecalho = document.querySelector<HTMLElement>('.cabecalho');
 const marco = document.querySelector('.abertura-marco');

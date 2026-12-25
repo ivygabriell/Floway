@@ -4,6 +4,7 @@
 // Fonte: https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-setFontSizes
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { voltaInteira } from './anel-medidas';
+import { pararNoServico } from './cena';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
 
@@ -642,4 +643,37 @@ test('R-09: se a fonte do navegador muda com a página aberta, o chamado do cabe
   await esconderBotoesAtrasDoCabecalho(page);
 
   await exigirInteiroNaTela(page.locator('.cabecalho-chamado'));
+});
+
+// A cena presa dos serviços (issue #14) só existe com o movimento ligado.
+test.describe('com o movimento ligado', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  for (const tela of TELAS)
+    test(`R-13: com a fonte em 32 px, em ${tela.width} px, a cena não cabe, e os seis ficam em grade`, async ({
+      page,
+    }) => {
+      await abrirComFonteDobrada(page, tela);
+      await page.locator('.servicos').scrollIntoViewIfNeeded();
+
+      await expect(page.locator('.servicos')).not.toHaveAttribute('data-cena');
+      expect(await larguraAMais(page)).toBe(0);
+      expect(await textosForaDaCaixa(page, '.servicos h3, .servicos .linha')).toEqual([]);
+      expect(await caixasForaDaTela(page, '.servicos-lista > li, .painel')).toEqual([]);
+    });
+
+  test('R-13: com a fonte em 24 px, em 1440 px, a cena ainda cabe, com o serviço inteiro', async ({
+    page,
+  }) => {
+    await abrirComFonte(page, 24, { width: 1440, height: 900 });
+    await expect(page.locator('.servicos')).toHaveAttribute('data-cena', '');
+
+    await pararNoServico(page, 1);
+
+    await exigirInteiroNaTela(page.locator('.servicos h3').nth(1));
+    await exigirInteiroNaTela(page.locator('.painel').nth(1));
+    await expect(page.locator('.painel .linha').first()).toHaveCSS('font-size', '21px');
+    expect(await textosForaDaCaixa(page, '.servicos li:nth-child(2) .linha')).toEqual([]);
+    expect(await larguraAMais(page)).toBe(0);
+  });
 });

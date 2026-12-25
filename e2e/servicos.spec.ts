@@ -1,11 +1,12 @@
 // R-03: os seis serviços, parados (issue #8). É o estado de movimento reduzido do design system
 // (R-13-servicos-movimento-reduzido): rótulo e os seis em grade, cada um com o nome e o painel azul, que traz
 // o exemplo, com a etiqueta "Exemplo", e a frase do que resolve. A cena presa em que os seis acendem um por
-// vez chega na issue #14, sobre este mesmo HTML.
+// vez, sobre este mesmo HTML, está em cena.spec.ts.
 // O leitor de tela ouve o exemplo: ele é parte do R-03 (um exemplo de clínica em cada serviço), e só os
 // textos dele dizem de que clínica é. Cada exemplo é uma figura com a legenda "Exemplo"; o que imita um botão
 // ("Ver", "Conhecer") fica escondido dele, porque não é um controle.
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { pararEm } from './cena';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
 
@@ -19,13 +20,11 @@ async function centralizar(alvo: Locator) {
  * de uma seção: pega o degrau de cor e também uma linha de 1 px bem na divisa.
  */
 async function saltoDeCorNoComeco(page: Page, seletor: string) {
-  await page.evaluate(async (seletor) => {
-    const secao = document.querySelector(seletor);
-    if (!secao) return;
-    const y = secao.getBoundingClientRect().top + scrollY;
-    scrollTo({ top: y - innerHeight / 2, behavior: 'instant' });
-    await new Promise((pronto) => requestAnimationFrame(() => requestAnimationFrame(pronto)));
-  }, seletor);
+  const y = await page
+    .locator(seletor)
+    .evaluate((el) => el.getBoundingClientRect().top + scrollY - innerHeight / 2);
+  // Com a cena parada: a sombra do painel anda com ele, e as cores são lidas uma por vez.
+  await pararEm(page, y);
   const topo = await page.locator(seletor).evaluate((el) => Math.round(el.getBoundingClientRect().top));
   // A 4 px da borda esquerda, fora do conteúdo: a margem lateral nunca tem menos de 20 px.
   const canais = (cor: string) => (cor.match(/\d+/g) ?? []).map(Number);
@@ -185,7 +184,8 @@ test('R-03: com menos transparência, o painel vira azul sólido', async ({ page
   await expect(painel).toHaveCSS('backdrop-filter', 'none');
 });
 
-test('R-03: o nome do serviço é azul, em 32 px', async ({ page }) => {
+test('R-03: na grade, o nome do serviço é azul, em 32 px', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const nome = page.locator('#servicos h3').first();
 
