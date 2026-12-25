@@ -8,7 +8,7 @@ type: project
 
 Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca e-mail, telefone, token, chave ou senha: o repositório é público.
 
-**Estado (2026-12-24):** projeto no método 22.0.0. Prontas 9 das 17 tarefas do plano (`tasks/plan.md`): #5 a #10, #16, #17 e #21, mais os bugs #24, #25, #27, #32, #33, #34 e a #38. Em PR: #43 (rolagem, da #11), com as três revisões aprovadas, espera a fluidez medida na tomada e a aprovação da pessoa; #50 (cases, da #15) espera a segunda passada do código e a fluidez. Depois: #12, #13, #14, conferência B, #18, #19, #20, #49. Nada publicado.
+**Estado (2026-12-25):** projeto no método 22.0.0. Prontas 11 das 17 tarefas do plano (`tasks/plan.md`): #5 a #11, #15, #16, #17 e #21, mais os bugs #24, #25, #27, #32, #33, #34, #49 e #52 e a #38. Em PR, com as duas revisões feitas e correções em andamento: #55 (anel), #58 (cena dos serviços) e #59 (rodapé). O #60 (rede de luz) está em construção. O #54 (compartilhamento) está pronto e espera a pessoa ver a imagem e os textos. Em construção: #62 (movimento das seções novas). Depois: #18 (bot), #61, conferência B. Nada publicado.
 
 ## Entendimento confirmado pela pessoa
 
@@ -40,6 +40,8 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - 2026-12-23: conferência A sem mudanças, e a pessoa pediu o máximo de tarefas ao mesmo tempo.
 - 2026-12-24: o comando de publicar pede sempre o modo escrito, e a demonstração e o site final têm projetos separados na Vercel (PR #45, com mudança no `SPEC.md`).
 - 2026-12-24: calendário aprovado com o aviso do dia vencido. Os feriados ficam como dias livres, porque a regra fala só de segunda a sexta.
+- 2026-12-24: movimento pela rolagem aprovado, com uma prévia à mão. A frase da conversa passou a "São cinco perguntas rápidas, e a última é opcional."
+- 2026-12-24, decisão da Lead que a pessoa pode reverter: nada se move sozinho por mais de 5 segundos (WCAG 2.2.2). O anel e a rede param depois da entrada e seguem só com a rolagem ou o cursor.
 - Preferência: um site impactante, em que cada parte se conecta à seguinte ao rolar. Antes de propor movimento novo, pergunte o que não agradou.
 
 ## Como a pessoa trabalha
@@ -56,6 +58,9 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - Com a bateria até 20%, o Chromium limita tudo a 30 quadros por segundo, até uma página vazia. A fluidez só vale com o computador na tomada.
 - O Orca fecha todas as sessões de vez em quando, e um reinício apaga a pasta temporária. Commit e push a cada passo. Para retomar com a memória da sessão: `claude --resume <id>` num terminal novo da mesma worktree. Ao retomar, o número da sessão muda.
 - Um estilo novo pode vazar para outra seção por uma classe de mesmo nome (`.destaque`, no PR #50). Confira a página inteira contra a `main`, e não só a seção.
+- O WebKit do CI desenha poucos quadros por segundo, e não ancora a rolagem quando a altura da página muda. O que troca de altura precisa compensar sozinho.
+- Uma sessão só encerra processo seu, pelo id. Duas já fecharam o servidor uma da outra pela porta.
+- Leia o código de saída do `npm run check`, e não só o fim do texto: a Lead escreveu "limpo" num PR que falhava.
 - Toda seção nova é testada com a fonte do navegador em 32 px em 320, 390, 768 e 1024 px (`e2e/fonte-grande.spec.ts`).
 - O registro de skills pode creditar a carga de outra sessão da mesma branch: carregue de verdade antes de declarar.
 - O método instalado já está na versão 23, que muda a auditoria de segurança. Atualizar o projeto antes da #21.
@@ -66,15 +71,19 @@ Guarde aqui o que não dá para descobrir lendo o código ou o histórico. Nunca
 - Trocar Penpot por FigCraft na linha `Telas:` do `processo/DESENVOLVIMENTO.md` e nos harnesses. É regra do projeto: pede a aprovação da pessoa.
 - A decidir com a pessoa antes da demonstração: o plano da Vercel (os termos do grátis não cobrem site de empresa), o custo da auditoria de segurança e o celular da conferência B.
 - Da Lead: trocar os textos de privacidade no FigCraft e nas capturas, antes das issues #16 e #19. Nos requisitos já estão.
-- Bugs abertos: #39 (teste de estilo instável, não reproduzido) e #49 (parte dos textos não cresce com a fonte do navegador, antes da conferência C).
-- A decidir com a pessoa: a página diz "São quatro perguntas rápidas", e com o calendário são cinco. Texto proposto: "São cinco perguntas rápidas, e a última é opcional. No fim, o WhatsApp abre com a sua mensagem."
-- Da Lead, depois do PR #43: ligar o `data-chega` nas seções da #16 e nos cases, fixar em teste a lentidão de 4 vezes do `scripts/fluidez.mjs` e abrir a tarefa que divide o `src/conversa/vista.ts`.
+- Bugs abertos: #39 (teste de estilo instável, não reproduzido) e #61 (o logo quase some com cores forçadas escuras, depois do PR #59 e antes da conferência C).
+- Para o site final: e-mail, Instagram e CNPJ no rodapé (#56), que mexe no `vite.config.ts` e pede a aprovação da pessoa.
+- Da Lead: abrir a tarefa que divide o `src/conversa/vista.ts`, que mexe no `CONSTRAINTS.md`.
 - Para a conferência com o aparelho: toque longo no iPhone com o dia vencido, leitor de tela em "Automações", "Odontologia" e "Construção", que têm hífen invisível, e o movimento em telas baixas.
 
 ## Tarefas
 
 | Tarefa | Trilha | Sessão | Retrabalho |
 |---|---|---|---|
+| #49 Textos que não cresciam | Padrão | Builder | Três testes de altura e a altura real do cabeçalho |
+| #52 Cartão da conversa inclinado | Padrão | Builder | O mesmo defeito por "Ver os cases"; a Lead tinha deixado para depois um aviso da revisão do #43 |
+| #15 Os três cases | Padrão | Builder | Uma classe de mesmo nome estragava a abertura, e a Lead só tinha olhado a seção |
+| #11 Movimento pela rolagem | Profundo | Builder | Títulos pela metade com zoom, cartão que voltava a inclinar e teste instável |
 | #17 O dia preferido | Profundo | Builder | A mensagem podia levar um dia já trocado ou desmarcado; achado por duas personas |
 | #21 Comando de publicar | Profundo | Builder | `npm run publicar -d` publicaria o site final, e a demonstração podia levar dado real |
 | #38 WebKit e Firefox no CI | Profundo | Builder | A Lead pediu um cache que não servia no dia lento, e o tirou |
