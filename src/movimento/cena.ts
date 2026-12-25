@@ -9,6 +9,8 @@ import { acompanhar, type Parte, type Quadro } from './rolagem';
 const ULTIMO = 5;
 /** Quanto da altura da tela cada serviço dura. O cena.css reserva seis destes: os dois números mudam juntos. */
 const DURA = 0.21;
+/** O trecho em que a cena fica presa, em telas. */
+const TRECHO = (ULTIMO + 1) * DURA;
 /** O tempo da troca entre vizinhos, em segundos. */
 const TROCA = 0.35;
 
@@ -78,22 +80,61 @@ export function cabe(textos: Caixa[], paineis: Caixa[], tela: Tela): boolean {
   return [...textos, ...paineis].every(dentro) && textos.every((t) => paineis.every((p) => separados(t, p)));
 }
 
+/** A seção na página e a tela, em px, num quadro. */
+export type Visto = {
+  topo: number;
+  alto: number;
+  presa: boolean;
+  rolagem: number;
+  altura: number;
+  largura: number;
+};
+
+/**
+ * Quanto rolar para quem está lendo ficar no lugar, quando a altura da seção muda: a cena é mais alta ou mais baixa
+ * do que a grade, e acompanha a altura da tela. O navegador pode já ter ancorado a rolagem, no todo ou em parte (o
+ * Safari só o faz quando a página cresce): a conta é sobre o que resta. Na volta do papel, onde ninguém rola, toda a
+ * diferença é do navegador, mesmo com a seção na altura de antes.
+ */
+export function desvio(antes: Visto, agora: Visto, doPapel = false): number {
+  if (!doPapel && antes.alto === agora.alto && antes.topo === agora.topo) return 0;
+  const passo = (antes.rolagem - antes.topo) / antes.altura;
+  if (antes.presa && agora.presa && passo > 0 && passo < TRECHO)
+    return agora.topo + passo * agora.altura - agora.rolagem;
+  // Com outra largura, a página inteira muda de altura, e não só a seção.
+  if (antes.largura !== agora.largura) return 0;
+  const fim = ({ topo, alto, rolagem }: Visto) => topo + alto - rolagem;
+  return fim(antes) < antes.altura / 2 ? fim(agora) - fim(antes) : 0;
+}
+
 /**
  * Onde a cena pode existir. As medidas em em seguem a fonte do navegador: com ela grande, a tela conta como
  * menor. Lado a lado cabe em menos altura do que um embaixo do outro.
  */
 const ESPACO = '(min-height: 40em), (min-width: 48em) and (min-height: 32.5em)';
 
-export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElement): Parte {
+const SEM_MOVIMENTO = 'print, (prefers-reduced-motion: reduce)';
+
+/** A cena, e um jeito de pôr o arranjo dela na página sem medir nada. */
+type Cena = Parte & { prender(): void };
+
+export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElement): Cena {
   const rotulos = secao.querySelectorAll<HTMLElement>('h2');
   const nomes = [...secao.querySelectorAll<HTMLElement>('.servicos-lista h3')];
   const paineis = [...secao.querySelectorAll<HTMLElement>('.painel')];
   const espaco = matchMedia(ESPACO);
-  let topo = 0;
+  const papel = matchMedia('print');
+  const semMovimento = matchMedia(SEM_MOVIMENTO);
+  let imprimindo = false;
+  let medida = { topo: 0, alto: 0, presa: false };
+  let visto: Visto | null = null;
+  let doPapel = false;
   let presa = false;
-  let posicao = 0;
+  /** O serviço que se vê, ou o ponto da troca entre dois. Antes de mostrar o primeiro, -1. */
+  let posicao = -1;
   let antes = 0;
-  /** O tamanho de tela em que a cena foi medida e não coube. */
+  let fonte = '';
+  /** O tamanho de tela e de fonte em que a cena foi medida e não coube. */
   let naoCoube = '';
 
   // Medida com a fonte reserva, a cena pode não caber e, com a do site, caber.
@@ -101,7 +142,15 @@ export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElem
     naoCoube = '';
   });
 
-  const tamanho = ({ largura, altura }: Quadro) => `${largura}x${altura}`;
+  // Antes de o rolagem.ts soltar tudo para a impressão: nem todo navegador avisa pela consulta.
+  addEventListener('beforeprint', () => {
+    imprimindo = true;
+  });
+  addEventListener('afterprint', () => {
+    imprimindo = false;
+  });
+
+  const tamanho = ({ largura, altura }: Quadro) => `${largura}x${altura} ${fonte}`;
 
   /** As medidas não contam as transformações: valem para os seis, no meio da troca ou não. */
   const caixa = (el: HTMLElement): Caixa => ({
@@ -121,11 +170,41 @@ export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElem
     return cabecalho.offsetHeight - espaco + 2 * ESPACO_DO_CABECALHO;
   }
 
+  /**
+   * Põe de volta no lugar quem está lendo, uma vez por mudança de altura, e devolve a rolagem que fica. Até a carga
+   * acabar, quem escolhe a posição é o navegador. A grade que a impressão deixa não é o que a pessoa lia: espera a
+   * cena voltar.
+   */
+  function acertar(quadro: Quadro, vaiPrender = false): number {
+    if (imprimindo || papel.matches) doPapel = true;
+    else if (document.readyState === 'complete' && !(doPapel && vaiPrender)) return comparar(quadro);
+    return quadro.rolagem;
+  }
+
+  function comparar({ rolagem, altura, largura }: Quadro): number {
+    const agora = { ...medida, rolagem, altura, largura };
+    const falta = visto ? desvio(visto, agora, doPapel) : 0;
+    doPapel = false;
+    if (Math.abs(falta) >= 1) {
+      scrollBy({ top: falta, behavior: 'instant' });
+      agora.rolagem += falta;
+    }
+    visto = agora;
+    return agora.rolagem;
+  }
+
   function mostrar(nova: number) {
     posicao = nova;
     const n = suavizar(nova);
     for (const [i, el] of nomes.entries()) Object.assign(el.style, nome(i - n));
     for (const [i, el] of paineis.entries()) Object.assign(el.style, painel(i - n));
+  }
+
+  function prender() {
+    if (presa || !espaco.matches) return;
+    presa = true;
+    posicao = -1;
+    secao.dataset.cena = '';
   }
 
   function desmontar() {
@@ -138,57 +217,62 @@ export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElem
   }
 
   return {
+    prender,
     medir(quadro) {
-      topo = secao.getBoundingClientRect().top + quadro.rolagem;
+      const { top, height } = secao.getBoundingClientRect();
+      medida = { topo: top + quadro.rolagem, alto: height, presa };
+      fonte = getComputedStyle(document.documentElement).fontSize;
       if (!presa) return;
       const tela = { ...quadro, cabecalho: cabecalhoRolado() };
       if (!cabe([...rotulos, ...nomes].map(caixa), paineis.map(caixa), tela)) naoCoube = tamanho(quadro);
     },
     desenhar(quadro) {
-      if (!espaco.matches || naoCoube === tamanho(quadro)) {
+      const cabeAqui = espaco.matches && naoCoube !== tamanho(quadro);
+      const rolagem = acertar(quadro, cabeAqui && !presa);
+      if (!cabeAqui) {
         desmontar();
         return false;
       }
-      const { rolagem, altura, agora } = quadro;
+      const { altura, agora } = quadro;
+      const { topo } = medida;
       const alvo = servicoNaRolagem(rolagem, topo, altura);
       const segundos = Math.min(0.05, (agora - antes) / 1000);
       antes = agora;
-      if (!presa) {
-        presa = true;
-        secao.dataset.cena = '';
-        mostrar(alvo);
-      }
+      prender();
       // Fora da tela, a cena já espera no serviço certo, sem gastar quadros.
-      const aVista = rolagem > topo - altura && rolagem < topo + altura * (1 + (ULTIMO + 1) * DURA);
-      const nova = aVista ? avancar(posicao, alvo, segundos) : alvo;
+      const aVista = rolagem > topo - altura && rolagem < topo + altura * (1 + TRECHO);
+      const nova = aVista && posicao >= 0 ? avancar(posicao, alvo, segundos) : alvo;
       if (nova !== posicao) mostrar(nova);
       return posicao !== alvo;
     },
-    soltar({ rolagem, altura }) {
+    soltar(quadro) {
+      const rolagem = acertar(quadro);
       // O zoom de pinça também pede tudo parado, mas trocar a cena pela grade tiraria do lugar o que a pessoa
       // está ampliando: ela fica, sem movimento, no serviço em que a rolagem está.
-      if (presa && (visualViewport?.scale ?? 1) > 1.01) mostrar(servicoNaRolagem(rolagem, topo, altura));
+      const ampliada = (visualViewport?.scale ?? 1) > 1.01 && !imprimindo && !semMovimento.matches;
+      if (presa && ampliada) mostrar(servicoNaRolagem(rolagem, medida.topo, quadro.altura));
       else desmontar();
     },
   };
 }
 
 /**
- * Prende a cena antes do primeiro quadro, que pode vir depois da carga da página. Um endereço que já leva à conversa
- * faz o navegador rolar até ela durante a carga: se a cena crescesse depois, a rolagem pararia antes do título.
+ * Prende a cena antes de qualquer medida da página, e antes de a carga acabar. Um endereço que já leva à conversa faz
+ * o navegador rolar até ela durante a carga: se a cena mudasse a altura da página depois, ele pararia antes do título.
  */
-function prenderJa(parte: Parte) {
-  if (matchMedia('print, (prefers-reduced-motion: reduce)').matches) return;
-  const { clientWidth: largura, clientHeight: altura } = document.documentElement;
-  const quadro = { y: scrollY, rolagem: scrollY, altura, largura, ultima: 0, agora: performance.now() };
+function prenderJa(parte: Cena) {
+  if (matchMedia(SEM_MOVIMENTO).matches) return;
+  const raiz = document.documentElement;
+  const agora = performance.now();
   try {
-    // Na primeira volta, prende. Na segunda, mede já presa, e solta se não couber.
-    for (let volta = 0; volta < 2; volta++) {
-      parte.medir(quadro);
-      parte.desenhar(quadro);
-    }
+    parte.prender();
+    const { clientWidth: largura, clientHeight: altura } = raiz;
+    const quadro = { y: scrollY, rolagem: scrollY, altura, largura, ultima: 0, agora };
+    // Mede já presa, e solta se não couber.
+    parte.medir(quadro);
+    parte.desenhar(quadro);
   } catch (erro) {
-    parte.soltar(quadro);
+    parte.soltar({ y: scrollY, rolagem: scrollY, altura: 0, largura: 0, ultima: 0, agora });
     throw erro;
   }
 }

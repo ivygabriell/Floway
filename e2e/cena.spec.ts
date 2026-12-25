@@ -143,6 +143,31 @@ test('R-10: a cena fica presa sem segurar a rolagem: a roda do mouse anda o que 
   expect(await page.evaluate(() => scrollY)).toBeCloseTo(antes + 300, 0);
 });
 
+test.describe('com o dedo', () => {
+  test.use({ hasTouch: true });
+
+  test('R-10: a cena fica presa sem segurar o dedo: a página anda o que ele andou', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.servicos')).toHaveAttribute('data-cena', '');
+    await pararNoServico(page, 1);
+    const sessao = await page.context().newCDPSession(page);
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+
+    for (const arrasto of [-300, 300]) {
+      const antes = await page.evaluate(() => scrollY);
+      await sessao.send('Input.synthesizeScrollGesture', {
+        x: width / 2,
+        y: height / 2,
+        yDistance: arrasto,
+        gestureSourceType: 'touch',
+        preventFling: true,
+      });
+      const andou = (await page.evaluate(() => scrollY)) - antes;
+      expect(Math.abs(andou + arrasto)).toBeLessThanOrEqual(25);
+    }
+  });
+});
+
 test('R-10: depois da troca, a cena parada não pede quadro nenhum', async ({ page }) => {
   await abrir(page);
   await pararNoServico(page, 3);

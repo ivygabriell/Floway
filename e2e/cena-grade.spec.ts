@@ -44,6 +44,24 @@ test('R-10: com movimento reduzido, fica a grade', async ({ page }) => {
   await exigirGrade(page);
 });
 
+test('R-10: com movimento reduzido, a cena não liga nem por um instante ao abrir', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const trocas: string[] = [];
+    Object.assign(window, { trocas });
+    new MutationObserver((lista) => trocas.push(...lista.map((m) => m.type))).observe(document, {
+      attributes: true,
+      attributeFilter: ['data-cena'],
+      subtree: true,
+    });
+  });
+  await page.goto('/');
+  await expect(page.locator('#conversa .chat')).toHaveAttribute('data-ligada', '');
+  await pararEm(page, 1500);
+
+  expect(await page.evaluate(() => (window as unknown as { trocas: string[] }).trocas)).toEqual([]);
+});
+
 test('R-10: ligar o movimento reduzido no meio da cena traz a grade, e desligar traz a cena', async ({
   page,
 }) => {
@@ -86,6 +104,25 @@ test('R-10: o aviso de impressão traz a grade na hora, sem esperar um quadro', 
 
   expect(naHora).toBe(0);
 });
+
+for (const [nome, soltar] of [
+  ['a impressão', (page: Page) => page.emulateMedia({ media: 'print' })],
+  ['o aviso de impressão', (page: Page) => page.evaluate(() => dispatchEvent(new Event('beforeprint')))],
+  ['o movimento reduzido', (page: Page) => page.emulateMedia({ reducedMotion: 'reduce' })],
+] as const)
+  test(`R-10: com o zoom de pinça na cena, ${nome} mostra os seis`, async ({ page }) => {
+    await page.goto('/');
+    await exigirCena(page);
+    await pararNoServico(page, 3);
+    const sessao = await page.context().newCDPSession(page);
+    await sessao.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
+    await expect.poll(() => page.evaluate(() => visualViewport?.scale)).toBe(2);
+    await exigirCena(page);
+
+    await soltar(page);
+
+    await exigirGrade(page);
+  });
 
 for (const [nome, width, height] of [
   ['numa janela baixa', 1440, 500],
@@ -141,7 +178,7 @@ test('R-10: girar o aparelho troca a cena pela grade, e de volta', async ({ page
 
 // O ajuste de texto do Safari do iPhone aumenta as letras sem mudar as medidas em em das consultas de tela. Aqui
 // a fonte da raiz faz o mesmo: quem percebe é a medida do que está na tela.
-test('R-13: com o texto maior só na página, a cena que não cabe vira grade, e não fica trocando', async ({
+test('R-13: com o texto maior só na página, a cena que não cabe vira grade, não fica trocando, e volta com o texto normal', async ({
   page,
 }) => {
   await page.goto('/');
@@ -162,6 +199,9 @@ test('R-13: com o texto maior só na página, a cena que não cabe vira grade, e
   });
   expect(trocas).toBe(0);
   await exigirGrade(page);
+
+  await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+  await exigirCena(page);
 });
 
 test('R-10: se o desenho da cena falhar, ficam os seis juntos, e o resto da página segue', async ({

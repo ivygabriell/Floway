@@ -1,7 +1,7 @@
 // As contas e as decisões da cena dos seis serviços (R-03, R-10): qual serviço acende, onde ela cabe, quando prende
 // e quando solta. O que ela mostra na tela se prova no navegador, em e2e/cena.spec.ts e e2e/cena-grade.spec.ts.
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { avancar, cabe, cena, nome, painel, servicoNaRolagem } from './cena';
+import { avancar, cabe, cena, desvio, nome, painel, servicoNaRolagem } from './cena';
 import type { Quadro } from './rolagem';
 
 // Uma tela de 1000 px: cada serviço ocupa 210 px de rolagem, a partir do topo da seção, em 2000 px.
@@ -98,6 +98,47 @@ describe('R-13: a cena só vale onde cabe inteira', () => {
   });
 });
 
+describe('R-10: quem está lendo fica no lugar quando a altura da seção muda', () => {
+  // A seção vai de 2000 a 4260 px, e a pessoa está 100 px depois do fim dela.
+  const visto = { topo: 2000, alto: 2260, presa: true, rolagem: 4360, altura: 1000, largura: 1000 };
+
+  test('a página encolheu e o navegador não ancorou: compensa a diferença inteira', () => {
+    expect(desvio(visto, { ...visto, alto: 1200, presa: false })).toBe(-1060);
+  });
+
+  test('a página cresceu e o navegador não ancorou: compensa para o outro lado', () => {
+    expect(desvio({ ...visto, alto: 1200, rolagem: 3300 }, { ...visto, rolagem: 3300 })).toBe(1060);
+  });
+
+  test('o navegador já ancorou: não compensa de novo', () => {
+    expect(desvio(visto, { ...visto, alto: 1200, presa: false, rolagem: 3300 })).toBe(0);
+  });
+
+  test('o navegador ficou no meio do caminho: compensa só o que resta', () => {
+    expect(desvio(visto, { ...visto, alto: 1200, presa: false, rolagem: 3500 })).toBe(-200);
+  });
+
+  test('a altura da seção não mudou: a rolagem é da pessoa', () => {
+    expect(desvio(visto, { ...visto, rolagem: 5000 })).toBe(0);
+  });
+
+  test('antes da seção, nada sai do lugar', () => {
+    expect(desvio({ ...visto, rolagem: 800 }, { ...visto, rolagem: 800, alto: 1200, presa: false })).toBe(0);
+  });
+
+  test('a largura mudou, e a página inteira com ela: fica onde o navegador deixou', () => {
+    expect(desvio(visto, { ...visto, alto: 1200, presa: false, largura: 700 })).toBe(0);
+  });
+
+  test('girar o aparelho dentro da cena volta ao mesmo ponto do mesmo serviço', () => {
+    // No meio do quinto serviço: 4,5 trechos de 210 px. Na tela nova, cada trecho tem 168 px.
+    const dentro = { ...visto, rolagem: 2945 };
+    const girada = { ...dentro, alto: 1808, altura: 800, largura: 1300 };
+
+    expect(desvio(dentro, girada)).toBeCloseTo(2000 + 4.5 * 168 - 2945);
+  });
+});
+
 describe('R-10: quando a cena prende e quando solta', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -119,22 +160,37 @@ describe('R-10: quando a cena prende e quando solta', () => {
     const secao = {
       dataset,
       querySelectorAll: (seletor: string) => lista[seletor],
-      getBoundingClientRect: () => ({ top: 2000 }),
+      getBoundingClientRect: () => ({ top: 2000, height: 'cena' in dataset ? 2260 : 1200 }),
     };
     const espaco = { matches: true };
+    const papel = { matches: false };
+    const semMovimento = { matches: false };
     const zoom = { scale: 1 };
-    vi.stubGlobal('matchMedia', () => espaco);
+    vi.stubGlobal('matchMedia', (consulta: string) => {
+      if (consulta === 'print') return papel;
+      return consulta.includes('reduced-motion') ? semMovimento : espaco;
+    });
+    const avisos = new Map<string, () => void>();
+    vi.stubGlobal('addEventListener', (nome: string, acao: () => void) => avisos.set(nome, acao));
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
     vi.stubGlobal('visualViewport', zoom);
     let fontesChegaram = () => {};
     const ready = new Promise<void>((pronto) => {
       fontesChegaram = pronto;
     });
-    vi.stubGlobal('document', { fonts: { ready } });
+    const documento = {
+      fonts: { ready },
+      readyState: 'complete',
+      documentElement: { padding: '0px', fontSize: '16px' },
+    };
+    vi.stubGlobal('document', documento);
     // No topo da página: 44 px de botão e 14 px de espaço em cima e embaixo.
     const cabecalho = { offsetHeight: 72, padding: '14px' };
-    vi.stubGlobal('getComputedStyle', ({ padding }: { padding: string }) => ({
+    vi.stubGlobal('getComputedStyle', ({ padding, fontSize }: { padding: string; fontSize?: string }) => ({
       paddingTop: padding,
       paddingBottom: padding,
+      fontSize,
     }));
     const parte = cena(
       secao as unknown as HTMLElement,
@@ -152,7 +208,23 @@ describe('R-10: quando a cena prende e quando solta', () => {
     });
     parte.medir(quadro(0));
     const acesos = () => nomes.flatMap(({ style }, i) => (style.opacity === '1' ? [i] : []));
-    return { parte, quadro, dataset, nomes, paineis, espaco, zoom, acesos, fontesChegaram, cabecalho };
+    return {
+      parte,
+      quadro,
+      dataset,
+      nomes,
+      paineis,
+      espaco,
+      papel,
+      semMovimento,
+      avisos,
+      zoom,
+      acesos,
+      fontesChegaram,
+      cabecalho,
+      documento,
+      scrollBy,
+    };
   }
 
   test('no primeiro quadro, prende já no serviço em que a rolagem está, sem animar', () => {
@@ -282,4 +354,112 @@ describe('R-10: quando a cena prende e quando solta', () => {
     expect(dataset).toEqual({ cena: '' });
     expect(acesos()).toEqual([3]);
   });
+
+  test('com o zoom de pinça, a impressão e o movimento reduzido soltam mesmo assim', () => {
+    for (const quem of ['papel', 'aviso', 'movimento']) {
+      const { parte, quadro, dataset, zoom, papel, semMovimento, avisos } = montar();
+      parte.desenhar(quadro(2100));
+      zoom.scale = 2;
+
+      if (quem === 'papel') papel.matches = semMovimento.matches = true;
+      if (quem === 'movimento') semMovimento.matches = true;
+      if (quem === 'aviso') avisos.get('beforeprint')?.();
+      parte.soltar(quadro(2700));
+
+      expect(dataset, quem).toEqual({});
+    }
+  });
+
+  test('depois da impressão, o zoom de pinça volta a manter a cena', () => {
+    const { parte, quadro, dataset, zoom, avisos } = montar();
+    avisos.get('beforeprint')?.();
+    avisos.get('afterprint')?.();
+    parte.desenhar(quadro(2100));
+
+    zoom.scale = 2;
+    parte.soltar(quadro(2700));
+
+    expect(dataset).toEqual({ cena: '' });
+  });
+
+  test('a fonte do navegador voltou ao normal: tenta de novo, sem a pessoa redimensionar', () => {
+    const { parte, quadro, dataset, nomes, documento } = montar();
+    parte.desenhar(quadro(2100));
+    documento.documentElement.fontSize = '34px';
+    nomes[5].offsetWidth = 700;
+    parte.medir(quadro(0));
+    parte.desenhar(quadro(2100, 16));
+    expect(dataset).toEqual({});
+
+    documento.documentElement.fontSize = '16px';
+    parte.medir(quadro(0));
+    parte.desenhar(quadro(2100, 32));
+
+    expect(dataset).toEqual({ cena: '' });
+  });
+
+  /** A pessoa lê 100 px depois da cena, e a cena solta. O navegador não ancora a rolagem. */
+  function soltarComAPessoaDepois(parte: ReturnType<typeof montar>['parte'], quadro: (y: number) => Quadro) {
+    parte.desenhar(quadro(2100));
+    parte.medir(quadro(0));
+    parte.desenhar(quadro(4360));
+    parte.soltar(quadro(4360));
+    parte.medir({ ...quadro(0), rolagem: 0 });
+    parte.soltar(quadro(4360));
+  }
+
+  test('ao soltar, rola uma vez só o que o navegador não ancorou', () => {
+    const { parte, quadro, scrollBy } = montar();
+
+    soltarComAPessoaDepois(parte, quadro);
+
+    expect(scrollBy.mock.calls).toEqual([[{ top: -1060, behavior: 'instant' }]]);
+  });
+
+  test('enquanto a página carrega, a posição é do navegador', () => {
+    const { parte, quadro, scrollBy, documento } = montar();
+    documento.readyState = 'interactive';
+
+    soltarComAPessoaDepois(parte, quadro);
+
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  test('no papel, não rola a página', () => {
+    const { parte, quadro, scrollBy, papel } = montar();
+    parte.desenhar(quadro(2100));
+    parte.medir(quadro(0));
+    parte.desenhar(quadro(4360));
+
+    papel.matches = true;
+    parte.soltar(quadro(4360));
+    parte.medir(quadro(0));
+    parte.soltar(quadro(4360));
+
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  for (const [onde, rolagem, volta] of [
+    ['na cena', 2900, 2900],
+    ['depois dela', 4360, 3300],
+  ] as const)
+    test(`depois da impressão, quem estava ${onde} volta ao mesmo ponto, uma vez só`, () => {
+      const { parte, quadro, scrollBy, avisos } = montar();
+      parte.desenhar(quadro(2100));
+      parte.medir(quadro(0));
+      parte.desenhar(quadro(rolagem));
+
+      avisos.get('beforeprint')?.();
+      parte.soltar(quadro(rolagem));
+      avisos.get('afterprint')?.();
+      parte.medir(quadro(0));
+      parte.desenhar(quadro(volta));
+      parte.medir(quadro(0));
+      parte.desenhar(quadro(volta));
+      parte.desenhar(quadro(rolagem));
+
+      expect(scrollBy.mock.calls).toEqual(
+        rolagem === volta ? [] : [[{ top: rolagem - volta, behavior: 'instant' }]],
+      );
+    });
 });

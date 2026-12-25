@@ -6,6 +6,9 @@ import { ligarChegadas } from './movimento/rolagem';
 
 document.documentElement.dataset.js = 'ligado';
 
+// R-10: antes de tudo o que mede a página, porque muda a altura dela. Se a cena não ligar, fica a grade.
+ligarCena();
+
 const cabecalho = document.querySelector<HTMLElement>('.cabecalho');
 const marco = document.querySelector('.abertura-marco');
 const acoesDaAbertura = document.querySelector('.abertura-acoes');
@@ -75,5 +78,4 @@ const cartaoDaConversa = document.querySelector<HTMLElement>('#conversa .chat');
 if (cartaoDaConversa) ligarConversa(cartaoDaConversa);
 
 // R-10: o movimento fica por último. Se ele não ligar, a página já funciona inteira, parada e pronta.
-ligarCena();
 ligarChegadas();
