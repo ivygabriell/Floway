@@ -14,27 +14,47 @@ const pose = (page: Page) => page.locator('.anel-frente .anel-giro').evaluate((e
 /** O giro, em graus: diminui na entrada e ao descer a página, e aumenta ao subir. */
 const giro = async (page: Page) => Number((await pose(page)).match(/rotateY\((-?[\d.]+)deg\)/)?.[1]);
 
-/** Espera o giro de entrada acabar, na pose da tela aprovada. */
-const esperarParar = (page: Page) => expect.poll(() => pose(page), { timeout: 10_000 }).toBe(POSE_APROVADA);
+type Relogio = { pedidos: number; lentidao: number; adiantado: number };
+declare const relogio: Relogio;
 
-/** Conta os quadros pedidos. Sem WebGL2 não há rede de luz (issue #12), que pede os próprios quadros. */
-const contarQuadros = (page: Page) =>
-  page.addInitScript(() => {
+/**
+ * Conta os quadros pedidos e põe a mão no relógio deles: `lentidao` 4 faz a entrada durar quatro vezes mais, e
+ * `adiantado` soma ms. Sem WebGL2 não há rede de luz (issue #12), que pede os próprios quadros.
+ */
+const contarQuadros = (page: Page, lentidao = 1) =>
+  page.addInitScript((lentidao) => {
     HTMLCanvasElement.prototype.getContext = () => null;
     const pedir = window.requestAnimationFrame.bind(window);
-    Object.assign(window, { quadrosPedidos: 0 });
+    const relogio: Relogio = { pedidos: 0, lentidao, adiantado: 0 };
+    Object.assign(window, { relogio });
     window.requestAnimationFrame = (acao) => {
-      (window as unknown as { quadrosPedidos: number }).quadrosPedidos++;
-      return pedir(acao);
+      relogio.pedidos++;
+      return pedir((agora) => acao(agora / relogio.lentidao + relogio.adiantado));
     };
-  });
+  }, lentidao);
 const quadrosEm = (page: Page, ms: number) =>
   page.evaluate(async (ms) => {
-    const janela = window as unknown as { quadrosPedidos: number };
-    const antes = janela.quadrosPedidos;
+    const antes = relogio.pedidos;
     await new Promise((pronto) => setTimeout(pronto, ms));
-    return janela.quadrosPedidos - antes;
+    return relogio.pedidos - antes;
   }, ms);
+
+/**
+ * Espera o giro de entrada acabar, na pose da tela aprovada. A pose arredondada chega ao fim alguns quadros antes da
+ * entrada: só sem quadros pedidos ela acabou. Pede o contarQuadros.
+ */
+async function esperarParar(page: Page) {
+  await expect.poll(() => pose(page), { timeout: 10_000 }).toBe(POSE_APROVADA);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+}
+
+/** O zoom de pinça, pelo protocolo do Chromium. */
+async function darZoom(page: Page, escala: number) {
+  const sessao = await page.context().newCDPSession(page);
+  await sessao.send('Emulation.setPageScaleFactor', { pageScaleFactor: escala });
+  await expect.poll(() => page.evaluate(() => visualViewport?.scale)).toBe(escala);
+  await sessao.detach();
+}
 
 async function rolarPara(page: Page, y: number) {
   await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), y);
@@ -167,17 +187,17 @@ test('R-10: o anel se despede antes de a abertura sair da tela', async ({ page }
 });
 
 test('R-10: fora da tela, o anel sai com hidden e não pede mais quadros', async ({ page }) => {
-  await contarQuadros(page);
+  // Com o relógio quatro vezes mais lento, a entrada dura 16 segundos: quem para os quadros é a saída da tela.
+  await contarQuadros(page, 4);
   await page.goto('/');
   await expect(camadas(page).first()).toBeVisible();
-  expect(await quadrosEm(page, 300)).toBeGreaterThan(2);
+  await expect.poll(() => quadrosEm(page, 300)).toBeGreaterThan(2);
 
   await rolarPara(page, 1200);
 
   await expect(camadas(page).first()).toHaveAttribute('hidden');
   await expect(camadas(page).last()).toHaveAttribute('hidden');
-  // Menos que o giro de entrada: quem parou os quadros foi a saída da tela.
-  await expect.poll(() => quadrosEm(page, 300), { timeout: 2000 }).toBe(0);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
 });
 
 test('R-13: voltar à abertura não recomeça o giro de entrada', async ({ page }) => {
@@ -213,6 +233,45 @@ test('R-13: voltar à aba não recomeça o giro de entrada', async ({ page }) =>
   expect(await pose(page)).toBe(POSE_APROVADA);
 });
 
+test('R-13: com o zoom de pinça no meio da abertura, o anel não sai do lugar, nem na ida nem na volta', async ({
+  page,
+}) => {
+  await contarQuadros(page);
+  await page.goto('/');
+  await esperarParar(page);
+  await rolarPara(page, 400);
+  await expect.poll(() => giro(page)).toBeLessThan(-80);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+  const antes = await pose(page);
+
+  await darZoom(page, 3);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+  expect(await pose(page)).toBe(antes);
+
+  await darZoom(page, 1);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+  expect(await pose(page)).toBe(antes);
+});
+
+test('R-13: o zoom de pinça durante a entrada a segura, e ela continua de onde estava', async ({ page }) => {
+  await contarQuadros(page, 4);
+  await page.goto('/');
+  await expect.poll(() => giro(page)).toBeLessThan(-11);
+
+  await darZoom(page, 3);
+  await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+  const segurado = await giro(page);
+  expect(segurado).toBeGreaterThan(-34);
+
+  // Um minuto com o zoom não conta na entrada: na volta, ela ainda tem o que andar.
+  await page.evaluate(() => {
+    relogio.adiantado = 60_000;
+  });
+  await darZoom(page, 1);
+  expect(await quadrosEm(page, 200)).toBeGreaterThan(2);
+  expect(await giro(page)).toBeGreaterThan(segurado - 10);
+});
+
 test('R-13: o anel é escondido do leitor de tela, sem foco e sem clique', async ({ page }) => {
   await page.goto('/');
   await expect(camadas(page).first()).toBeVisible();
@@ -237,6 +296,49 @@ test.describe('parado, com movimento reduzido', () => {
     expect(await pose(page)).toBe(POSE_APROVADA);
     await page.waitForTimeout(500);
     expect(await pose(page)).toBe(POSE_APROVADA);
+  });
+
+  test('R-13: com movimento reduzido, o anel não anda com a rolagem', async ({ page }) => {
+    await contarQuadros(page);
+    await page.goto('/');
+    await expect(camadas(page).first()).toBeVisible();
+    const antes = await page.evaluate(() => relogio.pedidos);
+
+    await rolarPara(page, 400);
+
+    // A rolagem pediu o quadro dela, e ele já passou.
+    await expect.poll(() => page.evaluate(() => relogio.pedidos)).toBeGreaterThan(antes);
+    await expect.poll(() => quadrosEm(page, 300)).toBe(0);
+    expect(await pose(page)).toBe(POSE_APROVADA);
+  });
+
+  test('R-09: ao rolar, o anel passa por baixo do cabeçalho', async ({ page }) => {
+    await page.setViewportSize(COMPUTADOR);
+    await page.goto('/');
+    await expect(camadas(page).first()).toBeVisible();
+    await rolarPara(page, 500);
+    const mostrar = (seletor: string, visibility: string) =>
+      page.locator(seletor).evaluate((el, visibility) => {
+        el.style.visibility = visibility;
+      }, visibility);
+    const ponto = () => corNoPonto(page, 730, 40);
+
+    // Sem o cabeçalho, o ponto muda quando o anel some: há um cartão da frente ali.
+    await mostrar('.cabecalho', 'hidden');
+    const comAnel = await ponto();
+    await mostrar('.anel-frente', 'hidden');
+    expect(await ponto()).not.toBe(comAnel);
+    await mostrar('.cabecalho', '');
+    await mostrar('.anel-frente', '');
+
+    // O vidro do cabeçalho deixa ver o que há atrás. Uma folha vermelha dentro dele mostra quem fica na frente.
+    await page.locator('.cabecalho').evaluate((el) => {
+      const folha = document.createElement('div');
+      folha.style.cssText = 'position: absolute; inset: 0; background: rgb(255, 0, 0)';
+      el.append(folha);
+    });
+
+    expect(await ponto()).toBe('rgb(255, 0, 0)');
   });
 
   for (const tela of [{ width: 390, height: 844 }, COMPUTADOR])
@@ -355,6 +457,62 @@ test.describe('parado, com movimento reduzido', () => {
 
     expect(lados.esquerda).toBeGreaterThan(24);
     expect(lados.direita).toBeGreaterThan(24);
+  });
+
+  for (const tela of [COMPUTADOR, { width: 1366, height: 650 }, { width: 1280, height: 600 }])
+    test(`R-01: as linhas saem dos cartões soltos e chegam perto do anel, em ${tela.width} × ${tela.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(tela);
+      await page.goto('/');
+      await expect(page.locator('.anel-soltos')).toBeVisible();
+
+      const { inicio, fim } = await page.evaluate(() => {
+        const caixa = (seletor: string) =>
+          document.querySelector(seletor)?.getBoundingClientRect() ?? new DOMRect();
+        const [esquerda, direita] = [...document.querySelectorAll<SVGPathElement>('.anel-soltos path')].map(
+          (linha) => {
+            const naTela = (onde: number) =>
+              linha.getPointAtLength(onde).matrixTransform(linha.getScreenCTM() ?? undefined);
+            return { inicio: naTela(0), fim: naTela(linha.getTotalLength()) };
+          },
+        );
+        const anel = [...document.querySelectorAll('.anel-frente .anel-fatia')]
+          .map((el) => el.getBoundingClientRect())
+          .filter(({ height }) => height > 0);
+        return {
+          inicio: [
+            esquerda.inicio.y - caixa('.anel-solto-esquerdo').bottom,
+            direita.inicio.y - caixa('.anel-solto-direito').bottom,
+          ],
+          fim: [
+            Math.min(...anel.map(({ left }) => left)) - esquerda.fim.x,
+            direita.fim.x - Math.max(...anel.map(({ right }) => right)),
+          ],
+        };
+      });
+
+      // Na tela aprovada, as linhas começam a 7 e a 4 px dos cartões e acabam a 33 e a 42 px do anel.
+      for (const distancia of inicio) expect(Math.abs(distancia)).toBeLessThan(10);
+      for (const distancia of fim) {
+        expect(distancia).toBeGreaterThan(0);
+        expect(distancia).toBeLessThan(45);
+      }
+    });
+
+  test('R-01: numa janela baixa demais, os cartões soltos saem antes de tocar o cabeçalho', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto('/');
+    const logo = await page.locator('.cabecalho-logo').boundingBox();
+    const cartao = await page.locator('.anel-solto-esquerdo').boundingBox();
+    expect(cartao?.y).toBeGreaterThan((logo?.y ?? 0) + (logo?.height ?? 0));
+
+    await page.setViewportSize({ width: 1280, height: 560 });
+
+    await expect(page.locator('.anel-soltos')).toBeHidden();
+    await expect(page.locator('.anel-frente .anel-giro')).toBeAttached();
   });
 
   test('R-01: no celular, os cartões soltos não aparecem, como na tela aprovada', async ({ page }) => {
