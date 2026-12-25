@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/src/estilo/base.css" />
     <link rel="stylesheet" href="/src/estilo/secoes.css" />
     <link rel="stylesheet" href="/src/estilo/leitura.css" />
+    <link rel="stylesheet" href="/src/estilo/cases.css" />
     <link rel="stylesheet" href="/src/estilo/conversa.css" />
   </head>
   <body>
@@ -206,7 +207,53 @@
 
       <section class="cases" id="cases" aria-labelledby="t-cases">
         <div class="miolo">
+          <p class="rotulo">Cases</p>
           <h2 id="t-cases" data-chega="palavras">Três ideias para ver de perto.</h2>
+          <ul class="cases-lista">
+            <li class="case case-principal">
+              <div class="case-texto">
+                <p class="case-etiqueta">Conceito</p>
+                <h3>Sorriso em dia</h3>
+                <p>Odontologia. Um app em que a paciente acompanha o tratamento, da avaliação ao retorno.</p>
+                <p class="nota">Projeto conceitual, criado pela Floway. Não é de um cliente.</p>
+              </div>
+              <!-- Uma figura só para o leitor de tela. O role="img" sozinho não basta: o Chromium ainda entrega os
+                   textos de dentro, e por isso o desenho leva aria-hidden. -->
+              <div
+                class="case-app"
+                role="img"
+                aria-label="Tela do app: etapa 3 de 5, ajuste do alinhador, quinta às 14:00"
+              >
+                <div class="case-app-tela" aria-hidden="true">
+                  <p class="case-app-titulo">Seu tratamento</p>
+                  <div class="case-app-etapa">
+                    <p>Etapa 3 de 5</p>
+                    <p>Ajuste do alinhador</p>
+                    <p>Quinta, 14:00</p>
+                  </div>
+                  <ol>
+                    <li class="feito"><span>1</span> <span>Avaliação</span></li>
+                    <li class="feito"><span>2</span> <span>Molde</span></li>
+                    <li class="feito atual"><span>3</span> <span>Ajuste</span></li>
+                    <li><span>4</span> <span>Revisão</span></li>
+                    <li><span>5</span> <span>Retorno</span></li>
+                  </ol>
+                </div>
+              </div>
+            </li>
+            <li class="case">
+              <p class="case-etiqueta">Conceito</p>
+              <h3>Espelho</h3>
+              <p>Estética. Um site que explica sem prometer.</p>
+              <p class="nota">Projeto conceitual, criado pela Floway. Não é de um cliente.</p>
+            </li>
+            <li class="case">
+              <p class="case-etiqueta">Conceito</p>
+              <h3>Véspera</h3>
+              <p>Automação. As consultas de amanhã, confirmadas.</p>
+              <p class="nota">Projeto conceitual, criado pela Floway. Não é de um cliente.</p>
+            </li>
+          </ul>
         </div>
       </section>
 

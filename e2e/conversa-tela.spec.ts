@@ -898,7 +898,8 @@ test('R-06: o aviso de erro não fica atrás do cabeçalho', async ({ page }) =>
   const { alto, altura } = await recusarEMedir(page);
 
   expect(altura).toBeGreaterThan(10);
-  expect(alto).toBeGreaterThanOrEqual(72);
+  // O navegador arredonda a rolagem para pixels inteiros: a posição varia até meio pixel com a altura do que vem antes.
+  expect(Math.round(alto)).toBeGreaterThanOrEqual(72);
 });
 
 test('R-06: ao trazer o aviso de erro à vista, o foco fica onde estava', async ({ page }) => {

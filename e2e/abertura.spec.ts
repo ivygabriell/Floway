@@ -64,6 +64,44 @@ test('R-01: o título fica em duas linhas, com "em fluxo." em azul', async ({ pa
   await expect(destaque).toHaveCSS('display', 'block');
 });
 
+// O estilo de outra seção já vazou para cá uma vez, com uma classe de mesmo nome (PR #50): "em fluxo." virou um cartão.
+test('R-01: "em fluxo." é só texto: sem fundo nem respiro, e com a altura de uma linha', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const destaque = page.locator('h1 .destaque');
+
+  await expect(destaque).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(destaque).toHaveCSS('padding', '0px');
+  await expect(destaque).toHaveCSS('margin', '0px');
+  const { altura, linha } = await destaque.evaluate((el) => ({
+    altura: el.getBoundingClientRect().height,
+    linha: Number.parseFloat(getComputedStyle(el).lineHeight),
+  }));
+  expect(Math.abs(altura - linha)).toBeLessThan(1);
+});
+
+test('R-01: os chamados ficam logo abaixo do apoio, e o apoio, do título', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const caixa = (seletor: string) =>
+    page.locator(seletor).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        alto: r.top,
+        baixo: r.bottom,
+        altura: r.height,
+        linha: Number.parseFloat(getComputedStyle(el).lineHeight),
+      };
+    });
+  const titulo = await caixa('h1');
+  const apoio = await caixa('.abertura p');
+  const chamados = await caixa('.abertura-acoes');
+
+  expect(Math.abs(titulo.altura - 2 * titulo.linha)).toBeLessThan(1);
+  expect(apoio.alto - titulo.baixo).toBeCloseTo(16, 0);
+  expect(chamados.alto - apoio.baixo).toBeCloseTo(20, 0);
+});
+
 test('R-01: o título, o apoio e os dois chamados estão inteiros na primeira tela, em 390 × 844', async ({
   page,
 }) => {

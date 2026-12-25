@@ -2,7 +2,7 @@
 // cortado (issue #34). O zoom não serve para este teste: ele encolhe a tela junto, e as medidas em px crescem na
 // mesma proporção do texto. A fonte padrão muda só o que é medido em rem, e só o protocolo do Chromium a troca.
 // Fonte: https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-setFontSizes
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
 
@@ -52,6 +52,16 @@ async function chegarAoResumo(page: Page) {
 }
 
 const larguraAMais = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+/**
+ * Leva o elemento ao meio da tela rolando só a página. O scrollIntoView rola também, por dentro, a caixa com
+ * overflow: hidden, e o texto que ela corta apareceria no teste, mas não para quem lê.
+ */
+const rolarSoAPagina = (alvo: Locator) =>
+  alvo.evaluate((el) => {
+    const { top, height } = el.getBoundingClientRect();
+    scrollBy({ top: top + height / 2 - innerHeight / 2, behavior: 'instant' });
+  });
 
 /** As caixas que passam de um dos lados da tela. Pega também o que um overflow da seção esconderia. */
 const caixasForaDaTela = (page: Page, caixas: string) =>
@@ -148,6 +158,54 @@ for (const tela of TELAS) {
       expect(await caixasForaDaTela(page, cartoes)).toEqual([]);
     });
 
+    test('R-13: nos cases, nenhum texto sai da própria caixa, nem dentro da tela do app', async ({
+      page,
+    }) => {
+      await abrirComFonteDobrada(page, tela);
+      const caixas =
+        '.cases :is(h2, .case, h3, p, .case-app, .case-app-tela, .case-app-etapa, .case-app-etapa > *, li li)';
+
+      await expect(page.locator(caixas)).toHaveCount(29);
+      expect(await textosForaDaCaixa(page, caixas)).toEqual([]);
+    });
+
+    test('R-13: cada case termina dentro da tela', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+
+      await expect(page.locator('.cases .case')).toHaveCount(3);
+      expect(await caixasForaDaTela(page, '.cases :is(.case, .case-app)')).toEqual([]);
+    });
+
+    test('R-04: a etiqueta e a frase dos três cases aparecem inteiras', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+      const etiquetas = page.locator('.cases .case-etiqueta');
+      const frases = page.locator('.cases .nota');
+      await expect(etiquetas).toHaveText(Array(3).fill('Conceito'));
+      await expect(frases).toHaveText(
+        Array(3).fill('Projeto conceitual, criado pela Floway. Não é de um cliente.'),
+      );
+
+      for (const texto of [...(await etiquetas.all()), ...(await frases.all())]) {
+        await rolarSoAPagina(texto);
+        await exigirInteiroNaTela(texto);
+      }
+    });
+
+    // Numa coluna só, o pé do cartão corta o aparelho: o corte passa entre dois passos, e não no meio das letras.
+    test('R-13: na tela do app, o quarto passo aparece inteiro, sem as letras cortadas', async ({ page }) => {
+      await abrirComFonteDobrada(page, tela);
+      const passo = page.locator('.case-app li').nth(3);
+      await rolarSoAPagina(passo);
+
+      await expect(passo).toHaveText('4 Revisão');
+      await expect(passo).toBeInViewport({ ratio: 1 });
+      // Quem corta é só o pé do cartão: a tela do app tem a altura de tudo o que está nela.
+      const { conteudo, caixa } = await page
+        .locator('.case-app-tela')
+        .evaluate((el) => ({ conteudo: el.scrollHeight, caixa: el.clientHeight }));
+      expect(conteudo).toBeLessThanOrEqual(caixa);
+    });
+
     test('R-10: o título do site de exemplo não cai sobre a lâmina azul', async ({ page }) => {
       await abrirComFonteDobrada(page, tela);
       const titulo = '#servicos .site .grande';
@@ -204,6 +262,21 @@ test('R-13: com a fonte do navegador em 32 px, os textos das clínicas, dos pass
   await expect(page.locator('.numero').first()).toHaveCSS('font-size', '26px');
   await expect(page.locator('.perguntas summary').first()).toHaveCSS('font-size', '34px');
   await expect(page.locator('.perguntas details p').first()).toHaveCSS('font-size', '30px');
+});
+
+test('R-13: com a fonte do navegador em 32 px, os textos dos cases dobram, inclusive na tela do app', async ({
+  page,
+}) => {
+  await abrirComFonteDobrada(page, { width: 320, height: 640 });
+
+  await expect(page.locator('.case-etiqueta').first()).toHaveCSS('font-size', '24px');
+  await expect(page.locator('.cases .case-principal h3')).toHaveCSS('font-size', '60px');
+  await expect(page.locator('.cases h3').nth(1)).toHaveCSS('font-size', '48px');
+  await expect(page.locator('.cases .case-principal h3 + p')).toHaveCSS('font-size', '32px');
+  await expect(page.locator('.cases h3 + p').nth(1)).toHaveCSS('font-size', '32px');
+  await expect(page.locator('.cases .nota').first()).toHaveCSS('font-size', '26px');
+  await expect(page.locator('.case-app-titulo')).toHaveCSS('font-size', '34px');
+  await expect(page.locator('.case-app li').first()).toHaveCSS('font-size', '26px');
 });
 
 // Só na tela mais estreita a palavra não cabe inteira, e aí ela quebra com hífen.
