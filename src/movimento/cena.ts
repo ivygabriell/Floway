@@ -97,7 +97,9 @@ export type Visto = {
  * diferença é do navegador, mesmo com a seção na altura de antes.
  */
 export function desvio(antes: Visto, agora: Visto, doPapel = false): number {
-  if (!doPapel && antes.alto === agora.alto && antes.topo === agora.topo) return 0;
+  // O Safari arredonda a posição durante a rolagem: menos de 1 px não é mudança, e a rolagem é da pessoa.
+  const mudou = Math.abs(agora.alto - antes.alto) >= 1 || Math.abs(agora.topo - antes.topo) >= 1;
+  if (!mudou && !doPapel) return 0;
   const passo = (antes.rolagem - antes.topo) / antes.altura;
   if (antes.presa && agora.presa && passo > 0 && passo < TRECHO)
     return agora.topo + passo * agora.altura - agora.rolagem;

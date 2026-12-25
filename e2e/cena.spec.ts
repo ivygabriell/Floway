@@ -162,8 +162,9 @@ test.describe('com o dedo', () => {
         gestureSourceType: 'touch',
         preventFling: true,
       });
-      const andou = (await page.evaluate(() => scrollY)) - antes;
-      expect(Math.abs(andou + arrasto)).toBeLessThanOrEqual(25);
+      // O gesto acaba antes de a página saber onde parou.
+      const sobra = () => page.evaluate((alvo) => Math.abs(scrollY - alvo), antes - arrasto);
+      await expect.poll(sobra).toBeLessThanOrEqual(25);
     }
   });
 });

@@ -122,6 +122,14 @@ describe('R-10: quem está lendo fica no lugar quando a altura da seção muda',
     expect(desvio(visto, { ...visto, rolagem: 5000 })).toBe(0);
   });
 
+  test('o Safari arredonda a posição no meio da rolagem: menos de 1 px não é mudança de altura', () => {
+    // A rolagem suave de um link anda 300 px entre dois quadros, depois da cena e dentro dela.
+    for (const rolagem of [4360, 2945])
+      expect(
+        desvio({ ...visto, rolagem }, { ...visto, topo: 2000.4, alto: 2259.98, rolagem: rolagem + 300 }),
+      ).toBe(0);
+  });
+
   test('antes da seção, nada sai do lugar', () => {
     expect(desvio({ ...visto, rolagem: 800 }, { ...visto, rolagem: 800, alto: 1200, presa: false })).toBe(0);
   });
