@@ -573,7 +573,7 @@ test('R-06: o rótulo, o título e a frase de apoio são os aprovados', async ({
   await expect(page.locator('#conversa .miolo > .rotulo')).toHaveText('A sua vez');
   await expect(page.locator('#conversa h2')).toHaveText('Conte o que a sua clínica precisa.');
   await expect(page.locator('#conversa .apoio')).toHaveText(
-    'São quatro perguntas rápidas. No fim, o WhatsApp abre com a sua mensagem.',
+    'São cinco perguntas rápidas, e a última é opcional. No fim, o WhatsApp abre com a sua mensagem.',
   );
 });
 
