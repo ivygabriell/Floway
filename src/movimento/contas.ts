@@ -97,6 +97,21 @@ export function cartao(modo: ModoDeCartao, p: number, indice: number, total: num
 }
 
 /**
+ * O celular do case em destaque: sobe 70 px girado 24 graus e assenta reto, do mesmo jeito em qualquer largura. O
+ * cartão dele não chega: o aparelho fica sempre à vista, para o cartão não aparecer vazio.
+ */
+export function aparelho(p: number): Jeito {
+  const falta = 1 - p;
+  return {
+    opacity: '1',
+    transform:
+      falta > 0
+        ? `perspective(1300px) translateY(${curto(falta * 70)}px) rotateY(${curto(falta * -24)}deg)`
+        : 'none',
+  };
+}
+
+/**
  * A posição do desenho no próximo quadro. A rolagem é da pessoa; só o desenho amacia, para o degrau da roda do
  * mouse não virar um pulo das palavras. Num salto de mais de duas telas, vai direto.
  */
