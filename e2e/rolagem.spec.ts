@@ -2,37 +2,8 @@
 // enquanto o código de movimento o escreve: sem JavaScript, com movimento reduzido ou com uma falha, a página
 // fica parada e pronta. As contas têm teste próprio em src/movimento/contas.test.ts.
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { rolarAte, rolarComTopoEm } from './rolar';
 import { exigirInteiroNaTela } from './visivel';
-
-/** Rola até a posição e espera o desenho parar: ele segue a rolagem com um pequeno atraso. */
-async function rolarAte(page: Page, y: number) {
-  await page.evaluate(async (y) => {
-    const quadro = () => new Promise((pronto) => requestAnimationFrame(pronto));
-    const desenho = () =>
-      [...document.querySelectorAll<HTMLElement>('[data-chega], [data-chega] *')]
-        .map((el) => el.style.cssText)
-        .join();
-    scrollTo({ top: y, behavior: 'instant' });
-    await quadro();
-    await quadro();
-    for (let iguais = 0, antes = desenho(); iguais < 4; ) {
-      await quadro();
-      const agora = desenho();
-      iguais = agora === antes ? iguais + 1 : 0;
-      antes = agora;
-    }
-  }, y);
-}
-
-/** Rola até o topo do elemento, sem as transformações, ficar na fração dada da altura da tela. */
-async function rolarComTopoEm(page: Page, alvo: Locator, fracao: number) {
-  const y = await alvo.evaluate((el, fracao) => {
-    let topo = 0;
-    for (let e: Element | null = el; e instanceof HTMLElement; e = e.offsetParent) topo += e.offsetTop;
-    return topo - innerHeight * fracao;
-  }, fracao);
-  await rolarAte(page, y);
-}
 
 const opacidades = (alvos: Locator) =>
   alvos.evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).opacity)));
@@ -239,7 +210,7 @@ test.describe('onde a página para sozinha, o que está à vista está inteiro',
     page.locator('[data-chega]').evaluateAll((marcados) =>
       marcados
         .map((el) => {
-          const partes = el.matches('ul') ? [...el.children] : [el, ...el.querySelectorAll('.palavra')];
+          const partes = el.matches('ul, ol') ? [...el.children] : [el, ...el.querySelectorAll('.palavra')];
           return { nome: el.id || el.className, opacas: partes.map((e) => getComputedStyle(e).opacity) };
         })
         .filter(
@@ -912,7 +883,8 @@ test.describe('quando o código de movimento falha', () => {
 
     expect(await foraDoLugar(page, 'h2[data-chega]')).toEqual([]);
     expect(await foraDoLugar(page, '.rotina-cartoes')).not.toEqual([]);
-    expect(erros).toEqual(['falha de propósito', 'falha de propósito', 'falha de propósito']);
+    // Um aviso por título: os seis falham, e nenhum fica escondido.
+    expect(erros).toEqual(Array(6).fill('falha de propósito'));
   });
 
   test('R-10: uma marcação que não existe fica parada e pronta, e o resto chega', async ({ page }) => {

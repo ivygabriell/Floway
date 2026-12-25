@@ -2,36 +2,7 @@
 // toda marcação (movimento reduzido, impressão, zoom de pinça, sem JavaScript, falhas) estão em rolagem.spec.ts, que
 // confere tudo o que tem data-chega.
 import { expect, type Locator, type Page, test } from '@playwright/test';
-
-/** Rola até a posição e espera o desenho parar: ele segue a rolagem com um pequeno atraso. */
-async function rolarAte(page: Page, y: number) {
-  await page.evaluate(async (y) => {
-    const quadro = () => new Promise((pronto) => requestAnimationFrame(pronto));
-    const desenho = () =>
-      [...document.querySelectorAll<HTMLElement>('[data-chega], [data-chega] *')]
-        .map((el) => el.style.cssText)
-        .join();
-    scrollTo({ top: y, behavior: 'instant' });
-    await quadro();
-    await quadro();
-    for (let iguais = 0, antes = desenho(); iguais < 4; ) {
-      await quadro();
-      const agora = desenho();
-      iguais = agora === antes ? iguais + 1 : 0;
-      antes = agora;
-    }
-  }, y);
-}
-
-/** Rola até o topo do elemento, sem as transformações, ficar na fração dada da altura da tela. */
-async function rolarComTopoEm(page: Page, alvo: Locator, fracao: number) {
-  const y = await alvo.evaluate((el, fracao) => {
-    let topo = 0;
-    for (let e: Element | null = el; e instanceof HTMLElement; e = e.offsetParent) topo += e.offsetTop;
-    return topo - innerHeight * fracao;
-  }, fracao);
-  await rolarAte(page, y);
-}
+import { rolarAte, rolarComTopoEm } from './rolar';
 
 async function abrir(page: Page, tela: { width: number; height: number }) {
   await page.setViewportSize(tela);
@@ -323,19 +294,28 @@ test.describe('com a fonte do navegador em 32 px e o movimento ligado', () => {
 
   // "Odontologia" tem um hífen invisível: na tela estreita, ela se parte, e o resto do título segue na mesma linha.
   for (const width of [320, 390, 768, 1024])
-    test(`R-13: em ${width} px, chegar não muda a altura de nenhum título`, async ({ page }) => {
+    test(`R-13: em ${width} px, chegar não muda as linhas de nenhum título`, async ({ page }) => {
       await abrirComFonteDobrada(page, { width, height: 844 });
-      const alturas = () =>
+      const linhas = () =>
         page
           .locator('h2[data-chega]')
-          .evaluateAll((els) => els.map((el) => (el as HTMLElement).offsetHeight));
+          .evaluateAll((titulos) =>
+            titulos.map((titulo) =>
+              [...titulo.querySelectorAll<HTMLElement>('.palavra')]
+                .map(
+                  (el, i, todas) =>
+                    (i > 0 && el.offsetTop > todas[i - 1].offsetTop + 5 ? '/ ' : '') + el.textContent,
+                )
+                .join(' '),
+            ),
+          );
       await rolarAte(page, 0);
-      const antes = await alturas();
+      const antes = await linhas();
 
       await rolarAte(page, 1_000_000);
 
       expect(antes).toHaveLength(6);
-      expect(await alturas()).toEqual(antes);
+      expect(await linhas()).toEqual(antes);
     });
 
   for (const width of [320, 768, 1024])
