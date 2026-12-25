@@ -6,6 +6,7 @@
 // textos dele dizem de que clínica é. Cada exemplo é uma figura com a legenda "Exemplo"; o que imita um botão
 // ("Ver", "Conhecer") fica escondido dele, porque não é um controle.
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { pararEm } from './cena';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
 
@@ -19,13 +20,11 @@ async function centralizar(alvo: Locator) {
  * de uma seção: pega o degrau de cor e também uma linha de 1 px bem na divisa.
  */
 async function saltoDeCorNoComeco(page: Page, seletor: string) {
-  await page.evaluate(async (seletor) => {
-    const secao = document.querySelector(seletor);
-    if (!secao) return;
-    const y = secao.getBoundingClientRect().top + scrollY;
-    scrollTo({ top: y - innerHeight / 2, behavior: 'instant' });
-    await new Promise((pronto) => requestAnimationFrame(() => requestAnimationFrame(pronto)));
-  }, seletor);
+  const y = await page
+    .locator(seletor)
+    .evaluate((el) => el.getBoundingClientRect().top + scrollY - innerHeight / 2);
+  // Com a cena parada: a sombra do painel anda com ele, e as cores são lidas uma por vez.
+  await pararEm(page, y);
   const topo = await page.locator(seletor).evaluate((el) => Math.round(el.getBoundingClientRect().top));
   // A 4 px da borda esquerda, fora do conteúdo: a margem lateral nunca tem menos de 20 px.
   const canais = (cor: string) => (cor.match(/\d+/g) ?? []).map(Number);

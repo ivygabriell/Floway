@@ -4,7 +4,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { oQueAparece, pararEm, pararNoServico, SERVICOS, textosCobertos, trechoPreso } from './cena';
-import { contrasteDoDesenho, piorContrasteDoTexto } from './pixels';
+import { contrasteDoDesenho, corNoPonto, piorContrasteDoTexto } from './pixels';
 import { exigirInteiroNaTela } from './visivel';
 
 async function abrir(page: Page) {
@@ -142,6 +142,25 @@ test('R-10: a cena fica presa sem segurar a rolagem: a roda do mouse anda o que 
   expect(await topoDoPalco()).toBe(0);
   expect(await page.evaluate(() => scrollY)).toBeCloseTo(antes + 300, 0);
 });
+
+for (const height of [844, 700])
+  test(`R-10: em 390 x ${height}, a sombra do painel passa inteira para a seção seguinte`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height });
+    await abrir(page);
+    const divisa = await page.locator('#clinicas').evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    await pararEm(page, divisa - height / 2);
+    const topo = await page.locator('#clinicas').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+
+    // No meio da largura do painel, onde a sombra é mais forte: 2 px acima e 1 px abaixo da divisa.
+    const canais = (cor: string) => (cor.match(/\d+/g) ?? []).map(Number);
+    const acima = canais(await corNoPonto(page, 195, topo - 2));
+    const abaixo = canais(await corNoPonto(page, 195, topo + 1));
+
+    expect(acima[0], 'a sombra chega à divisa').toBeLessThan(230);
+    expect(Math.max(...acima.map((c, i) => Math.abs(c - abaixo[i])))).toBeLessThanOrEqual(12);
+  });
 
 // O gesto de rolar do protocolo do Chromium não move a página no Linux do CI. O que trava o dedo é alguém cancelar o
 // toque ou o estilo proibir a rolagem: isto se confere igual em qualquer sistema.
