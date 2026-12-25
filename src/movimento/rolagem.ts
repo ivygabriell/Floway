@@ -7,6 +7,7 @@
 import {
   alturasDoCartao,
   amaciar,
+  aparelho,
   cartao,
   ehModoDeCartao,
   type Jeito,
@@ -254,6 +255,7 @@ function chegadaDe(el: HTMLElement): Parte {
     }));
     return chegada(itens, 0.92, 0.5);
   }
+  if (modo === 'aparelho') return chegada([{ el, medido: el, jeito: aparelho }], 0.95, 0.4);
   if (!ehModoDeCartao(modo))
     throw new Error(`data-chega="${modo}" não existe. Veja src/movimento/rolagem.ts.`);
   const cartoes = modo === 'inclina' ? [el] : ([...el.children] as HTMLElement[]);
@@ -270,7 +272,8 @@ function chegadaDe(el: HTMLElement): Parte {
  * Liga a chegada de tudo o que está marcado no HTML com data-chega:
  * - "palavras", num título: cada palavra sobe e aparece;
  * - "cartoes", "livro" ou "escada", na lista: os filhos dela chegam girando, em leque ou em degraus;
- * - "inclina", num cartão sozinho: ele mesmo sobe inclinado e assenta.
+ * - "inclina", num cartão sozinho: ele mesmo sobe inclinado e assenta;
+ * - "aparelho", no celular do case em destaque: ele sobe girado e assenta reto.
  */
 export function ligarChegadas() {
   for (const el of document.querySelectorAll<HTMLElement>('[data-chega]')) {
