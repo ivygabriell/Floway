@@ -452,12 +452,13 @@ for (const tela of [...TELAS, { width: 1440, height: 900 }])
 
 /**
  * Quantas linhas inteiras de texto a tela mostra abaixo do cabeçalho, na pior posição da rolagem, de 100 em 100 px. Com
- * movimento reduzido, nada muda de lugar ao rolar: basta a conta sobre as posições das linhas na página.
+ * movimento reduzido, nada muda de lugar ao rolar: basta a conta sobre as posições das linhas na página. O rodapé
+ * conta: é ele que está na tela no fim da rolagem. O texto do cabeçalho não, porque fica acima da linha de corte.
  */
 const menosLinhasInteiras = (page: Page) =>
-  page.locator('main').evaluate((principal) => {
+  page.locator('body').evaluate((pagina) => {
     const cabecalho = document.querySelector<HTMLElement>('.cabecalho')?.offsetHeight ?? 0;
-    const textos = document.createTreeWalker(principal, NodeFilter.SHOW_TEXT);
+    const textos = document.createTreeWalker(pagina, NodeFilter.SHOW_TEXT);
     const linhas: DOMRect[] = [];
     while (textos.nextNode()) {
       const pai = textos.currentNode.parentElement;
