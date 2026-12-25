@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/src/estilo/leitura.css" />
     <link rel="stylesheet" href="/src/estilo/cases.css" />
     <link rel="stylesheet" href="/src/estilo/conversa.css" />
+    <link rel="stylesheet" href="/src/estilo/anel.css" />
     <link rel="stylesheet" href="/src/estilo/rodape.css" />
   </head>
   <body>
@@ -53,6 +54,84 @@
             <a class="botao secundario" href="#cases">Ver os cases</a>
           </div>
         </div>
+
+        <!-- O anel da abertura (R-01) e os cartões soltos do computador. É enfeite: tudo o que ele diz está nos
+             serviços. O src/movimento/anel.ts monta as camadas a partir daqui. Sem JavaScript, nada aparece. -->
+        <template id="anel">
+          <div class="anel-camada anel-tras" aria-hidden="true" inert>
+            <div class="anel-lugar"><div class="anel-giro"></div></div>
+          </div>
+          <div class="anel-camada anel-frente" aria-hidden="true" inert>
+            <div class="anel-soltos">
+              <svg viewBox="-720 0 1440 820" aria-hidden="true">
+                <path d="M-505 432C-505 520 -430 575 -322 588" />
+                <path d="M508 500C508 580 440 634 322 640" />
+              </svg>
+              <div class="anel-solto anel-solto-esquerdo">
+                <span class="anel-aviso">Consulta amanhã, 14:00</span>
+                <b>O lembrete sai na véspera.</b>
+              </div>
+              <div class="anel-solto anel-solto-direito">
+                <div class="anel-dias" data-dias="21" data-marcado="11"></div>
+                <b>Quinta, às 14:00. Marcada.</b>
+              </div>
+            </div>
+            <div class="anel-lugar">
+              <div class="anel-giro">
+                <div class="anel-cartao anel-servico" data-fila="cima" data-angulo="-26">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 4v4M12 16v4M4 12h4M16 12h4M7 7l2 2M15 15l2 2M17 7l-2 2M9 15l-2 2" />
+                  </svg>
+                  <div><b>IA</b><span>Responde o de sempre</span></div>
+                </div>
+                <div class="anel-cartao anel-site" data-fila="cima" data-angulo="46">
+                  <span>Estética</span>
+                  <b>Sua pele,<br />no seu tempo.</b>
+                  <span class="anel-conhecer">Conhecer</span>
+                </div>
+                <div class="anel-cartao anel-servico" data-fila="cima" data-angulo="112">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v18H8zM11 18h2" /></svg>
+                  <div><b>Apps mobile</b><span>A consulta no celular</span></div>
+                </div>
+                <div class="anel-cartao anel-agenda" data-fila="cima" data-angulo="184">
+                  <div><span>09:00</span> <b>Limpeza</b></div>
+                  <div><span>10:30</span> <b>Retorno</b></div>
+                  <div class="anel-marcada"><span>14:00</span> <b>Avaliação</b></div>
+                </div>
+                <div class="anel-cartao anel-servico" data-fila="cima" data-angulo="256">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M7 18a4 4 0 0 1 0-8 5 5 0 0 1 10 0 4 4 0 0 1 0 8z" />
+                  </svg>
+                  <div><b>SaaS</b><span>Sem instalar nada</span></div>
+                </div>
+                <div class="anel-cartao anel-servico anel-azul" data-fila="baixo" data-angulo="10">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5" />
+                  </svg>
+                  <div><b>Automações</b><span>Lembrete sai sozinho</span></div>
+                </div>
+                <div class="anel-cartao anel-servico" data-fila="baixo" data-angulo="80">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 10h16M8 14h4" /></svg>
+                  <div><b>Sistemas Web</b><span>Agenda e fichas juntas</span></div>
+                </div>
+                <div class="anel-cartao anel-mes" data-fila="baixo" data-angulo="150">
+                  <div class="anel-dias" data-dias="28" data-marcado="17"></div>
+                </div>
+                <div class="anel-cartao anel-servico" data-fila="baixo" data-angulo="218">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
+                  </svg>
+                  <div><b>Sites</b><span>Entende e marca</span></div>
+                </div>
+                <div class="anel-cartao anel-agenda" data-fila="baixo" data-angulo="290">
+                  <div><span>09:00</span> <b>Limpeza</b></div>
+                  <div><span>10:30</span> <b>Retorno</b></div>
+                  <div class="anel-marcada"><span>14:00</span> <b>Avaliação</b></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
       </section>
 
       <section class="rotina" id="rotina" aria-labelledby="t-rotina">

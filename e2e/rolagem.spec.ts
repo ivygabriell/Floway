@@ -697,25 +697,28 @@ test('R-10: a rolagem é da pessoa: depois da roda do mouse, a página para onde
   expect(await canceladas.jsonValue()).toEqual([false]);
 });
 
+// Com a abertura à vista, o anel ainda pode estar no giro de entrada (issue #13): aqui, ela já saiu da tela. O
+// desenho ainda alcança a rolagem por alguns quadros antes de parar.
 test('R-10: com a rolagem parada, nenhum quadro é pedido', async ({ page }) => {
   await page.goto('/');
-  await rolarAte(page, 600);
+  await rolarAte(page, 1000);
   // Ao abrir, a rede de luz se desenha uma vez, por um segundo e meio. Depois, nem ela pede quadros.
   await esperarParar(page);
 
-  const pedidos = await page.evaluate(async () => {
-    const original = window.requestAnimationFrame;
-    let quantos = 0;
-    window.requestAnimationFrame = (f) => {
-      quantos += 1;
-      return original.call(window, f);
-    };
-    await new Promise((pronto) => setTimeout(pronto, 400));
-    window.requestAnimationFrame = original;
-    return quantos;
-  });
+  const pedidos = () =>
+    page.evaluate(async () => {
+      const original = window.requestAnimationFrame;
+      let quantos = 0;
+      window.requestAnimationFrame = (f) => {
+        quantos += 1;
+        return original.call(window, f);
+      };
+      await new Promise((pronto) => setTimeout(pronto, 400));
+      window.requestAnimationFrame = original;
+      return quantos;
+    });
 
-  expect(pedidos).toBe(0);
+  expect(await pedidos()).toBe(0);
 });
 
 test('R-10: o movimento só anima transform e opacity, e não escreve nada na raiz da página', async ({
