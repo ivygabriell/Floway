@@ -14,6 +14,8 @@ const campo = (page: Page) => cartao(page).getByRole('textbox');
 const opcao = (page: Page, nome: string) => cartao(page).getByRole('button', { name: nome, exact: true });
 const enviar = (page: Page) => cartao(page).getByRole('button', { name: 'Enviar resposta' });
 const copiar = (page: Page) => cartao(page).getByRole('button', { name: 'Copiar mensagem' });
+/** Perto do toque em "Seguir sem escolher", o próximo, no mesmo ponto da tela, contaria como toque duplo. */
+const pausaDeUmaPessoa = (page: Page) => page.waitForTimeout(400);
 const recado = (page: Page) => cartao(page).getByRole('status');
 
 // Cada estado da conversa, a partir da página aberta.
@@ -46,12 +48,14 @@ const ESTADOS: Record<string, (page: Page) => Promise<void>> = {
   'com a mensagem copiada': async (page) => {
     await page.context().grantPermissions(['clipboard-write']);
     await chegarAoResumo(page, 'Clínica Exemplo', 'Ana');
+    await pausaDeUmaPessoa(page);
     await copiar(page).click();
     await expect(recado(page)).toHaveText('Mensagem copiada.');
     await page.mouse.move(0, 0);
   },
   'com respostas longas e a cópia recusada': async (page) => {
     await chegarAoResumo(page, LONGA, LONGA);
+    await pausaDeUmaPessoa(page);
     await copiar(page).click();
     await expect(recado(page)).toHaveText('Não deu para copiar. Selecione o texto abaixo.');
     await page.mouse.move(0, 0);
@@ -59,6 +63,7 @@ const ESTADOS: Record<string, (page: Page) => Promise<void>> = {
   // Sem a permissão, o Chromium dos testes recusa a cópia de verdade.
   'com a cópia recusada': async (page) => {
     await chegarAoResumo(page, 'm'.repeat(300), 'Ana');
+    await pausaDeUmaPessoa(page);
     await copiar(page).click();
     await expect(recado(page)).toHaveText('Não deu para copiar. Selecione o texto abaixo.');
     await page.mouse.move(0, 0);
