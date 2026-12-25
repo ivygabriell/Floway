@@ -6,7 +6,10 @@
 //   guarda o prefixo, porque repete nomes da base: Pagina.altura.botao vira --pagina-altura-botao;
 // - uma referência {Primitivos.cor.azul} vira var(--cor-azul);
 // - os temas do grupo Tema ficam em :root e [data-tema="papel"], e em [data-tema="nevoa"], "grafite" e "azul";
-// - o modo Desktop do grupo Tipografia fica numa @media a partir de 768 px, só com o que muda.
+// - o modo Desktop do grupo Tipografia fica numa @media a partir de 768 px, só com o que muda;
+// - o que segura texto sai em rem, para crescer com a fonte do navegador (R-13): as medidas do grupo Tipografia e,
+//   da Pagina, o tamanho, a altura e a largura. O design system mede em px com a fonte normal, de 16 px: 72 px
+//   viram 4.5rem. O resto fica em px.
 //
 // Os arquivos são lidos do disco: o Vitest troca todo CSS importado, até com ?raw, por um texto vazio.
 /// <reference types="node" />
@@ -26,6 +29,8 @@ type Token = {
 type Cor = { hex: string; alpha?: number };
 type Medida = { value: number; unit: string };
 
+/** A fonte normal do navegador, em px: a base em que o design system mede. */
+const FONTE_NORMAL = 16;
 const RAIZ = ':root';
 const DESKTOP = '@media (min-width: 768px) :root';
 const TEMAS: Record<string, string> = {
@@ -56,6 +61,17 @@ function medida(valor: Medida | string): string {
   return typeof valor === 'string' ? referencia(valor) : `${valor.value}${valor.unit}`;
 }
 
+function seguraTexto([grupo, familia]: string[]): boolean {
+  return grupo === 'Tipografia' || (grupo === 'Pagina' && ['tamanho', 'altura', 'largura'].includes(familia));
+}
+
+/** Uma medida em px, dita em rem. A divisão por 16 é exata: nada se arredonda. */
+function emRem(valor: Medida | string): string {
+  if (typeof valor === 'string') return referencia(valor);
+  if (valor.unit !== 'px') throw new Error(`medida de texto sem px no tokens.json: ${valor.unit}`);
+  return `${valor.value / FONTE_NORMAL}rem`;
+}
+
 function curva(valor: number[] | string): string {
   return typeof valor === 'string' ? referencia(valor) : `cubic-bezier(${valor.join(', ')})`;
 }
@@ -65,12 +81,13 @@ function sombra(valor: Record<string, unknown>): string {
   return `${medida(offsetX)} ${medida(offsetY)} ${medida(blur)} ${medida(spread)} ${cor(color)}`;
 }
 
-function formatar(tipo: string, valor: unknown): string {
+function formatar(tipo: string, valor: unknown, caminho: string[]): string {
   if (typeof valor === 'string' && valor.startsWith('{')) return referencia(valor);
   switch (tipo) {
     case 'color':
       return cor(valor as Cor);
     case 'dimension':
+      return seguraTexto(caminho) ? emRem(valor as Medida) : medida(valor as Medida);
     case 'duration':
       return medida(valor as Medida);
     case 'cubicBezier':
@@ -115,14 +132,14 @@ function esperada(json: Record<string, unknown>): Folha {
         for (const tema of Object.keys(modos))
           if (!(tema in TEMAS)) throw new Error(`tema do tokens.json sem seletor no teste: ${tema}`);
         for (const [tema, seletor] of Object.entries(TEMAS))
-          guardar(folha, seletor, variavel, formatar(token.$type, modos[tema]));
+          guardar(folha, seletor, variavel, formatar(token.$type, modos[tema], caminho));
         return;
       }
-      const base = formatar(token.$type, token.$value);
+      const base = formatar(token.$type, token.$value, caminho);
       guardar(folha, RAIZ, variavel, base);
       // A família não muda com o tamanho da tela: o modo dela guarda só o primeiro nome.
       if (caminho[0] === 'Tipografia' && token.$type !== 'fontFamily' && 'Desktop' in modos) {
-        const desktop = formatar(token.$type, modos.Desktop);
+        const desktop = formatar(token.$type, modos.Desktop, caminho);
         if (desktop !== base) guardar(folha, DESKTOP, variavel, desktop);
       }
       return;
@@ -195,6 +212,13 @@ describe('tokens.css', () => {
   });
 
   it('aumenta o título 2 no desktop', () => {
-    expect(lida(tokensCss)[DESKTOP]['--tamanho-titulo-2']).toBe('64px');
+    expect(lida(tokensCss)[DESKTOP]['--tamanho-titulo-2']).toBe('4rem');
+  });
+
+  it('não aceita uma medida de texto em px, que não cresceria com a fonte do navegador', () => {
+    const emPx = tokensCss.replace('--tamanho-corpo: 1rem;', '--tamanho-corpo: 16px;');
+
+    expect(emPx).not.toBe(tokensCss);
+    expect(lida(emPx)).not.toEqual(esperada(JSON.parse(tokensJson)));
   });
 });

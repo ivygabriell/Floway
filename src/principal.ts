@@ -12,8 +12,9 @@ const acoesDaAbertura = document.querySelector('.abertura-acoes');
 const conversa = document.querySelector('#conversa');
 const tituloDaConversa = document.querySelector<HTMLElement>('#t-conversa');
 
-// O cabeçalho rolado tem 60 px: o que fica atrás dele não conta como visto.
-const ATRAS_DO_CABECALHO = '-60px 0px 0px 0px';
+/** O cabeçalho rolado com a fonte normal, em px: o conteúdo e 8 px em cima e embaixo, como no secoes.css. */
+const CABECALHO_ROLADO = 60;
+const ESPACO_DO_CABECALHO_ROLADO = 16;
 
 if (cabecalho && marco && acoesDaAbertura && conversa) {
   // R-09: rolou mais de 24 px, o marco do topo sai da tela e o cabeçalho vira vidro. Com o quadro lento, o
@@ -32,10 +33,28 @@ if (cabecalho && marco && acoesDaAbertura && conversa) {
     const escondido = [...visto.values()].some(Boolean);
     cabecalho.dataset.chamado = escondido ? 'escondido' : 'visivel';
   };
-  const naTela = new IntersectionObserver(mostrarChamado, { rootMargin: ATRAS_DO_CABECALHO });
-  naTela.observe(acoesDaAbertura);
-  if (tituloDaConversa) naTela.observe(tituloDaConversa);
-  new IntersectionObserver(mostrarChamado, { rootMargin: '-60px 0px -50% 0px' }).observe(conversa);
+  // O que fica atrás do cabeçalho não conta como visto.
+  let altura = CABECALHO_ROLADO;
+  let observadores: IntersectionObserver[] = [];
+  const observar = () => {
+    for (const o of observadores) o.disconnect();
+    const naTela = new IntersectionObserver(mostrarChamado, { rootMargin: `-${altura}px 0px 0px 0px` });
+    naTela.observe(acoesDaAbertura);
+    if (tituloDaConversa) naTela.observe(tituloDaConversa);
+    const naMetade = new IntersectionObserver(mostrarChamado, { rootMargin: `-${altura}px 0px -50% 0px` });
+    naMetade.observe(conversa);
+    observadores = [naTela, naMetade];
+  };
+  observar();
+  // R-13: com a fonte do navegador maior, o cabeçalho cresce. A medida é a do conteúdo, que não muda enquanto o
+  // espaço em volta dele se anima ao rolar. Com a fonte normal, dá os mesmos 60 px, e nada se refaz.
+  if ('ResizeObserver' in window)
+    new ResizeObserver(([{ contentRect }]) => {
+      const nova = Math.round(contentRect.height) + ESPACO_DO_CABECALHO_ROLADO;
+      if (nova === altura) return;
+      altura = nova;
+      observar();
+    }).observe(cabecalho);
 }
 
 // R-09: chegar à conversa por qualquer chamado leva o foco do teclado ao título dela. O link navega até a

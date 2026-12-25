@@ -573,7 +573,7 @@ test('R-06: o rótulo, o título e a frase de apoio são os aprovados', async ({
   await expect(page.locator('#conversa .miolo > .rotulo')).toHaveText('A sua vez');
   await expect(page.locator('#conversa h2')).toHaveText('Conte o que a sua clínica precisa.');
   await expect(page.locator('#conversa .apoio')).toHaveText(
-    'São quatro perguntas rápidas. No fim, o WhatsApp abre com a sua mensagem.',
+    'São cinco perguntas rápidas, e a última é opcional. No fim, o WhatsApp abre com a sua mensagem.',
   );
 });
 
@@ -898,7 +898,8 @@ test('R-06: o aviso de erro não fica atrás do cabeçalho', async ({ page }) =>
   const { alto, altura } = await recusarEMedir(page);
 
   expect(altura).toBeGreaterThan(10);
-  expect(alto).toBeGreaterThanOrEqual(72);
+  // O navegador arredonda a rolagem para pixels inteiros: a posição varia até meio pixel com a altura do que vem antes.
+  expect(Math.round(alto)).toBeGreaterThanOrEqual(72);
 });
 
 test('R-06: ao trazer o aviso de erro à vista, o foco fica onde estava', async ({ page }) => {
