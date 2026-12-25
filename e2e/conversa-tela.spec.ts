@@ -1,8 +1,9 @@
 // R-06, R-07, R-08, R-10 e R-13: a tela da conversa parada, em cada estado: medidas, contraste por pixel, axe, larguras,
-// foco à vista e nenhum salto. As telas são as R-06-conversa-*, a R-07-conversa-calendario e a R-08-conversa-resumo, sem a rede (#12) e o bot (#18).
+// foco à vista e nenhum salto. As telas são as R-06-conversa-*, a R-07-conversa-calendario e a R-08-conversa-resumo, sem o bot (#18).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { contrasteDoDesenho, piorContrasteDoTexto } from './pixels';
+import { esperarParar } from './rede';
 import { exigirInteiroNaTela } from './visivel';
 
 test.use({ reducedMotion: 'reduce' });
@@ -125,6 +126,8 @@ for (const [estado, chegar] of Object.entries(ESTADOS)) {
     test.slow(estado === 'no calendário');
     await page.goto('/');
     await chegar(page);
+    // A rede de luz passa atrás destes textos: sem ela na tela, a medida não valeria.
+    await esperarParar(page);
     // Marca cada elemento da seção que tem texto próprio à vista.
     const total = await page.locator('#conversa').evaluate((secao) => {
       const comTexto = [...secao.querySelectorAll<HTMLElement>('*')].filter(
