@@ -61,6 +61,11 @@ test('R-12: o que não foi informado não aparece, nem como espaço vazio', asyn
   await expect(rodape(page)).not.toContainText(/@|instagram|cnpj|%|undefined/i);
   const vazios = rodape(page).locator(':is(p, a, li, ul, div):empty');
   await expect(vazios).toHaveCount(0);
+  // Uma coluna só com uma quebra de linha não é :empty, e abre um vão na grade: cada uma tem texto ou imagem.
+  const colunas = await page
+    .locator('.rodape-dados > *')
+    .evaluateAll((els) => els.map((el) => Boolean(el.textContent?.trim() || el.querySelector('img'))));
+  expect(colunas).toEqual([true, true, true]);
 });
 
 test('R-12: "em fluxo." é enfeite, e o leitor de tela não o ouve', async ({ page }) => {
@@ -253,6 +258,7 @@ test('R-10: da conversa para o rodapé, a cor do fundo passa sem corte', async (
 for (const [nome, seletor] of [
   ['a frase de privacidade', '.rodape-dados > :first-child p'],
   ['o rótulo do contato', '.rodape-dados > :nth-child(2) .rotulo'],
+  ['o rótulo das cidades', '.rodape-dados > :nth-child(3) .rotulo'],
   ['o link da conversa', '.rodape-dados a'],
   ['as cidades', '.rodape-dados ul'],
 ]) {
@@ -290,6 +296,16 @@ test('R-13: o link do rodapé tem pelo menos 24 px de altura para o toque', asyn
   expect((await rodape(page).getByRole('link').boundingBox())?.height).toBeGreaterThanOrEqual(24);
 });
 
+/** O que passa da tela para os lados: quanto a página rola e os elementos do rodapé que ficam cortados. */
+const foraDaTela = (page: Page) =>
+  page.evaluate(() => ({
+    rola: document.documentElement.scrollWidth - innerWidth,
+    fora: [...document.querySelectorAll('.rodape *')]
+      .map((el) => ({ el, caixa: el.getBoundingClientRect() }))
+      .filter(({ caixa }) => caixa.left < 0 || caixa.right > innerWidth)
+      .map(({ el }) => el.className || el.tagName),
+  }));
+
 // 360 x 225 é a tela de 1440 x 900 com zoom de 400%, e 720 x 450, com zoom de 200%.
 for (const [width, height] of [
   [320, 640],
@@ -302,18 +318,53 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await abrirNoFim(page);
 
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-    const fora = await rodape(page)
-      .locator('*')
-      .evaluateAll((els) =>
-        els
-          .map((el) => ({ el, caixa: el.getBoundingClientRect() }))
-          .filter(({ caixa }) => caixa.left < 0 || caixa.right > innerWidth)
-          .map(({ el }) => el.className || el.tagName),
-      );
-    expect(fora).toEqual([]);
+    expect(await foraDaTela(page)).toEqual({ rola: 0, fora: [] });
   });
 }
+
+// O espaçamento que a pessoa pode impor aos textos: https://www.w3.org/TR/WCAG22/#text-spacing. Entra por uma folha
+// construída, que a política de conteúdo do site não bloqueia.
+for (const width of [320, 340, 390, 1440]) {
+  test(`R-13: em ${width} px, com o espaçamento de texto da WCAG 1.4.12, nada do rodapé passa da tela`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await abrirNoFim(page);
+    const palavra = page.locator('.rodape-cheia');
+    const antes = (await palavra.boundingBox())?.width;
+
+    await page.evaluate(() => {
+      const folha = new CSSStyleSheet();
+      folha.replaceSync(
+        '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }',
+      );
+      document.adoptedStyleSheets = [folha];
+    });
+
+    await expect(page.locator('.rodape-dados li').first()).toHaveCSS('letter-spacing', '1.8px');
+    expect(await foraDaTela(page)).toEqual({ rola: 0, fora: [] });
+    // O desenho não é texto para ler: fica do mesmo tamanho.
+    expect((await palavra.boundingBox())?.width).toBe(antes);
+  });
+}
+
+test('R-13: letras miúdas maiores, como com a fonte mínima do navegador, não tiram "em fluxo." do lugar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await abrirNoFim(page);
+  const palavra = page.locator('.rodape-cheia');
+  const antes = await palavra.evaluate((el) => el.getBoundingClientRect().x);
+
+  await page.evaluate(() => {
+    const folha = new CSSStyleSheet();
+    folha.replaceSync('.rodape-letras::before { font-size: 12px !important; }');
+    document.adoptedStyleSheets = [folha];
+  });
+
+  expect(await palavra.evaluate((el) => el.getBoundingClientRect().x)).toBe(antes);
+  expect(await foraDaTela(page)).toEqual({ rola: 0, fora: [] });
+});
 
 test.describe('sem JavaScript', () => {
   test.use({ javaScriptEnabled: false });
