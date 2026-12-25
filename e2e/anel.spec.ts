@@ -176,6 +176,7 @@ test('R-10: com a rolagem, o anel anda ao descer, volta ao subir e para junto co
 });
 
 test('R-10: o anel se despede antes de a abertura sair da tela', async ({ page }) => {
+  await contarQuadros(page);
   await page.goto('/');
   await expect(camadas(page).first()).toBeVisible();
 
