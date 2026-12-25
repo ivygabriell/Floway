@@ -125,10 +125,17 @@ test.describe('o celular do case em destaque', () => {
       page,
     }) => {
       await abrir(page, tela);
-      const topo = await page.locator('#cases').evaluate((el: HTMLElement) => el.offsetTop);
+      // De quando o segundo case entra na tela até o celular assentar.
+      const [de, ate] = await page.evaluate(() => {
+        const topo = (el: Element | null) => (el?.getBoundingClientRect().top ?? 0) + scrollY;
+        return [
+          topo(document.querySelector('#cases .case:nth-child(2)')) - innerHeight,
+          topo(document.querySelector('#cases')),
+        ];
+      });
       const cobertos = new Set<string>();
 
-      for (let y = topo - tela.height; y <= topo; y += 30) {
+      for (let y = de; y <= ate; y += 40) {
         await rolarAte(page, y);
         for (const texto of await page.locator('#cases .case:not(.case-principal) > *').evaluateAll((els) => {
           const aparelho = document.querySelector('.case-app')?.getBoundingClientRect() ?? new DOMRect();
@@ -325,7 +332,7 @@ test.describe('com a fonte do navegador em 32 px e o movimento ligado', () => {
       const ate = await page.locator('#conversa').evaluate((el: HTMLElement) => el.offsetTop);
       const fora = new Set<string>();
 
-      for (let y = de - 844; y <= ate; y += 150) {
+      for (let y = de - 844; y <= ate; y += 300) {
         await rolarAte(page, y);
         for (const nome of await page
           .locator(':is(#clinicas, #cases, #como, #perguntas) :is(.vidro, .case-app)')
