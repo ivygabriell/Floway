@@ -62,12 +62,23 @@ export async function contrasteDoDesenho(page: Page, area: Caixa, fundo: { x: nu
 }
 
 /**
+ * Espera a rede de luz acompanhar a página: depois de um salto da rolagem ou de uma mudança de altura, ela só se
+ * redesenha no quadro seguinte, e a foto pegaria a rede da posição anterior.
+ */
+async function esperarDesenho(page: Page) {
+  await page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) await new Promise((pronto) => requestAnimationFrame(pronto));
+  });
+}
+
+/**
  * O pior contraste entre a cor de um texto e o fundo real atrás dele. Todo o texto da página fica
  * transparente, e a área das letras do elemento (o retângulo do texto, sem o contorno de um botão) é
  * capturada: cada pixel do fundo entra na conta. A cor do texto é a calculada, antes de escondê-lo, com o
  * alfa dela vezes a opacidade do elemento e dos ancestrais.
  */
 export async function piorContrasteDoTexto(page: Page, seletor: string) {
+  await esperarDesenho(page);
   const { cor, alfa, caixa } = await page.locator(seletor).evaluate((el) => {
     // rgb(r, g, b), rgba(r, g, b, a) ou color(srgb r g b / a), com os canais de 0 a 1.
     const texto = getComputedStyle(el).color;

@@ -126,6 +126,8 @@ test('R-13: o anel entra girando e para em menos de 5 segundos, sem pedir mais q
 });
 
 test('R-10: a cada quadro, só mudam o transform e a opacity de poucos elementos', async ({ page }) => {
+  // Sem a rede de luz, que sem placa de vídeo atrasa os quadros: aqui só interessa o anel.
+  await contarQuadros(page);
   await page.goto('/');
   await expect(camadas(page).first()).toBeVisible();
 
@@ -174,6 +176,7 @@ test('R-10: com a rolagem, o anel anda ao descer, volta ao subir e para junto co
 });
 
 test('R-10: o anel se despede antes de a abertura sair da tela', async ({ page }) => {
+  await contarQuadros(page);
   await page.goto('/');
   await expect(camadas(page).first()).toBeVisible();
 
@@ -374,10 +377,11 @@ test.describe('parado, com movimento reduzido', () => {
       ]);
     });
 
-  // A rede de luz da issue #12 entra com z-index 1. Uma folha vermelha no lugar dela mostra o que fica de cada lado.
-  test('R-01: o que passa pelo meio cobre a metade de trás do anel, e não a da frente nem o título', async ({
+  // A tela da rede de luz, sem os fios e toda vermelha, mostra o que está de cada lado dela.
+  test('R-01: a rede de luz passa pelo meio: cobre a metade de trás do anel, e não a da frente nem o título', async ({
     page,
   }) => {
+    await contarQuadros(page);
     await page.setViewportSize(COMPUTADOR);
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
@@ -393,10 +397,8 @@ test.describe('parado, com movimento reduzido', () => {
       el.style.visibility = '';
     });
 
-    await page.evaluate(() => {
-      const rede = document.createElement('div');
-      rede.style.cssText = 'position: fixed; inset: 0; z-index: 1; background: rgb(255, 0, 0)';
-      document.body.prepend(rede);
+    await page.locator('.rede-de-luz').evaluate((el) => {
+      el.style.background = 'rgb(255, 0, 0)';
     });
 
     expect(await daFrente()).toBe(frente);
