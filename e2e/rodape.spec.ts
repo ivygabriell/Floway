@@ -164,6 +164,11 @@ test('R-12: completa pela rolagem, a palavra é igual à da página parada, pixe
   const foto = async (movimento: 'reduce' | 'no-preference') => {
     await page.emulateMedia({ reducedMotion: movimento });
     await abrirNoFim(page);
+    // A cena dos serviços e a grade têm alturas diferentes, de propósito (R-03): sem isto, a palavra cairia em outra
+    // fração de pixel.
+    await page.locator('#servicos').evaluate((secao) => {
+      secao.style.height = '1000px';
+    });
     await pararAntesDoFim(page, 0);
     return page.locator('.rodape-fluxo').screenshot();
   };
