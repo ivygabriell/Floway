@@ -143,30 +143,30 @@ test('R-10: a cena fica presa sem segurar a rolagem: a roda do mouse anda o que 
   expect(await page.evaluate(() => scrollY)).toBeCloseTo(antes + 300, 0);
 });
 
-test.describe('com o dedo', () => {
-  test.use({ hasTouch: true });
+// O gesto de rolar do protocolo do Chromium não move a página no Linux do CI. O que trava o dedo é alguém cancelar o
+// toque ou o estilo proibir a rolagem: isto se confere igual em qualquer sistema.
+test('R-10: a cena fica presa sem segurar o dedo: ninguém cancela o toque nem proíbe a rolagem', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('.servicos')).toHaveAttribute('data-cena', '');
+  await pararNoServico(page, 1);
 
-  test('R-10: a cena fica presa sem segurar o dedo: a página anda o que ele andou', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.servicos')).toHaveAttribute('data-cena', '');
-    await pararNoServico(page, 1);
-    const sessao = await page.context().newCDPSession(page);
-    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-
-    for (const arrasto of [-300, 300]) {
-      const antes = await page.evaluate(() => scrollY);
-      await sessao.send('Input.synthesizeScrollGesture', {
-        x: width / 2,
-        y: height / 2,
-        yDistance: arrasto,
-        gestureSourceType: 'touch',
-        preventFling: true,
-      });
-      // O gesto acaba antes de a página saber onde parou.
-      const sobra = () => page.evaluate((alvo) => Math.abs(scrollY - alvo), antes - arrasto);
-      await expect.poll(sobra).toBeLessThanOrEqual(25);
-    }
+  const presos = await page.locator('.servicos').evaluate((secao) => {
+    const nome = (el: Element) => `${el.tagName} ${el.className}`.trim();
+    const acima: Element[] = [];
+    for (let el = secao.parentElement; el; el = el.parentElement) acima.push(el);
+    const dentro = [secao, ...secao.querySelectorAll('*')];
+    const cancelados = dentro.filter((el) =>
+      ['touchstart', 'touchmove'].some(
+        (tipo) => !el.dispatchEvent(new TouchEvent(tipo, { bubbles: true, cancelable: true })),
+      ),
+    );
+    const proibidos = [...acima, ...dentro].filter((el) => getComputedStyle(el).touchAction !== 'auto');
+    return { cancelados: cancelados.map(nome), proibidos: proibidos.map(nome) };
   });
+
+  expect(presos).toEqual({ cancelados: [], proibidos: [] });
 });
 
 test('R-10: depois da troca, a cena parada não pede quadro nenhum', async ({ page }) => {

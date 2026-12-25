@@ -6,8 +6,9 @@
   /* Uma tela, mais 21% dela por serviço: o DURA do cena.ts. */
   height: calc(100svh + 6 * 21svh);
   padding-block: 0;
-  /* Letras maiores de repente podem não caber por um quadro, até a grade voltar: a página não rola de lado. */
-  overflow-x: clip;
+  /* Nada sai da seção: nem letras maiores de repente, no quadro antes de a grade voltar, nem os painéis girados, que
+     fariam o navegador desenhar em camadas à parte tudo o que vem depois. */
+  overflow: clip;
 }
 
 .servicos[data-cena] .miolo {
