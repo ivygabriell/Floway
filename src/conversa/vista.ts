@@ -20,9 +20,9 @@ import {
   SO_PREFERENCIA,
 } from './roteiro';
 
-/** A altura do campo: de uma a cinco linhas de 24 px, com 20 px de espaço interno. */
-const ALTURA_DE_UMA_LINHA = 44;
-const ALTURA_DE_CINCO_LINHAS = 140;
+/** A altura do campo: de uma a cinco linhas, com 20 px de espaço interno. */
+const ESPACO_DO_CAMPO = 20;
+const LINHAS_DO_CAMPO = 5;
 /** Onde a pergunta para quando a página precisa rolar até ela, abaixo do cabeçalho fixo. */
 const ALTO_DA_PERGUNTA = 120;
 /** Um toque duplo: o segundo vem até este tempo depois do primeiro, em ms, e até esta distância dele, em px. */
@@ -589,8 +589,10 @@ function textoParaSelecionar(mensagem: string) {
 
 /** O campo de escrever cresce com o texto, até cinco linhas, e depois rola por dentro. O de copiar mostra tudo. */
 function ajustarAltura(campo: HTMLTextAreaElement) {
-  const maximo = campo.readOnly ? Number.POSITIVE_INFINITY : ALTURA_DE_CINCO_LINHAS;
-  campo.style.height = `${ALTURA_DE_UMA_LINHA}px`;
+  // A linha tem 24 px, ou mais com a fonte do navegador maior.
+  const linha = Number.parseFloat(getComputedStyle(campo).lineHeight);
+  const maximo = campo.readOnly ? Number.POSITIVE_INFINITY : LINHAS_DO_CAMPO * linha + ESPACO_DO_CAMPO;
+  campo.style.height = `${linha + ESPACO_DO_CAMPO}px`;
   // O scrollHeight não conta a borda, que só existe com cores forçadas.
   const borda = campo.offsetHeight - campo.clientHeight;
   campo.style.height = `${Math.min(maximo, campo.scrollHeight + borda)}px`;
