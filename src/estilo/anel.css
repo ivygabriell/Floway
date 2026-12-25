@@ -228,8 +228,8 @@
   background-color: var(--cor-azul);
 }
 
-/* Os cartões soltos, só onde cabem inteiros ao lado do título. A consulta em em conta a fonte do navegador: com
-   ela maior, o texto da abertura toma o espaço deles. */
+/* Os cartões soltos, só onde cabem inteiros ao lado do título e abaixo do cabeçalho. A consulta em em conta a fonte
+   do navegador: com ela maior, o texto da abertura toma o espaço deles. */
 .anel-soltos {
   position: absolute;
   bottom: 0;
@@ -240,7 +240,7 @@
   margin-left: -720px;
 }
 
-@media (min-width: 77.5em) {
+@media (min-width: 77.5em) and (min-height: 37.5em) {
   .anel-soltos {
     display: block;
   }
@@ -254,6 +254,11 @@
   fill: none;
   stroke: color-mix(in srgb, var(--cor-azul) 40%, transparent);
   stroke-width: 1.2;
+}
+
+/* Numa janela baixa, o anel.ts estica a linha até o anel encolhido, sem engrossar o traço. */
+.anel-soltos path {
+  vector-effect: non-scaling-stroke;
 }
 
 .anel-solto {

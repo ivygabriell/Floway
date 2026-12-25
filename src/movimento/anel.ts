@@ -17,10 +17,13 @@ import {
   fatiasDeTras,
   opacidadeDoAnel,
   opacidadeDosSoltos,
+  poseDaLinha,
   poseDoAnel,
   poseDoSolto,
 } from './contas-do-anel';
 import { acompanhar, type Quadro } from './rolagem';
+
+const MENOS_MOVIMENTO = '(prefers-reduced-motion: reduce)';
 
 /** Os serviços são mais largos e baixos; as telas de exemplo, mais estreitas e altas. */
 function medidasDo(cartao: HTMLElement): CartaoCurvo {
@@ -90,6 +93,7 @@ export function ligarAnel() {
   const [soltos] = todos('.anel-soltos');
   const [esquerdo] = todos('.anel-solto-esquerdo');
   const [direito] = todos('.anel-solto-direito');
+  const [linhaEsquerda, linhaDireita] = desenho.querySelectorAll<SVGPathElement>('.anel-soltos path');
   // Até a primeira medida, não se sabe se o anel cabe.
   for (const camada of camadas) camada.hidden = true;
   abertura.append(desenho);
@@ -97,15 +101,18 @@ export function ligarAnel() {
   let altura = 1;
   let lugar: ReturnType<typeof encaixe> = null;
   // A entrada conta pelo relógio desde o primeiro quadro, uma vez por visita: quem sai da aba ou da abertura e volta
-  // não a vê recomeçar.
-  let comecoDaEntrada: number | null = null;
+  // não a vê recomeçar. Só o tempo com o zoom de pinça fica de fora: ela para e continua de onde estava.
+  let tempoDaEntrada = 0;
+  let ultimoQuadro: number | null = null;
   let entrada = 0;
+
+  const saidaEm = (y: number) => Math.min(1, Math.max(0, y / altura));
 
   function escrever(saida: number) {
     const some = lugar === null || saida >= 1;
     for (const camada of camadas) if (camada.hidden !== some) camada.hidden = some;
     if (!lugar || some) return;
-    const { centro, escala } = lugar;
+    const { centro, escala, reducao } = lugar;
     for (const el of lugares) {
       el.style.transform = `translateY(${centro}px) scale(${escala})`;
       el.style.opacity = opacidadeDoAnel(saida);
@@ -114,6 +121,8 @@ export function ligarAnel() {
     soltos.style.opacity = opacidadeDosSoltos(saida);
     esquerdo.style.transform = poseDoSolto('esquerdo', saida);
     direito.style.transform = poseDoSolto('direito', saida);
+    linhaEsquerda.style.transform = poseDaLinha('esquerdo', reducao);
+    linhaDireita.style.transform = poseDaLinha('direito', reducao);
   }
 
   acompanhar({
@@ -128,16 +137,23 @@ export function ligarAnel() {
       });
     },
     desenhar({ y, agora }: Quadro) {
-      const saida = Math.min(1, Math.max(0, y / altura));
-      comecoDaEntrada ??= agora;
-      if (entrada < 1) entrada = andamentoDaEntrada(agora - comecoDaEntrada);
+      const saida = saidaEm(y);
+      tempoDaEntrada += agora - (ultimoQuadro ?? agora);
+      ultimoQuadro = agora;
+      if (entrada < 1) entrada = andamentoDaEntrada(tempoDaEntrada);
       escrever(saida);
       return entrada < 1 && lugar !== null && saida < 1;
     },
-    // Na pose da tela aprovada. Quem pediu menos movimento não vê a entrada nem se mudar de ideia depois.
-    soltar() {
-      entrada = 1;
-      escrever(0);
+    soltar({ y }) {
+      ultimoQuadro = null;
+      // Parado na pose da tela aprovada. Quem pediu menos movimento não vê a entrada nem se mudar de ideia depois.
+      if (matchMedia(MENOS_MOVIMENTO).matches) {
+        entrada = 1;
+        escrever(0);
+        return;
+      }
+      // No zoom de pinça, fica onde a rolagem o deixou: o que a pessoa está olhando não pode saltar.
+      escrever(saidaEm(y));
     },
   });
 }

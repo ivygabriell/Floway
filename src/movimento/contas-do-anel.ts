@@ -89,15 +89,35 @@ export function poseDoSolto(lado: 'esquerdo' | 'direito', saida: number): string
     : `translate(${curto(saida * 90)}px, ${curto(0 - saida * 110)}px) rotate(4deg)`;
 }
 
+/** O fim da abertura no desenho dos cartões soltos, de 820 px de altura. O meio dela é o zero do x. */
+const FIM_DO_DESENHO = 820;
+/** As linhas no desenho do index.html: onde saem do cartão e onde chegam ao anel. */
+const LINHAS = {
+  esquerdo: { de: { x: -505, y: 432 }, ate: { x: -322, y: 588 } },
+  direito: { de: { x: 508, y: 500 }, ate: { x: 322, y: 640 } },
+};
+
+/**
+ * Numa janela baixa, o anel encolhe para o meio do fim da abertura, e os cartões soltos ficam do mesmo tamanho, para
+ * não subirem no texto. A linha sai do mesmo ponto do cartão e estica até onde o anel ficou.
+ */
+export function poseDaLinha(lado: 'esquerdo' | 'direito', reducao: number): string {
+  const { de, ate } = LINHAS[lado];
+  const x = (ate.x * reducao - de.x) / (ate.x - de.x);
+  const y = (FIM_DO_DESENHO - (FIM_DO_DESENHO - ate.y) * reducao - de.y) / (ate.y - de.y);
+  return `matrix(${curto(x)}, 0, 0, ${curto(y)}, ${curto(de.x * (1 - x))}, ${curto(de.y * (1 - y))})`;
+}
+
 /**
  * Onde o anel fica na abertura e de que tamanho, para nunca passar por trás do título, do apoio ou dos botões.
  * `escala` e `base` (do centro do anel ao fim da abertura) são as da tela aprovada. Sem espaço, encolhe; se nem
- * assim couber, devolve null e ele não aparece.
+ * assim couber, devolve null e ele não aparece. `reducao` é quanto sobrou do tamanho aprovado, de 0 a 1.
  */
 export function encaixe(lugar: { altura: number; fimDoTexto: number; escala: number; base: number }) {
   const { altura, fimDoTexto, base } = lugar;
   const livre = altura - fimDoTexto - RESPIRO;
-  const escala = Math.min(lugar.escala, livre / (ALCANCE + base / lugar.escala));
+  const reducao = Math.min(1, livre / (ALCANCE * lugar.escala + base));
+  const escala = lugar.escala * reducao;
   if (escala < MENOR_ESCALA) return null;
-  return { centro: altura - (base * escala) / lugar.escala, escala };
+  return { centro: altura - base * reducao, escala, reducao };
 }

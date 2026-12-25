@@ -6,6 +6,7 @@ import {
   fatiasDaFrente,
   fatiasDeTras,
   opacidadeDoAnel,
+  poseDaLinha,
   poseDoAnel,
   poseDoSolto,
 } from './contas-do-anel';
@@ -106,11 +107,36 @@ describe('a saída com a rolagem', () => {
   });
 });
 
+describe('as linhas dos cartões soltos', () => {
+  /** Onde a linha leva um ponto do desenho. */
+  const levar = (pose: string, x: number, y: number) => {
+    const [a, , , d, e, f] = (pose.match(/-?[\d.]+/g) ?? []).map(Number);
+    return [a * x + e, d * y + f];
+  };
+
+  it('com o anel do tamanho da tela aprovada, são as do desenho', () => {
+    expect(poseDaLinha('esquerdo', 1)).toBe('matrix(1, 0, 0, 1, 0, 0)');
+    expect(poseDaLinha('direito', 1)).toBe('matrix(1, 0, 0, 1, 0, 0)');
+  });
+
+  it('com o anel na metade, saem do mesmo ponto do cartão e chegam ao anel encolhido', () => {
+    const esquerda = poseDaLinha('esquerdo', 0.5);
+    const direita = poseDaLinha('direito', 0.5);
+
+    // O anel encolhe para o meio do fim da abertura, que fica em (0, 820) no desenho.
+    expect(levar(esquerda, -505, 432)).toEqual([expect.closeTo(-505, 0), expect.closeTo(432, 0)]);
+    expect(levar(esquerda, -322, 588)).toEqual([expect.closeTo(-161, 0), expect.closeTo(704, 0)]);
+    expect(levar(direita, 508, 500)).toEqual([expect.closeTo(508, 0), expect.closeTo(500, 0)]);
+    expect(levar(direita, 322, 640)).toEqual([expect.closeTo(161, 0), expect.closeTo(730, 0)]);
+  });
+});
+
 describe('o encaixe entre o texto e o fim da abertura', () => {
   it('com espaço, tem o tamanho e o lugar da tela aprovada no computador', () => {
     expect(encaixe({ altura: 820, fimDoTexto: 366, escala: 0.92, base: 186 })).toEqual({
       centro: 634,
       escala: 0.92,
+      reducao: 1,
     });
   });
 
@@ -118,6 +144,7 @@ describe('o encaixe entre o texto e o fim da abertura', () => {
     expect(encaixe({ altura: 820, fimDoTexto: 333, escala: 0.62, base: 170 })).toEqual({
       centro: 650,
       escala: 0.62,
+      reducao: 1,
     });
   });
 
