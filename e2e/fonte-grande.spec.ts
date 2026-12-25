@@ -323,21 +323,48 @@ test('R-13: com a fonte do navegador em 32 px, em 1024 px, "Automações" fica i
  * O tamanho da letra e a altura da linha de cada texto da página, em px, divididos pela escala da fonte do navegador:
  * se tudo cresce na mesma proporção, o resultado é o mesmo com qualquer fonte. O placeholder e o que se digita
  * entram pelo campo.
+ *
+ * O anel da abertura e os cartões soltos ficam de fora: são um desenho, que mede em px e encolhe inteiro para caber,
+ * como uma imagem. Só vale enquanto o desenho for escondido do leitor de tela e do foco, e o teste logo abaixo confere
+ * que os serviços que ele mostra estão escritos na página.
  */
+const DESENHO_DA_ABERTURA = '.anel-camada[aria-hidden="true"][inert]';
 const medidasDosTextos = (page: Page, escala: number) =>
-  page.locator('body').evaluate((corpo, escala) => {
-    const medidas: Record<string, string> = {};
-    for (const el of corpo.querySelectorAll('*')) {
-      const temTexto = [...el.childNodes].some((no) => no.nodeType === 3 && no.textContent?.trim());
-      if ((!temTexto && el.tagName !== 'TEXTAREA') || el.tagName === 'SCRIPT') continue;
-      const { fontSize, lineHeight } = getComputedStyle(el);
-      const normal = (medida: string) => (Number.parseFloat(medida) / escala).toFixed(1);
-      const secao = el.closest('section')?.id ?? 'cabeçalho';
-      const nome = `${secao}: ${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 40)}`;
-      medidas[nome] = `letra ${normal(fontSize)}, linha ${normal(lineHeight)}`;
-    }
-    return medidas;
-  }, escala);
+  page.locator('body').evaluate(
+    (corpo, { escala, desenho }) => {
+      const medidas: Record<string, string> = {};
+      for (const el of corpo.querySelectorAll('*')) {
+        const temTexto = [...el.childNodes].some((no) => no.nodeType === 3 && no.textContent?.trim());
+        if ((!temTexto && el.tagName !== 'TEXTAREA') || el.tagName === 'SCRIPT') continue;
+        if (el.closest(desenho)) continue;
+        const { fontSize, lineHeight } = getComputedStyle(el);
+        const normal = (medida: string) => (Number.parseFloat(medida) / escala).toFixed(1);
+        const secao = el.closest('section')?.id ?? 'cabeçalho';
+        const nome = `${secao}: ${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 40)}`;
+        medidas[nome] = `letra ${normal(fontSize)}, linha ${normal(lineHeight)}`;
+      }
+      return medidas;
+    },
+    { escala, desenho: DESENHO_DA_ABERTURA },
+  );
+
+test('R-13: o desenho da abertura, que não cresce com a fonte, só repete serviços escritos na página', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('.anel-camada')).toHaveCount(2);
+
+  await expect(page.locator(DESENHO_DA_ABERTURA)).toHaveCount(2);
+  await expect(
+    page.locator('.anel-camada').locator('a, button, input, select, textarea, summary, [tabindex]'),
+  ).toHaveCount(0);
+  const nomes = await page
+    .locator('.anel-servico b')
+    .evaluateAll((els) => [...new Set(els.map((el) => el.textContent?.trim() ?? ''))]);
+  expect(nomes).toHaveLength(6);
+  for (const name of nomes)
+    await expect(page.locator('#servicos').getByRole('heading', { name, exact: true })).toHaveCount(1);
+});
 
 for (const tela of [...TELAS, { width: 1440, height: 900 }])
   for (const fonte of [20, 24, 32])
