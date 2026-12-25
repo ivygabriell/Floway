@@ -883,8 +883,10 @@ test.describe('quando o código de movimento falha', () => {
 
     expect(await foraDoLugar(page, 'h2[data-chega]')).toEqual([]);
     expect(await foraDoLugar(page, '.rotina-cartoes')).not.toEqual([]);
-    // Um aviso por título: os seis falham, e nenhum fica escondido.
-    expect(erros).toEqual(Array(6).fill('falha de propósito'));
+    // Os seis títulos e o "em fluxo." do rodapé, que também sobe e também fica pronto.
+    expect(erros).toEqual(Array(7).fill('falha de propósito'));
+    await expect(page.locator('.rodape-cheia')).toHaveCSS('transform', 'none');
+    await expect(page.locator('.rodape-letras')).toHaveCSS('opacity', '1');
   });
 
   test('R-10: uma marcação que não existe fica parada e pronta, e o resto chega', async ({ page }) => {
