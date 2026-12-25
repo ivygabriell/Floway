@@ -4,7 +4,7 @@
 // O arranjo só existe com o atributo data-cena, que este arquivo põe na seção. Sem JavaScript, com movimento
 // reduzido, na impressão ou onde ela não cabe, fica a grade do secoes.css, com os seis juntos.
 import type { Jeito } from './contas';
-import { acompanhar, type Parte, type Quadro } from './rolagem';
+import { acompanhar, medirDeNovo, type Parte, type Quadro } from './rolagem';
 
 const ULTIMO = 5;
 /** Quanto da altura da tela cada serviço dura. O cena.css reserva seis destes: os dois números mudam juntos. */
@@ -93,13 +93,13 @@ export type Visto = {
 /**
  * Quanto rolar para quem está lendo ficar no lugar, quando a altura da seção muda: a cena é mais alta ou mais baixa
  * do que a grade, e acompanha a altura da tela. O navegador pode já ter ancorado a rolagem, no todo ou em parte (o
- * Safari só o faz quando a página cresce): a conta é sobre o que resta. Na volta do papel, onde ninguém rola, toda a
+ * Safari só o faz quando a página cresce): a conta é sobre o que resta. Quando se sabe que ninguém rolou, toda a
  * diferença é do navegador, mesmo com a seção na altura de antes.
  */
-export function desvio(antes: Visto, agora: Visto, doPapel = false): number {
+export function desvio(antes: Visto, agora: Visto, ninguemRolou = false): number {
   // O Safari arredonda a posição durante a rolagem: menos de 1 px não é mudança, e a rolagem é da pessoa.
   const mudou = Math.abs(agora.alto - antes.alto) >= 1 || Math.abs(agora.topo - antes.topo) >= 1;
-  if (!mudou && !doPapel) return 0;
+  if (!mudou && !ninguemRolou) return 0;
   const passo = (antes.rolagem - antes.topo) / antes.altura;
   if (antes.presa && agora.presa && passo > 0 && passo < TRECHO)
     return agora.topo + passo * agora.altura - agora.rolagem;
@@ -130,7 +130,8 @@ export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElem
   let imprimindo = false;
   let medida = { topo: 0, alto: 0, presa: false };
   let visto: Visto | null = null;
-  let doPapel = false;
+  /** A grade esteve na página só de passagem, entre dois quadros da cena, como na impressão. */
+  let passouPelaGrade = false;
   let presa = false;
   /** O serviço que se vê, ou o ponto da troca entre dois. Antes de mostrar o primeiro, -1. */
   let posicao = -1;
@@ -174,19 +175,15 @@ export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElem
 
   /**
    * Põe de volta no lugar quem está lendo, uma vez por mudança de altura, e devolve a rolagem que fica. Até a carga
-   * acabar, quem escolhe a posição é o navegador. A grade que a impressão deixa não é o que a pessoa lia: espera a
-   * cena voltar.
+   * acabar, quem escolhe a posição é o navegador. A grade de passagem não é o que a pessoa lia: espera a cena voltar.
    */
-  function acertar(quadro: Quadro, vaiPrender = false): number {
-    if (imprimindo || papel.matches) doPapel = true;
-    else if (document.readyState === 'complete' && !(doPapel && vaiPrender)) return comparar(quadro);
-    return quadro.rolagem;
-  }
-
-  function comparar({ rolagem, altura, largura }: Quadro): number {
+  function acertar({ rolagem, altura, largura }: Quadro, vaiPrender = false): number {
+    if (vaiPrender && visto?.presa) passouPelaGrade = true;
+    const dePassagem = imprimindo || papel.matches || (vaiPrender && passouPelaGrade);
+    if (dePassagem || document.readyState !== 'complete') return rolagem;
     const agora = { ...medida, rolagem, altura, largura };
-    const falta = visto ? desvio(visto, agora, doPapel) : 0;
-    doPapel = false;
+    const falta = visto ? desvio(visto, agora, passouPelaGrade) : 0;
+    passouPelaGrade = false;
     if (Math.abs(falta) >= 1) {
       scrollBy({ top: falta, behavior: 'instant' });
       agora.rolagem += falta;
@@ -207,6 +204,8 @@ export function cena(secao: HTMLElement, palco: HTMLElement, cabecalho: HTMLElem
     presa = true;
     posicao = -1;
     secao.dataset.cena = '';
+    // A última medida é a da grade. Na volta da impressão, a página termina com a altura que tinha, e ninguém avisa.
+    medirDeNovo();
   }
 
   function desmontar() {

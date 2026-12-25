@@ -182,6 +182,7 @@ describe('R-10: quando a cena prende e quando solta', () => {
     vi.stubGlobal('addEventListener', (nome: string, acao: () => void) => avisos.set(nome, acao));
     const scrollBy = vi.fn();
     vi.stubGlobal('scrollBy', scrollBy);
+    vi.stubGlobal('requestAnimationFrame', vi.fn());
     vi.stubGlobal('visualViewport', zoom);
     let fontesChegaram = () => {};
     const ready = new Promise<void>((pronto) => {

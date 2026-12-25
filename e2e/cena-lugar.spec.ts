@@ -88,6 +88,32 @@ for (const [ancora, nome] of [
       await exigirNoLugar(page, '#como', antes);
     });
 
+    // Imprimir de verdade: a cena solta e prende de novo sem a tela desenhar a grade.
+    for (const seletor of ['#clinicas', '#como', '#conversa'])
+      test(`R-10: três impressões de verdade não deslocam quem lê ${seletor}`, async ({ page }) => {
+        await abrir(page, ancora, 1440, 900);
+        const antes = await lerSecao(page, seletor);
+
+        for (let vez = 0; vez < 3; vez++) {
+          await page.pdf();
+          await expect(page.locator('.servicos')).toHaveAttribute('data-cena', '');
+          await exigirNoLugar(page, seletor, antes);
+        }
+      });
+
+    test('R-10: três impressões de verdade no quarto serviço continuam nele', async ({ page }) => {
+      await abrir(page, ancora, 1440, 900);
+      await pararNoServico(page, 3);
+      const antes = await page.evaluate(() => scrollY);
+
+      for (let vez = 0; vez < 3; vez++) {
+        await page.pdf();
+        await page.waitForTimeout(600);
+        expect(await oQueAparece(page)).toEqual({ acesos: [3], paineis: [3], pelaMetade: 0 });
+        expect(Math.abs((await page.evaluate(() => scrollY)) - antes)).toBeLessThanOrEqual(1);
+      }
+    });
+
     for (const servico of [1, 3, 5])
       test(`R-10: girar o tablet no serviço ${servico + 1}, e de volta, continua nele`, async ({ page }) => {
         const so = { acesos: [servico], paineis: [servico], pelaMetade: 0 };
