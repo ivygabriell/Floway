@@ -63,6 +63,14 @@ test.describe('os cartões das clínicas', () => {
     expect(esquerdo).toBeCloseTo(15, 0);
     expect(direito).toBeCloseTo(-15, 0);
     expect(await opacidades(cartoes)).toEqual([1, 1]);
+    // O da esquerda gira preso pela borda direita, e o da direita, pela esquerda: a lombada fica parada.
+    expect(
+      await cartoes.evaluateAll((els) =>
+        els.map(
+          (el) => Number.parseFloat(getComputedStyle(el).transformOrigin) / (el as HTMLElement).offsetWidth,
+        ),
+      ),
+    ).toEqual([1, 0]);
 
     await rolarComTopoEm(page, cartoes.first(), 0.39);
     expect(await transformacoes(cartoes)).toEqual([
@@ -213,22 +221,27 @@ test.describe('o cartão das perguntas', () => {
     expect((await giros(cartao, 'rotateX'))[0]).toBeLessThan(0);
   });
 
-  test('R-10: abrir e fechar perguntas não mexe no que já assentou', async ({ page }) => {
+  test('R-10: abrir e fechar perguntas não mexe no que já assentou, nem no que elas empurram', async ({
+    page,
+  }) => {
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
-    const cartao = page.locator('#perguntas .vidro');
-    await rolarComTopoEm(page, cartao, 0.44);
+    // O título da conversa, que vem logo abaixo, também já assentou.
+    const empurrado = page.locator('#t-conversa');
+    await rolarComTopoEm(page, empurrado, 0.49);
     const y = await page.evaluate(() => scrollY);
+    const alto = (alvo: Locator) => alvo.evaluate((el) => el.getBoundingClientRect().top);
     const estado = async () => ({
-      cartao: await transformacoes(cartao),
+      cartao: await transformacoes(page.locator('#perguntas .vidro')),
       titulo: await transformacoes(page.locator('#t-perguntas .palavra')),
-      primeira: await page
-        .locator('#perguntas summary')
-        .first()
-        .evaluate((el) => el.getBoundingClientRect().top),
+      primeira: await alto(page.locator('#perguntas summary').first()),
+      empurrado: await transformacoes(empurrado.locator('.palavra')),
     });
     const antes = await estado();
     expect(antes.cartao).toEqual(['none']);
+    expect(new Set(antes.empurrado)).toEqual(new Set(['none']));
+    const altoAntes = await alto(empurrado);
+    const alturas: number[] = [];
 
     for (const i of [1, 2, 0, 1]) {
       await page
@@ -237,7 +250,11 @@ test.describe('o cartão das perguntas', () => {
         .evaluate((el: HTMLElement) => el.click());
       await rolarAte(page, y);
       expect(await estado()).toEqual(antes);
+      alturas.push(await alto(empurrado));
     }
+
+    // Com as duas abertas, ele desceu de verdade.
+    expect(alturas[1]).toBeGreaterThan(altoAntes + 50);
   });
 });
 
