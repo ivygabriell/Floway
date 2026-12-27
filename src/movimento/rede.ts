@@ -433,7 +433,7 @@ function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
     }
   }
 
-  const parte: Parte = {
+  const parte = {
     medir() {
       ouSome(() => {
         largura = tela.clientWidth;
@@ -477,9 +477,9 @@ function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
       cursor.forca = 0;
       ouSome(() => pintar(rolagem, 0, INTEIRA));
     },
-  };
+  } satisfies Parte;
 
-  // O texto pode mudar sem mudar a altura da página: outra pergunta da conversa, ou a fonte que chega.
+  // O texto pode mudar sem mudar a altura da página.
   const relerTextos = () => {
     lido = '';
   };
@@ -494,9 +494,14 @@ function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
     characterData: true,
     attributeFilter: ['hidden', 'open'],
   });
-  document.fonts.addEventListener('loadingdone', relerTextos);
 
   const pedirQuadro = acompanhar(parte);
+  // A fonte que chega muda a largura dos textos, e ninguém avisa se a altura da página fica igual.
+  document.fonts.addEventListener('loadingdone', () => {
+    relerTextos();
+    parte.medir();
+    pedirQuadro();
+  });
   const moverMouse = (dentro: boolean) => (evento: PointerEvent) => {
     if (evento.pointerType === 'touch') return;
     Object.assign(mouse, { x: evento.clientX, y: evento.clientY, dentro });

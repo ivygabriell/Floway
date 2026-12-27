@@ -293,14 +293,18 @@ test('R-10: tocar num campo não faz a rede ler os textos da página outra vez, 
   });
   const textos = () => leituras.evaluate((l) => l.textos);
 
+  // Num aparelho lento, a fonte chega depois da primeira leitura: ela relê ali, e não no primeiro toque.
+  await page.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+  const comAFonte = await textos();
   await page.locator('#conversa textarea').focus({ timeout: 5000 });
   await esperarParar(page);
   const aoTocar = await textos();
   await page.locator('.perguntas summary').last().click();
   await esperarParar(page);
 
-  expect(aoTocar).toBe(0);
-  expect(await textos()).toBeGreaterThan(0);
+  expect(comAFonte).toBeGreaterThan(0);
+  expect(aoTocar).toBe(comAFonte);
+  expect(await textos()).toBeGreaterThan(aoTocar);
 });
 
 test('R-10: numa tela que passa a ter o dobro da densidade, a rede acompanha no quadro seguinte', async ({
