@@ -247,15 +247,15 @@ function malha(): Uint16Array {
   return new Uint16Array(indices);
 }
 
-async function montar(gl: WebGL2RenderingContext) {
+/** Monta a rede na placa. Devolve null se, durante a espera, esta montagem deixou de valer: o contexto caiu. */
+async function montar(gl: WebGL2RenderingContext, vale: () => boolean) {
   const [seda, fio] = [compilar(gl, SEDA), compilar(gl, FIO)];
   // Onde o navegador não sabe dizer se terminou, a primeira pergunta espera a compilação, como sempre foi.
   const paralela = gl.getExtension('KHR_parallel_shader_compile');
   const compilando = (programa: WebGLProgram) =>
-    paralela !== null &&
-    !gl.isContextLost() &&
-    !gl.getProgramParameter(programa, paralela.COMPLETION_STATUS_KHR);
+    paralela !== null && vale() && !gl.getProgramParameter(programa, paralela.COMPLETION_STATUS_KHR);
   while (compilando(seda) || compilando(fio)) await new Promise((pronto) => setTimeout(pronto, 16));
+  if (!vale()) return null;
 
   gl.bindVertexArray(gl.createVertexArray());
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
@@ -290,15 +290,17 @@ function lerCenaPresa(el: Element): Texto['preso'] {
   return { inicio: 0, folga: 0 };
 }
 
-/** Os textos que ficam direto sobre a rede. Os de dentro do vidro já têm o fundo desfocado, e o enfeite não se lê. */
+/** Onde o texto não precisa de véu: o vidro já desfoca o fundo, e o enfeite não se lê. */
+const SEM_VEU = '.vidro, .painel, .cabecalho, [aria-hidden]';
+
+/** Os textos que ficam direto sobre a rede. */
 function lerTextos(): Texto[] {
   const blocos = new Set<Element>();
   const caminho = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (caminho.nextNode()) {
     const texto = caminho.currentNode as Text;
     const pai = texto.parentElement;
-    if (!pai || texto.data.trim() === '' || pai.closest('.vidro, .painel, .cabecalho, [aria-hidden]'))
-      continue;
+    if (!pai || texto.data.trim() === '' || pai.closest(SEM_VEU)) continue;
     blocos.add(pai.closest('h1, h2, h3, h4, p, li, dt, dd, a, button') ?? pai);
   }
   return [...blocos].flatMap((bloco) => {
@@ -321,14 +323,16 @@ function lerTextos(): Texto[] {
   });
 }
 
-type Montagem = Awaited<ReturnType<typeof montar>>;
+type Montagem = NonNullable<Awaited<ReturnType<typeof montar>>>;
 
 function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem: Montagem) {
   let programas = montagem;
   const veus = new Float32Array(VEUS * 4);
   let caminho = { pontos: new Float32Array(), passo: 1 };
   let textos: Texto[] = [];
-  let [escala, largura, altura, fios] = [1, 0, 0, 0];
+  let [escala, largura, altura, fios, densidade] = [1, 0, 0, 0, 0];
+  /** O tamanho da tela e da página na última leitura. Vazio quando os textos mudaram: é preciso ler de novo. */
+  let lido = '';
   let folego = FOLEGO_CHEIO;
   let perdido = false;
   let parada = false;
@@ -350,7 +354,8 @@ function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
   function ajustarTela() {
     const { nitidez, fios: quantos } = NIVEIS[folego.nivel];
     fios = largura < 768 ? quantos.celular : quantos.computador;
-    const pixels = Math.min(devicePixelRatio, nitidez);
+    densidade = devicePixelRatio;
+    const pixels = Math.min(densidade, nitidez);
     const [w, h] = [Math.round(largura * pixels), Math.round(altura * pixels)];
     if (tela.width !== w || tela.height !== h) Object.assign(tela, { width: w, height: h });
     gl.viewport(0, 0, w, h);
@@ -360,6 +365,8 @@ function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
   /** `y`: de onde vem o fluxo. `ate`: até onde ela está desenhada. As duas, como a rolagem, em px da página. */
   function pintar(rolagem: number, y: number, ate: number) {
     if (perdido || caminho.pontos.length === 0) return;
+    // Uma janela que muda de monitor troca a densidade, e nem sempre o tamanho.
+    if (densidade !== devicePixelRatio) ajustarTela();
     const agora = [rolagem, y, ate, cursor.x, cursor.y, cursor.forca].join();
     if (agora === desenhado) return;
     desenhado = agora;
@@ -433,8 +440,13 @@ function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
         altura = tela.clientHeight;
         escala = escalaDaRede(largura);
         ajustarTela();
+        const alturaDaPagina = document.documentElement.offsetHeight;
+        // O aviso de medir vem também a cada campo tocado, e ler todos os textos custa mais do que um quadro.
+        const agora = [largura, altura, alturaDaPagina].join();
+        if (agora === lido) return;
+        lido = agora;
         textos = juntarTextos(lerTextos(), Number.POSITIVE_INFINITY);
-        caminho = percurso(lerSecoes(), largura, document.documentElement.offsetHeight);
+        caminho = percurso(lerSecoes(), largura, alturaDaPagina);
         enviarCaminho();
       });
     },
@@ -467,6 +479,23 @@ function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
     },
   };
 
+  // O texto pode mudar sem mudar a altura da página: outra pergunta da conversa, ou a fonte que chega.
+  const relerTextos = () => {
+    lido = '';
+  };
+  // O enfeite e o vidro não têm texto a proteger: o anel se esconde e volta a cada passagem.
+  const temTexto = ({ target }: MutationRecord) =>
+    !(target instanceof Element ? target : target.parentElement)?.closest(SEM_VEU);
+  new MutationObserver((mudancas) => {
+    if (mudancas.some(temTexto)) relerTextos();
+  }).observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributeFilter: ['hidden', 'open'],
+  });
+  document.fonts.addEventListener('loadingdone', relerTextos);
+
   const pedirQuadro = acompanhar(parte);
   const moverMouse = (dentro: boolean) => (evento: PointerEvent) => {
     if (evento.pointerType === 'touch') return;
@@ -476,21 +505,18 @@ function moverRede(tela: HTMLCanvasElement, gl: WebGL2RenderingContext, montagem
   addEventListener('pointermove', moverMouse(true), { passive: true });
   document.documentElement.addEventListener('pointerleave', moverMouse(false));
 
-  // O navegador pode tomar a placa de vídeo de volta: a rede some, e volta quando ele a devolver.
-  tela.addEventListener('webglcontextlost', (evento) => {
-    evento.preventDefault();
-    perdido = true;
-    tela.style.visibility = 'hidden';
-  });
-  tela.addEventListener('webglcontextrestored', async () => {
-    programas = await montar(gl);
-    if (gl.isContextLost()) return;
-    perdido = false;
-    ajustarTela();
-    enviarCaminho();
-    tela.style.visibility = '';
-    pedirQuadro();
-  });
+  return {
+    cair() {
+      perdido = true;
+    },
+    voltar(nova: Montagem) {
+      programas = nova;
+      perdido = false;
+      ajustarTela();
+      enviarCaminho();
+      pedirQuadro();
+    },
+  };
 }
 
 /**
@@ -505,5 +531,28 @@ export async function ligarRede(tela: HTMLCanvasElement) {
     depth: false,
     failIfMajorPerformanceCaveat: true,
   });
-  if (gl) moverRede(tela, gl, await montar(gl));
+  if (!gl) return;
+
+  let rede: ReturnType<typeof moverRede> | null = null;
+  /** Cada queda e cada volta do contexto começa outra vez: uma montagem de antes já não vale. */
+  let vez = 0;
+  async function ligar(gl: WebGL2RenderingContext) {
+    const minha = ++vez;
+    const montagem = await montar(gl, () => minha === vez && !gl.isContextLost());
+    if (!montagem) return;
+    if (rede) rede.voltar(montagem);
+    else rede = moverRede(tela, gl, montagem);
+    tela.style.visibility = '';
+  }
+
+  // O navegador pode tomar a placa de vídeo de volta, até durante a montagem: a rede some, e volta quando ele a
+  // devolver. Sem o preventDefault ele não a devolve, e a tela ficaria branca por cima da página.
+  tela.addEventListener('webglcontextlost', (evento) => {
+    evento.preventDefault();
+    vez += 1;
+    rede?.cair();
+    tela.style.visibility = 'hidden';
+  });
+  tela.addEventListener('webglcontextrestored', () => ligar(gl));
+  await ligar(gl);
 }

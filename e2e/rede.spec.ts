@@ -186,6 +186,73 @@ test.describe('sem a rede, a página funciona igual', () => {
     expect((await marcaDaRede(page, meio)).cobertura).toBeCloseTo(antes, 2);
   });
 
+  // A queda pode vir antes de a rede existir, com os programas ainda compilando: na hora, ou já com a volta em seguida.
+  for (const [caso, volta] of [
+    ['cai enquanto ela é montada', 'depois'],
+    ['cai e volta enquanto ela é montada', 'logo'],
+  ])
+    test(`R-10: com o contexto que ${caso}, a tela não cobre a página, e a rede aparece quando ele volta`, async ({
+      page,
+    }) => {
+      const erros: string[] = [];
+      page.on('pageerror', (erro) => erros.push(String(erro)));
+      await fingirEmDia(page);
+      await page.addInitScript((volta) => {
+        // A compilação dura até a queda, como numa placa ocupada. O navegador dos testes compila na hora e nem sempre
+        // sabe responder se terminou.
+        const COMPLETION_STATUS_KHR = 0x91b1;
+        const { getExtension, getProgramParameter } = WebGL2RenderingContext.prototype;
+        Object.assign(WebGL2RenderingContext.prototype, {
+          getExtension(this: WebGL2RenderingContext, nome: 'WEBGL_lose_context') {
+            if (String(nome) === 'KHR_parallel_shader_compile') return { COMPLETION_STATUS_KHR };
+            return Reflect.apply(getExtension, this, [nome]);
+          },
+          getProgramParameter(this: WebGL2RenderingContext, programa: WebGLProgram, nome: number) {
+            if (nome !== COMPLETION_STATUS_KHR) return getProgramParameter.call(this, programa, nome);
+            return 'caiu' in window;
+          },
+        });
+        const abrir = HTMLCanvasElement.prototype.getContext as (tipo: string, jeito?: object) => unknown;
+        HTMLCanvasElement.prototype.getContext = function (
+          this: HTMLCanvasElement,
+          tipo: string,
+          jeito?: object,
+        ) {
+          const jaTinha = 'perda' in window;
+          const gl = abrir.call(this, tipo, jeito) as WebGL2RenderingContext;
+          if (jaTinha) return gl;
+          const perda = gl.getExtension('WEBGL_lose_context');
+          Object.assign(window, { perda });
+          this.addEventListener('webglcontextlost', () => {
+            Object.assign(window, { caiu: true });
+            if (volta === 'logo') setTimeout(() => perda?.restoreContext());
+          });
+          setTimeout(() => perda?.loseContext());
+          return gl;
+        } as typeof HTMLCanvasElement.prototype.getContext;
+      }, volta);
+      await page.goto('/');
+      await page.waitForFunction(() => 'caiu' in window);
+      const rede = page.locator('.rede-de-luz');
+
+      if (volta === 'depois') {
+        await expect(rede).toBeHidden();
+        await page.evaluate(() =>
+          (window as unknown as { perda: WEBGL_lose_context }).perda.restoreContext(),
+        );
+      }
+
+      await expect(rede).toBeVisible();
+      await esperarParar(page);
+      // Uma tela branca por cima da página também marcaria a foto: a rede só existe com o contexto de volta.
+      expect(await rede.evaluate((el: HTMLCanvasElement) => el.getContext('webgl2')?.isContextLost())).toBe(
+        false,
+      );
+      const meio = { x: 0, y: 400, width: page.viewportSize()?.width ?? 1440, height: 200 };
+      expect((await marcaDaRede(page, meio)).cobertura).toBeGreaterThan(0.05);
+      expect(erros).toEqual([]);
+    });
+
   test('R-10: na impressão e com cores forçadas, ela não aparece', async ({ page }) => {
     await page.goto('/');
     const rede = page.locator('.rede-de-luz');
@@ -197,6 +264,50 @@ test.describe('sem a rede, a página funciona igual', () => {
     await page.emulateMedia({ media: 'screen', forcedColors: 'active' });
     await expect(rede).toBeHidden();
   });
+});
+
+test('R-10: tocar num campo não faz a rede ler os textos da página outra vez, e abrir uma pergunta faz', async ({
+  page,
+}) => {
+  await fingirEmDia(page, { fios: 60 });
+  await page.goto('/');
+  await rolarParado(page, await topoDe(page, '.perguntas'));
+  const leituras = await page.evaluateHandle(() => {
+    const leituras = { textos: 0 };
+    const criar = document.createRange;
+    document.createRange = () => {
+      leituras.textos += 1;
+      return criar.call(document);
+    };
+    return leituras;
+  });
+  const textos = () => leituras.evaluate((l) => l.textos);
+
+  await page.locator('#conversa textarea').focus({ timeout: 5000 });
+  await esperarParar(page);
+  const aoTocar = await textos();
+  await page.locator('.perguntas summary').last().click();
+  await esperarParar(page);
+
+  expect(aoTocar).toBe(0);
+  expect(await textos()).toBeGreaterThan(0);
+});
+
+test('R-10: numa tela que passa a ter o dobro da densidade, a rede acompanha no quadro seguinte', async ({
+  page,
+}) => {
+  await fingirEmDia(page, { fios: 60 });
+  await page.goto('/');
+  await esperarParar(page);
+  const largura = () => page.locator('.rede-de-luz').evaluate((el: HTMLCanvasElement) => el.width);
+  const antes = await largura();
+
+  // Uma janela que muda de monitor: o mesmo tamanho em px do CSS, sem aviso de resize.
+  await page.evaluate(() => Object.defineProperty(window, 'devicePixelRatio', { value: 2 }));
+  await rolarParado(page, 300);
+
+  // A nitidez da rede vai até 1,5.
+  expect(await largura()).toBe(antes * 1.5);
 });
 
 test('R-10: com a página parada, a rede fica na tela sem pedir nenhum quadro', async ({ page }) => {
