@@ -3,6 +3,7 @@
 // tela ouve só a tarefa e o que muda no dia. A subida dos cartões com a rolagem está em rolagem.spec.ts.
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { corNoPonto, piorContrasteDoTexto } from './pixels';
+import { esconderRede } from './rede';
 import { exigirInteiroNaTela } from './visivel';
 
 /** Leva o elemento ao meio da tela, sem rolagem suave: rolar o mínimo pode deixá-lo cortado por um subpixel. */
@@ -15,6 +16,7 @@ async function centralizar(alvo: Locator) {
  * de uma seção: pega o degrau de cor e também uma linha de 1 px bem na divisa.
  */
 async function saltoDeCorNoComeco(page: Page, seletor: string) {
+  await esconderRede(page);
   await page.evaluate(async (seletor) => {
     const secao = document.querySelector(seletor);
     if (!secao) return;

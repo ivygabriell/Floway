@@ -2,6 +2,7 @@
 // enquanto o código de movimento o escreve: sem JavaScript, com movimento reduzido ou com uma falha, a página
 // fica parada e pronta. As contas têm teste próprio em src/movimento/contas.test.ts.
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { esperarParar } from './rede';
 import { exigirInteiroNaTela } from './visivel';
 
 /** Rola até a posição e espera o desenho parar: ele segue a rolagem com um pequeno atraso. */
@@ -701,6 +702,8 @@ test('R-10: a rolagem é da pessoa: depois da roda do mouse, a página para onde
 test('R-10: com a rolagem parada, nenhum quadro é pedido', async ({ page }) => {
   await page.goto('/');
   await rolarAte(page, 1000);
+  // Ao abrir, a rede de luz se desenha uma vez, por um segundo e meio. Depois, nem ela pede quadros.
+  await esperarParar(page);
 
   const pedidos = () =>
     page.evaluate(async () => {
@@ -715,7 +718,7 @@ test('R-10: com a rolagem parada, nenhum quadro é pedido', async ({ page }) => 
       return quantos;
     });
 
-  await expect.poll(pedidos).toBe(0);
+  expect(await pedidos()).toBe(0);
 });
 
 test('R-10: o movimento só anima transform e opacity, e não escreve nada na raiz da página', async ({

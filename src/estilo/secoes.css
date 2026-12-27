@@ -30,6 +30,31 @@
   padding-inline: var(--lado);
 }
 
+/* ---------- A rede de luz (R-10): uma tela só, presa à janela, por cima dos fundos das seções e por baixo do
+   conteúdo delas. A altura é a da tela com a barra do celular recolhida: ela não muda quando a barra some. */
+.rede-de-luz {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100vh;
+  pointer-events: none;
+}
+
+.miolo,
+.abertura-texto {
+  position: relative;
+  z-index: 2;
+}
+
+/* Na impressão não há rolagem, e com cores forçadas o fundo é o do sistema: a rede atrapalharia a leitura. */
+@media print, (forced-colors: active) {
+  .rede-de-luz {
+    display: none;
+  }
+}
+
 /* A seta dos chamados: 18 px, traço de 2 px com pontas redondas, na cor do texto. */
 .seta {
   flex: none;

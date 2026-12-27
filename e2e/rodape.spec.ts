@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { contrasteDoDesenho, corNoPonto, piorContrasteDoTexto } from './pixels';
+import { esconderRede, esperarParar } from './rede';
 import { exigirInteiroNaTela } from './visivel';
 
 const rodape = (page: Page) => page.getByRole('contentinfo');
@@ -165,6 +166,8 @@ test('R-12: completa pela rolagem, a palavra é igual à da página parada, pixe
     await page.emulateMedia({ reducedMotion: movimento });
     await abrirNoFim(page);
     await pararAntesDoFim(page, 0);
+    // A rede de luz passa atrás da palavra, e parada ela tem outra pose.
+    await esconderRede(page);
     return page.locator('.rodape-fluxo').screenshot();
   };
 
@@ -244,6 +247,8 @@ test('R-13: com cores forçadas, "em fluxo." e os textos do rodapé aparecem', a
 
 test('R-10: da conversa para o rodapé, a cor do fundo passa sem corte', async ({ page }) => {
   await page.goto('/');
+  await esperarParar(page);
+  await esconderRede(page);
   await rodape(page).evaluate((r) =>
     scrollBy({ top: r.getBoundingClientRect().top - 400, behavior: 'instant' }),
   );

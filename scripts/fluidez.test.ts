@@ -2,7 +2,7 @@
 // Aqui se provam as contas e a decisão: o que conta como fora da meta e o que nem vale como medida.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -117,6 +117,20 @@ test('R-10: o comando sai com 0 dentro da meta, 1 fora dela e 2 quando a medida 
   expect(concluir({ invalida: [], falhas: ['celular, pagina'] })).toBe(1);
   expect(concluir({ invalida: ['sem placa de vídeo'], falhas: ['celular, pagina'] })).toBe(2);
   expect(erros).toHaveBeenCalledWith('Fora da meta: celular, pagina');
+});
+
+// A medida abre um navegador com placa de vídeo, e aqui não dá para rodá-la: o teste lê o que ela manda ao Chrome.
+test('R-10: o celular é medido com o processador 4 vezes mais lento, e o computador, sem lentidão', () => {
+  const script = readFileSync(resolve(import.meta.dirname, FLUIDEZ), 'utf8');
+  const aparelhos = script.slice(script.indexOf('const APARELHOS'), script.indexOf('export const mediana'));
+
+  expect([...aparelhos.matchAll(/nome: '(\w+)'|lentidao: (\d+)/g)].map((m) => m[1] ?? Number(m[2]))).toEqual([
+    'computador',
+    1,
+    'celular',
+    4,
+  ]);
+  expect(script).toContain("cdp.send('Emulation.setCPUThrottlingRate', { rate: lentidao })");
 });
 
 const vivo = (pid: number) => {
