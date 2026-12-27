@@ -38,12 +38,12 @@ export async function esperarParar(page: Page, { semRede = false } = {}) {
 /**
  * A rede inteira, como num aparelho em dia. O navegador dos testes a desenha por programa, devagar, e ela logo se
  * aliviaria: aqui o relógio dos quadros fica na mão do teste. 21 ms é o quadro mais longo que ainda conta como em dia,
- * e a entrada passa num salto. Com `fios`, ela desenha só alguns, para o teste em que a quantidade não importa. Chame
- * antes de abrir a página.
+ * e a entrada passa num salto, menos sem o `salto`. Com `fios`, ela desenha só alguns, para o teste em que a quantidade
+ * não importa. Chame antes de abrir a página.
  */
-export async function fingirEmDia(page: Page, { ms = 21, fios = 560 } = {}) {
+export async function fingirEmDia(page: Page, { ms = 21, fios = 560, salto = 1600 } = {}) {
   await page.addInitScript(
-    ({ ms, fios }) => {
+    ({ ms, fios, salto }) => {
       const abrir = HTMLCanvasElement.prototype.getContext as (tipo: string, jeito?: object) => unknown;
       HTMLCanvasElement.prototype.getContext = function (
         this: HTMLCanvasElement,
@@ -59,24 +59,28 @@ export async function fingirEmDia(page: Page, { ms = 21, fios = 560 } = {}) {
       };
 
       const original = window.requestAnimationFrame;
-      let agora = 0;
+      const relogio = { agora: 0, ligou: 0 };
+      Object.assign(window, { relogio });
       let anterior = 0;
-      let saltos = 0;
       window.requestAnimationFrame = (f) =>
         original.call(window, (real) => {
           if (real !== anterior) {
             const ligada = document.querySelector<HTMLCanvasElement>('.rede-de-luz')?.width !== 300;
-            const entrada = ligada && saltos < 1;
-            if (entrada) saltos += 1;
-            agora += entrada ? 1600 : ms;
+            const entrada = ligada && relogio.ligou === 0;
+            if (entrada) relogio.ligou = relogio.agora;
+            relogio.agora += entrada ? salto : ms;
           }
           anterior = real;
-          f(agora);
+          f(relogio.agora);
         });
     },
-    { ms, fios },
+    { ms, fios, salto },
   );
 }
+
+/** O relógio do `fingirEmDia`, em ms: o quadro de agora, e o quadro em que a rede ligou. */
+export const relogio = (page: Page) =>
+  page.evaluate(() => (window as unknown as { relogio: { agora: number; ligou: number } }).relogio);
 
 /** Rola até a posição e espera tudo parar. */
 export async function rolarParado(page: Page, y: number) {

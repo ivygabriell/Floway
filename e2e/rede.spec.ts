@@ -8,6 +8,7 @@ import {
   fingirEmDia,
   maiorDegrau,
   marcaDaRede,
+  relogio,
   rolarParado,
   textosSemContraste,
   topoDe,
@@ -124,6 +125,15 @@ test.describe('a rede se desenha à frente de quem rola', () => {
     expect(noPe).toBeGreaterThan(0.05);
     // O mesmo pedaço da página mostra o mesmo desenho, role a pessoa quanto rolar.
     expect(maisAlto).toBeCloseTo(noPe, 1);
+
+    // E, sem ninguém rolar, o tempo e o cursor não mudam nada nele.
+    const foto = () => page.screenshot({ clip: { x: 0, y: 100, width: 300, height: 260 }, scale: 'css' });
+    const antes = await foto();
+    await page.mouse.move(150, 230);
+    await page.evaluate(async () => {
+      for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+    });
+    expect(antes.equals(await foto())).toBe(true);
   });
 });
 
@@ -329,6 +339,27 @@ test('R-10: com a página parada, a rede fica na tela sem pedir nenhum quadro', 
   expect(pedidos).toBe(0);
   const { width } = page.viewportSize() ?? COMPUTADOR;
   expect((await marcaDaRede(page, { x: 0, y: 60, width, height: 300 })).cobertura).toBeGreaterThan(0.02);
+});
+
+test('R-10: nada se move sozinho por mais de 5 segundos, nem ao abrir nem depois da rolagem e do cursor', async ({
+  page,
+}) => {
+  // O relógio é o dos quadros, e não o da máquina: 50 ms por quadro, sem pular a entrada.
+  await fingirEmDia(page, { ms: 50, fios: 60, salto: 50 });
+  await page.goto('/');
+  await esperarParar(page);
+  const aoAbrir = await relogio(page);
+  await rolarParado(page, 400);
+  const aoRolar = await relogio(page);
+  await page.mouse.move(150, 230);
+  await esperarParar(page);
+  const aoMexer = await relogio(page);
+
+  // Ela liga e leva tempo para entrar: sem isso, o teste não estaria medindo a entrada.
+  expect(aoAbrir.agora - aoAbrir.ligou).toBeGreaterThan(1000);
+  expect(aoAbrir.agora - aoAbrir.ligou).toBeLessThan(5000);
+  expect(aoRolar.agora - aoAbrir.agora).toBeLessThan(5000);
+  expect(aoMexer.agora - aoRolar.agora).toBeLessThan(5000);
 });
 
 test('R-10: o cursor afasta os fios, e eles voltam quando ele sai', async ({ page }) => {
