@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { amaciar, cartao, ehModoDeCartao, palavra, progresso, trecho } from './contas';
+import { amaciar, aparelho, cartao, ehModoDeCartao, palavra, progresso, trecho } from './contas';
 
 const TELA = 1000;
 
@@ -157,6 +157,23 @@ describe('R-10: os outros gestos aprovados', () => {
     expect(ehModoDeCartao('livro')).toBe(true);
     expect(ehModoDeCartao('livros')).toBe(false);
     expect(ehModoDeCartao('toString')).toBe(false);
+  });
+});
+
+describe('R-10: o celular do case em destaque sobe 70 px, com 24 graus de giro', () => {
+  test('antes da chegada, espera embaixo e girado, já à vista', () => {
+    expect(aparelho(0)).toEqual({
+      opacity: '1',
+      transform: 'perspective(1300px) translateY(70px) rotateY(-24deg)',
+    });
+  });
+
+  test('no meio, falta metade da subida e do giro', () => {
+    expect(aparelho(0.5).transform).toBe('perspective(1300px) translateY(35px) rotateY(-12deg)');
+  });
+
+  test('no fim, assenta reto, como na tela aprovada', () => {
+    expect(aparelho(1)).toEqual({ opacity: '1', transform: 'none' });
   });
 });
 

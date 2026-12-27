@@ -7,6 +7,7 @@
 import {
   alturasDoCartao,
   amaciar,
+  aparelho,
   cartao,
   ehModoDeCartao,
   type Jeito,
@@ -242,6 +243,7 @@ function chegadaDe(el: HTMLElement): Parte {
   const modo = el.dataset.chega ?? '';
   if (modo === 'palavras') {
     const palavras = separarPalavras(el);
+    let partidas: boolean[] = [];
     const itens = palavras.map((span, i) => ({
       el: span,
       medido: el,
@@ -249,11 +251,22 @@ function chegadaDe(el: HTMLElement): Parte {
       // corrido, e a busca na página acha a frase.
       jeito: (p: number) => ({
         ...palavra(p, i, palavras.length),
-        display: p === 1 ? '' : 'inline-block',
+        display: p === 1 || partidas[i] ? '' : 'inline-block',
       }),
     }));
-    return chegada(itens, 0.92, 0.5);
+    const parte = chegada(itens, 0.92, 0.5);
+    return {
+      ...parte,
+      medir(quadro) {
+        parte.medir(quadro);
+        // Numa tela estreita, a palavra com hífen invisível ocupa duas linhas, e a seguinte continua na segunda.
+        // Numa caixa, a seguinte iria para a linha de baixo e pularia no fim: esta só aparece, sem subir.
+        const linha = Math.min(...palavras.map((span) => span.offsetHeight));
+        partidas = palavras.map((span) => span.offsetHeight > linha * 1.5);
+      },
+    };
   }
+  if (modo === 'aparelho') return chegada([{ el, medido: el, jeito: aparelho }], 0.95, 0.4);
   if (!ehModoDeCartao(modo))
     throw new Error(`data-chega="${modo}" não existe. Veja src/movimento/rolagem.ts.`);
   const cartoes = modo === 'inclina' ? [el] : ([...el.children] as HTMLElement[]);
@@ -270,7 +283,8 @@ function chegadaDe(el: HTMLElement): Parte {
  * Liga a chegada de tudo o que está marcado no HTML com data-chega:
  * - "palavras", num título: cada palavra sobe e aparece;
  * - "cartoes", "livro" ou "escada", na lista: os filhos dela chegam girando, em leque ou em degraus;
- * - "inclina", num cartão sozinho: ele mesmo sobe inclinado e assenta.
+ * - "inclina", num cartão sozinho: ele mesmo sobe inclinado e assenta;
+ * - "aparelho", no celular do case em destaque: ele sobe girado e assenta reto.
  */
 export function ligarChegadas() {
   for (const el of document.querySelectorAll<HTMLElement>('[data-chega]')) {

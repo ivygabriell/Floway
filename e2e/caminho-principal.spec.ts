@@ -168,6 +168,15 @@ test('R-01, R-06 e R-08: da abertura ao WhatsApp, e de volta à página', async 
   await test.step('de volta à página, a mensagem continua lá', async () => {
     await page.bringToFront();
     await expect(page).toHaveURL('/#conversa');
+    // Quando a primeira tentativa de clique no link falha, o Playwright o rola até o pé da tela. No Firefox do CI,
+    // a página ficou 37 px acima de onde o link da conversa para, no meio da chegada do cartão, que ali se inclina de
+    // propósito. O teste volta aonde uma pessoa estaria: no destino do link e, dele, só o que falta para ver o botão.
+    await page.locator('#conversa').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+    await exigirCartaoReto(page);
+    await link(page).evaluate((el) => {
+      const falta = el.getBoundingClientRect().bottom + 8 - innerHeight;
+      scrollBy({ top: Math.max(0, falta), behavior: 'instant' });
+    });
     await conferir(page, esperado('Organizar a agenda'));
   });
 

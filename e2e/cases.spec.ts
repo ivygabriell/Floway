@@ -1,6 +1,6 @@
 // R-04: os três cases, parados (issue #15). Rótulo, título e três projetos conceituais, cada um com a etiqueta
 // "Conceito" e a frase que diz que não é de um cliente, como em R-04-cases-padrao. O primeiro traz a tela do app,
-// desenhada em HTML e CSS. A chegada com a rolagem é ligada depois, sobre a base da issue #11.
+// desenhada em HTML e CSS. A chegada com a rolagem está em chegada-das-secoes.spec.ts.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { contrasteDoDesenho, piorContrasteDoTexto } from './pixels';
